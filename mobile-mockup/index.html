@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#faf9f7">
+<title>Photobook editor: mobile concept</title>
+<style>
+:root{--accent:#2f6fed;--accent-soft:#e3ecfd;--ink:#1e293b;--muted:#6b7280;--table:#e9e6e1;--line:rgba(0,0,0,.08);--paper:#faf9f7}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:var(--ink)}
+body{background:#d6d1c9;display:flex;align-items:center;justify-content:center;gap:56px;overflow:hidden}
+button{font:inherit;color:inherit;touch-action:manipulation;cursor:pointer}
+#about{width:320px;font-size:14px;line-height:1.5;color:#3f3a35}
+#about h1{font-size:22px;margin:0 0 8px;color:var(--ink)}
+#about ul{padding-left:18px;margin:10px 0}
+#about li{margin:4px 0}
+#about .k{font-weight:600;color:var(--ink)}
+#about small{color:#7a736b}
+#app{position:relative;width:390px;height:min(844px,calc(100vh - 40px));border-radius:46px;overflow:hidden;background:var(--table);box-shadow:0 30px 80px rgba(0,0,0,.28),0 0 0 11px #1b1a19;user-select:none;-webkit-user-select:none;flex:none}
+@media (max-width:760px){#about{display:none}}
+@media (max-width:600px){body{display:block;background:var(--table)}#app{width:100vw;height:100dvh;border-radius:0;box-shadow:none}}
+.view{position:absolute;inset:0;display:none;flex-direction:column}
+.view.on{display:flex}
+.top{flex:none;height:56px;display:flex;align-items:center;gap:2px;padding:0 6px;background:rgba(250,249,247,.94);border-bottom:1px solid var(--line);position:relative;z-index:5}
+@media (min-width:601px){.top{height:72px;padding-top:18px}}
+.ttl{flex:1;min-width:0;display:flex;flex-direction:column;padding:0 6px;line-height:1.2}
+.ttl b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl span{font-size:12px;color:var(--muted)}
+.ib{width:40px;height:40px;border:0;background:none;border-radius:12px;display:grid;place-items:center;flex:none}
+.ib:active{background:rgba(0,0,0,.06)}
+.ib:disabled{opacity:.3}
+.ib.on{background:var(--accent-soft);color:var(--accent)}
+.ib svg,.tool svg,#pill svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib .q{font-weight:700;font-size:17px}
+
+/* storyboard */
+.story-scroll{flex:1;overflow-y:auto;touch-action:pan-y;padding:16px 16px 40px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 14px}
+.card{border:0;background:none;padding:0;text-align:left;position:relative}
+.card .mini{position:relative;box-shadow:0 1px 2px rgba(0,0,0,.08),0 6px 16px rgba(0,0,0,.08);border-radius:2px;transition:transform .15s}
+.card.pressing .mini{transform:scale(.96)}
+.card .cap{font-size:12px;margin-top:6px;font-weight:600}
+.card .cap span{color:var(--muted);font-weight:400;margin-left:4px}
+.card.add{display:flex;align-items:center;justify-content:center;border:1.5px dashed #bdb6ab;border-radius:6px;color:#8b8379;font-weight:600;font-size:14px;align-self:start}
+.story-hint{color:var(--muted);font-size:12px;text-align:center;margin:22px 0 0}
+.cta{margin:0 0 16px;display:flex;gap:10px;align-items:center;background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.cta div{flex:1;font-size:13px;color:var(--muted)}
+.cta b{display:block;color:var(--ink);font-size:14px}
+
+/* canvas */
+#stage{position:relative;flex:1;overflow:hidden;touch-action:none}
+#strip{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+#strip.drag{transition:none}
+.page{position:absolute;top:0;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08),0 10px 28px rgba(0,0,0,.09);overflow:visible}
+.page.peek::after{content:'';position:absolute;inset:0;background:rgba(233,230,225,.6);z-index:20}
+.spine{position:absolute;top:0;pointer-events:none;z-index:15;background:linear-gradient(90deg,transparent,rgba(0,0,0,.05) 40%,rgba(0,0,0,.13) 50%,rgba(0,0,0,.05) 60%,transparent)}
+.frame{position:absolute;overflow:hidden;background:#ddd8d0}
+.frame img{position:absolute;max-width:none;pointer-events:none;-webkit-user-drag:none;user-select:none}
+.frame .bd{position:absolute;inset:0;pointer-events:none}
+.frame.empty{background:#f4f2ee;box-shadow:inset 0 0 0 1.5px #d3cdc3;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#a39c92;font-size:12px;gap:2px}
+.frame.empty .plus{width:30px;height:30px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:20px;color:#8b8379;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.page.thumb .frame.empty{box-shadow:none;background:#e2ddd5}
+.frame.sel{outline:2.5px solid var(--accent);z-index:3}
+.frame.drop{outline:3px solid var(--accent);outline-offset:-3px}
+.frame.lifting{opacity:.35}
+.lowres{position:absolute;left:6px;top:6px;background:#f59e0b;color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;z-index:2}
+.ghostimg{position:absolute;opacity:.32;pointer-events:none;z-index:1}
+.page.adjusting .frame:not(.adj),.page.adjusting .text{opacity:.22}
+.page.adjusting .frame.adj{z-index:2;outline:2px solid #fff;box-shadow:0 0 0 4px rgba(47,111,237,.6)}
+.text{position:absolute;transform:translate(-50%,-50%);white-space:pre;line-height:1.15;padding:.08em .25em;z-index:4}
+.text.empty{opacity:.45}
+.text.sel{outline:1.5px dashed var(--accent);outline-offset:3px}
+.gutter{position:absolute;z-index:6;display:flex;align-items:center;justify-content:center}
+.gutter i{display:block;background:#fff;border-radius:99px;box-shadow:0 0 0 1px rgba(0,0,0,.14),0 1px 4px rgba(0,0,0,.25);transition:transform .12s}
+.gutter.v i{width:6px;height:32px}.gutter.h i{width:32px;height:6px}
+.gutter.active i{background:var(--accent);transform:scale(1.25)}
+.gutter b{position:absolute;background:var(--ink);color:#fff;font-size:11px;padding:3px 7px;border-radius:7px;white-space:nowrap;transform:translateY(-34px)}
+.gutter.h b{transform:translateX(44px)}
+
+/* context pill */
+#pill{position:absolute;z-index:25;display:none;background:var(--ink);color:#fff;border-radius:14px;padding:4px;gap:2px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+#pill.on{display:flex}
+#pill button{border:0;background:none;color:#fff;padding:7px 10px;border-radius:10px;font-size:13px;font-weight:500;display:flex;align-items:center;gap:5px}
+#pill button:active{background:rgba(255,255,255,.14)}
+#pill svg{width:16px;height:16px}
+
+/* toolbars */
+.tools{flex:none;height:78px;display:flex;justify-content:space-around;align-items:flex-start;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(250,249,247,.96);border-top:1px solid var(--line);z-index:5}
+.tool{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:500;color:#4b5563;width:72px;padding:6px 0;border-radius:12px}
+.tool:active{background:rgba(0,0,0,.05)}
+.tool.hot{color:var(--accent)}
+#adjustBar{display:none;align-items:center;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+#adjustBar.on{display:flex}
+#adjustBar input{flex:1}
+.chipbtn{border:0;background:#ecebe8;border-radius:10px;height:38px;padding:0 12px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:5px}
+.chipbtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chipbtn.primary{background:var(--accent);color:#fff}
+input[type=range]{accent-color:var(--accent);height:28px}
+
+/* sheets */
+#backdrop{position:absolute;inset:0;background:rgba(15,15,15,.3);opacity:0;pointer-events:none;transition:opacity .28s;z-index:39}
+#backdrop.on{opacity:1;pointer-events:auto}
+#backdrop.clear{opacity:0;pointer-events:none}
+#sheet{position:absolute;left:0;right:0;bottom:0;background:var(--paper);border-radius:22px 22px 0 0;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);z-index:40;max-height:80%;display:flex;flex-direction:column;box-shadow:0 -10px 30px rgba(0,0,0,.14)}
+#sheet.open{transform:none}
+#sheet.dragging{transition:none}
+.grab{flex:none;height:22px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
+.grab::before{content:'';width:38px;height:5px;border-radius:9px;background:#d4cfc7}
+.sh-head{flex:none;display:flex;align-items:center;gap:8px;padding:0 16px 10px}
+.sh-head h3{margin:0;font-size:17px;flex:1}
+.sh-head .sub{display:block;font-weight:400;font-size:12px;color:var(--muted);margin-top:2px}
+.sh-head .done{border:0;background:var(--accent-soft);color:var(--accent);font-weight:600;border-radius:99px;padding:7px 14px;font-size:14px}
+.sh-body{flex:1;overflow-y:auto;touch-action:pan-y;padding:0 16px 16px;min-height:0}
+.sh-foot{flex:none;display:flex;gap:8px;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.btn{flex:1;height:46px;border-radius:13px;border:0;background:var(--accent);color:#fff;font-weight:600;font-size:15px}
+.btn.sec{background:#ecebe8;color:var(--ink)}
+.chips{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+.chip{border:0;background:#ecebe8;border-radius:99px;padding:7px 12px;font-size:13px;font-weight:500}
+.chip.on{background:var(--ink);color:#fff}
+.phgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.ph{aspect-ratio:1;border:0;border-radius:6px;background-size:cover;background-position:center;position:relative;padding:0}
+.ph.on{box-shadow:inset 0 0 0 3px var(--accent)}
+.ph .num{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;display:grid;place-items:center;font-weight:700;box-shadow:0 0 0 2px #fff}
+.ph .used{position:absolute;left:5px;bottom:5px;background:rgba(0,0,0,.55);color:#fff;font-size:10px;padding:2px 5px;border-radius:5px}
+.ph .lr{position:absolute;left:5px;top:5px;background:#f59e0b;color:#fff;font-size:9px;font-weight:700;padding:1px 5px;border-radius:99px}
+.lbl{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 8px}
+.lbl:first-child{margin-top:0}
+.tplgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.tpl{border:0;background:none;padding:5px;border-radius:10px;display:flex;justify-content:center}
+.tpl.on{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.pwrap{position:relative;flex:none}
+.sugg{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x mandatory;touch-action:pan-x}
+.sugg button{border:0;background:none;padding:0;scroll-snap-align:center;flex:none}
+.sugg .pwrap{box-shadow:0 1px 2px rgba(0,0,0,.1),0 6px 18px rgba(0,0,0,.1)}
+.row{display:flex;gap:10px;align-items:center}
+.sw{width:34px;height:34px;border-radius:50%;border:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15);flex:none;padding:0;position:relative}
+.sw.on::after{content:'';position:absolute;inset:-4px;border-radius:50%;box-shadow:0 0 0 2px var(--accent)}
+.sw.none{background:linear-gradient(135deg,#fff 45%,#e11d48 46%,#e11d48 54%,#fff 55%)}
+.shadows{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.shopt{border:0;background:#fff;border-radius:12px;padding:12px 4px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;box-shadow:inset 0 0 0 1px var(--line)}
+.shopt.on{box-shadow:inset 0 0 0 2px var(--accent);color:var(--accent);font-weight:600}
+.shopt i{width:34px;height:26px;background:#cbbfae;display:block}
+.seg{display:flex;background:#ecebe8;border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:none;border-radius:8px;height:32px;min-width:38px;font-size:14px;padding:0 8px}
+.seg button.on{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+textarea#ta{width:100%;border:0;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px var(--line);padding:12px;font-size:17px;resize:none;height:72px;font-family:inherit;color:var(--ink);user-select:text;-webkit-user-select:text}
+textarea#ta:focus{outline:2px solid var(--accent)}
+.list button{display:flex;width:100%;border:0;background:#fff;padding:14px;font-size:15px;text-align:left;border-bottom:1px solid var(--line)}
+.list button:first-child{border-radius:12px 12px 0 0}.list button:last-child{border-radius:0 0 12px 12px;border-bottom:0}
+.list button.danger{color:#dc2626}
+.list button:disabled{color:#bbb}
+
+#ghost{position:absolute;width:78px;height:78px;border-radius:14px;background-size:cover;background-position:center;box-shadow:0 12px 30px rgba(0,0,0,.35),0 0 0 3px #fff;pointer-events:none;z-index:60;display:none;transform:translate(-50%,-70%) rotate(-4deg)}
+#ghost.on{display:block}
+#toast{position:absolute;left:50%;bottom:96px;transform:translate(-50%,12px);background:var(--ink);color:#fff;font-size:13px;padding:9px 14px;border-radius:12px;opacity:0;transition:.22s;z-index:70;pointer-events:none;max-width:86%;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#tips{position:absolute;inset:0;z-index:80;background:rgba(15,15,15,.45);display:none;align-items:center;justify-content:center;padding:22px}
+#tips.on{display:flex}
+#tips .card2{background:var(--paper);border-radius:22px;padding:20px 20px 16px;max-height:100%;overflow:auto}
+#tips h2{margin:0 0 4px;font-size:19px}
+#tips p{margin:0 0 12px;color:var(--muted);font-size:13px;line-height:1.45}
+#tips ul{list-style:none;padding:0;margin:0 0 14px}
+#tips li{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.35}
+#tips li:last-child{border:0}
+#tips li span:first-child{font-size:18px;width:26px;text-align:center;flex:none}
+#tips .reset{display:block;margin:10px auto 0;border:0;background:none;color:var(--muted);font-size:12px;text-decoration:underline}
+</style>
+</head>
+<body>
+<aside id="about">
+  <h1>Photobook editor: mobile concept</h1>
+  <p>This is a clickable mockup of how the album editor could work on a phone. The phone isn't a small desktop canvas here: you mostly <span class="k">pick a layout and fill it</span>, and use direct touch where fingers are good at it.</p>
+  <ul>
+    <li><span class="k">Tap an empty frame</span> to add a photo</li>
+    <li><span class="k">Photos → select several → Make page</span> to get layout suggestions</li>
+    <li><span class="k">Drag the white grips</span> between photos to resize both sides</li>
+    <li><span class="k">Double-tap a photo</span> to crop: drag, pinch or scroll to zoom</li>
+    <li><span class="k">Long-press a photo</span> and drop it on another one to swap them</li>
+    <li><span class="k">Swipe sideways</span> to the other page; the <span class="k">book icon</span> shows the whole spread</li>
+    <li><span class="k">Two-finger tap</span> to undo (⌘Z on desktop)</li>
+  </ul>
+  <small>Works best on a phone. Photos come from picsum.photos; nothing is saved.</small>
+</aside>
+
+<div id="app">
+  <section id="story" class="view"></section>
+  <section id="spread" class="view">
+    <header class="top" id="hdr"></header>
+    <div id="stage"><div id="strip"></div></div>
+    <nav class="tools" id="tools"></nav>
+    <nav class="tools" id="adjustBar"></nav>
+    <div id="pill"></div>
+  </section>
+  <div id="backdrop"></div>
+  <div id="sheet"><div class="grab"></div><div id="sheetIn" style="display:flex;flex-direction:column;min-height:0;flex:1"></div></div>
+  <div id="ghost"></div>
+  <div id="toast"></div>
+  <div id="tips"></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const vib = () => { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} };
+let uidN = 0; const nid = p => p + (++uidN).toString(36) + Math.random().toString(36).slice(2, 5);
+
+/* ---------- icons ---------- */
+const I = {
+  back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  undo:'<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg>',
+  redo:'<svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/></svg>',
+  spread:'<svg viewBox="0 0 24 24"><path d="M2.5 5.5h7A2.5 2.5 0 0112 8v11a2 2 0 00-2-2H2.5z"/><path d="M21.5 5.5h-7A2.5 2.5 0 0012 8v11a2 2 0 012-2h7.5z"/></svg>',
+  photos:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 15.5l-4.5-4.5L7 20"/></svg>',
+  layout:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M12.5 3v18M12.5 12H21"/></svg>',
+  text:'<svg viewBox="0 0 24 24"><path d="M5 7V4.5h14V7M12 4.5v15M9 19.5h6"/></svg>',
+  style:'<svg viewBox="0 0 24 24"><path d="M12 3.5s6 6.3 6 10.6a6 6 0 01-12 0c0-4.3 6-10.6 6-10.6z"/></svg>',
+  crop:'<svg viewBox="0 0 24 24"><path d="M6 2.5V18h15.5"/><path d="M2.5 6H18v15.5"/></svg>',
+  swap:'<svg viewBox="0 0 24 24"><path d="M7 4l-3 3 3 3M4 7h13M17 20l3-3-3-3M20 17H7"/></svg>',
+  trash:'<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
+  edit:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  dup:'<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0014.5 4h-9A1.5 1.5 0 004 5.5v9A1.5 1.5 0 005.5 16H8"/></svg>',
+  rotate:'<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.4-5.7L20 8.5"/><path d="M20 3.5v5h-5"/></svg>',
+  check:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+};
+
+/* ---------- photos ---------- */
+const SEEDS = [['tram',4032,3024],['tiles',3024,4032],['harbor',4032,3024],['alfama',3024,4032],['pastel',4032,3024],['sunset',4032,3024],
+  ['market',3024,4032],['cafe',4032,3024],['beach',800,600],['bridge',4032,2268],['street',3024,4032],['friends',4032,3024],
+  ['castle',4032,3024],['laundry',3024,4032],['sardines',4032,3024],['night',3024,4032],['garden',4032,3024],['train',640,480],
+  ['cliffs',4032,3024],['doorway',3024,4032],['kids',4032,3024]];
+const PHOTOS = SEEDS.map(([s, w, h], i) => ({ id: 'p' + i, seed: 'lisbon-' + s, w, h, hue: (i * 47) % 360 }));
+const PH = Object.fromEntries(PHOTOS.map(p => [p.id, p]));
+const purl = (p, max) => { const k = max / Math.max(p.w, p.h); return `https://picsum.photos/seed/${p.seed}/${Math.round(p.w * k)}/${Math.round(p.h * k)}`; };
+const pickSize = px => px * (window.devicePixelRatio || 1) <= 260 ? 240 : px * (window.devicePixelRatio || 1) <= 700 ? 700 : 1400;
+
+/* ---------- layout templates (split trees) ---------- */
+const L = () => ({ t: 'leaf', id: nid('l') });
+const Sp = (d, r, a, b) => ({ t: 'split', id: nid('n'), d, r, a, b });
+const TEMPLATES = [
+  { key: 'one', n: 1, make: () => L() },
+  { key: 'two-v', n: 2, make: () => Sp('v', .5, L(), L()) },
+  { key: 'two-h', n: 2, make: () => Sp('h', .5, L(), L()) },
+  { key: 'big-small', n: 2, make: () => Sp('v', .66, L(), L()) },
+  { key: 'hero-r', n: 3, make: () => Sp('v', .6, L(), Sp('h', .5, L(), L())) },
+  { key: 'hero-top', n: 3, make: () => Sp('h', .62, L(), Sp('v', .5, L(), L())) },
+  { key: 'cols3', n: 3, make: () => Sp('v', 1/3, L(), Sp('v', .5, L(), L())) },
+  { key: 'grid4', n: 4, make: () => Sp('h', .5, Sp('v', .5, L(), L()), Sp('v', .5, L(), L())) },
+  { key: 'hero4', n: 4, make: () => Sp('v', .58, L(), Sp('h', 1/3, L(), Sp('h', .5, L(), L()))) },
+  { key: 'strip4', n: 4, make: () => Sp('h', .66, L(), Sp('v', 1/3, L(), Sp('v', .5, L(), L()))) },
+  { key: 'mosaic5', n: 5, make: () => Sp('h', .55, Sp('v', .6, L(), L()), Sp('v', 1/3, L(), Sp('v', .5, L(), L()))) },
+  { key: 'hero5', n: 5, make: () => Sp('v', .5, L(), Sp('h', .5, Sp('v', .5, L(), L()), Sp('v', .5, L(), L()))) },
+  { key: 'grid6', n: 6, make: () => Sp('h', .5, Sp('v', 1/3, L(), Sp('v', .5, L(), L())), Sp('v', 1/3, L(), Sp('v', .5, L(), L()))) },
+  { key: 'tall6', n: 6, make: () => Sp('v', .5, Sp('h', 1/3, L(), Sp('h', .5, L(), L())), Sp('h', 1/3, L(), Sp('h', .5, L(), L()))) },
+  { key: 'grid9', n: 9, make: () => { const row = () => Sp('v', 1/3, L(), Sp('v', .5, L(), L())); return Sp('h', 1/3, row(), Sp('h', .5, row(), row())); } },
+];
+const TPL = Object.fromEntries(TEMPLATES.map(t => [t.key, t]));
+const leaves = (n, out = []) => { if (n.t === 'leaf') out.push(n); else { leaves(n.a, out); leaves(n.b, out); } return out; };
+const findNode = (n, id) => n.id === id ? n : n.t === 'split' ? (findNode(n.a, id) || findNode(n.b, id)) : null;
+const mirror = n => { if (n.t !== 'split') return; if (n.d === 'v') { [n.a, n.b] = [n.b, n.a]; n.r = 1 - n.r; } mirror(n.a); mirror(n.b); };
+
+const place = pid => ({ pid, z: 1, ox: 0, oy: 0, rot: 0 });
+function mkPage(tpl, pids = [], extra = {}) {
+  const layout = TPL[tpl].make(); const photos = {};
+  leaves(layout).forEach((l, i) => { if (pids[i]) photos[l.id] = place(pids[i]); });
+  return { tpl, layout, photos, styles: {}, texts: [], bg: '#ffffff', ...extra };
+}
+const T = (text, x, y, size, font, color, more = {}) => ({ id: nid('t'), text, x, y, size, font, color, bold: false, italic: false, align: 'center', ...more });
+
+function demoAlbum() {
+  return [
+    { id: nid('s'), pages: [
+      mkPage('one', ['p0'], { texts: [T('Lisbon, summer 2026', .5, .85, .068, 'serif', '#ffffff', { italic: true })] }),
+      mkPage('hero-r', ['p1', 'p2', 'p3']) ] },
+    { id: nid('s'), pages: [ mkPage('two-v', ['p4', 'p5']), mkPage('grid4', ['p6', 'p7']) ] },
+    { id: nid('s'), pages: [ mkPage('hero-top', ['p8', 'p9']), mkPage('one', []) ] },
+    { id: nid('s'), pages: [
+      mkPage('cols3', [], { bg: '#f6f0e4', texts: [T('Day trip to Sintra', .5, .09, .05, 'serif', '#5b4a3a')] }),
+      mkPage('two-h', []) ] },
+    { id: nid('s'), pages: [ mkPage('one', ['p12']), mkPage('grid6', []) ] },
+  ];
+}
+
+/* ---------- state + history ---------- */
+const state = { spreads: demoAlbum(), view: 'story', si: 0, pi: 0, sel: null, mode: null, adjust: null, sheet: null, full: false };
+let hist = [], fut = [];
+const snap = () => JSON.stringify(state.spreads);
+function commit() { hist.push(snap()); if (hist.length > 100) hist.shift(); fut = []; }
+function afterHistory(msg) {
+  state.si = clamp(state.si, 0, state.spreads.length - 1);
+  if (state.sel && !selExists()) state.sel = null;
+  if (state.mode === 'adjust') { const a = state.adjust; if (!getPage(a.key)?.photos[a.leaf]) { state.mode = null; state.adjust = null; } }
+  if (state.sheet && state.sheet.kind === 'text') { state.sheet = null; $('#sheet').classList.remove('open'); setBackdrop(null); }
+  render(); refreshSheet(); toast(msg); vib();
+}
+function undo() { if (!hist.length) return toast('Nothing to undo'); fut.push(snap()); state.spreads = JSON.parse(hist.pop()); afterHistory('Undo'); }
+function redo() { if (!fut.length) return toast('Nothing to redo'); hist.push(snap()); state.spreads = JSON.parse(fut.pop()); afterHistory('Redo'); }
+
+const curKey = () => `${state.si}-${state.pi}`;
+const getPage = key => { const [si, pi] = key.split('-').map(Number); return state.spreads[si]?.pages[pi]; };
+const curPage = () => getPage(curKey());
+function selExists() {
+  const s = state.sel; const p = getPage(s.key); if (!p) return false;
+  return s.type === 'frame' ? !!p.photos[s.id] : p.texts.some(t => t.id === s.id);
+}
+const findText = (key, id) => getPage(key)?.texts.find(t => t.id === id);
+function usedSet() { const u = new Set(); state.spreads.forEach(s => s.pages.forEach(p => Object.values(p.photos).forEach(ph => u.add(ph.pid)))); return u; }
+const isDark = hex => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114) < 120; };
+
+/* ---------- geometry ---------- */
+const PAGE_IN = 8; // 8×8 inch pages
+function imgBox(photo, ph, fw, fh) {
+  const rot = ph.rot || 0; const sw = rot % 180 ? photo.h : photo.w, sh = rot % 180 ? photo.w : photo.h;
+  const a = sw / sh; let W = Math.max(fw, fh * a), H = W / a; if (H < fh) { H = fh; W = H * a; }
+  W *= ph.z; H *= ph.z;
+  const mx = (W - fw) / 2, my = (H - fh) / 2;
+  const cx = clamp(ph.ox * fw, -mx, mx), cy = clamp(ph.oy * fh, -my, my);
+  return { W, H, cx, cy, rot, left: fw / 2 + cx - W / 2, top: fh / 2 + cy - H / 2, natW: sw };
+}
+function clampPlacement(ph, r) { const p = PH[ph.pid]; const b = imgBox(p, ph, r.w, r.h); ph.ox = b.cx / r.w; ph.oy = b.cy / r.h; }
+
+const RECTS = {};
+const SHADOWS = {
+  none: () => 'none',
+  soft: k => `0 ${1*k}px ${3*k}px rgba(0,0,0,.16), 0 ${2*k}px ${8*k}px rgba(0,0,0,.08)`,
+  lifted: k => `0 ${4*k}px ${10*k}px rgba(0,0,0,.22), 0 ${12*k}px ${28*k}px rgba(0,0,0,.14)`,
+  dramatic: k => `${8*k}px ${12*k}px ${22*k}px rgba(0,0,0,.42)`,
+};
+
+function imgTag(p, ph, b, size, cls = '', offX = 0, offY = 0) {
+  const iw = b.rot % 180 ? b.H : b.W, ih = b.rot % 180 ? b.W : b.H;
+  const cxA = offX + b.left + b.W / 2, cyA = offY + b.top + b.H / 2;
+  return `<img class="${cls}" draggable="false" src="${purl(p, pickSize(size))}" onerror="this.style.display='none'" style="left:${cxA - iw / 2}px;top:${cyA - ih / 2}px;width:${iw}px;height:${ih}px;transform:rotate(${b.rot}deg)">`;
+}
+
+function pageHTML(page, P, o = {}) {
+  const m = o.thumb ? Math.max(P * .05, 3) : P * .05, g = o.thumb ? Math.max(P * .014, 2) : P * .014, k = P / 340;
+  const frames = [], gutters = [];
+  (function walk(n, x, y, w, h) {
+    if (n.t === 'leaf') { frames.push({ id: n.id, x, y, w, h }); return; }
+    if (n.d === 'v') { const wa = (w - g) * n.r; walk(n.a, x, y, wa, h); walk(n.b, x + wa + g, y, w - wa - g, h); gutters.push({ n, x, y, w, h, pos: x + wa + g / 2 }); }
+    else { const ha = (h - g) * n.r; walk(n.a, x, y, w, ha); walk(n.b, x, y + ha + g, w, h - ha - g); gutters.push({ n, x, y, w, h, pos: y + ha + g / 2 }); }
+  })(page.layout, m, m, P - 2 * m, P - 2 * m);
+  if (o.interactive) { RECTS[o.key] = Object.fromEntries(frames.map(f => [f.id, f])); }
+  const adjusting = o.adjustLeaf;
+  let h = `<div class="page${o.thumb ? ' thumb' : ''}${o.peek ? ' peek' : ''}${adjusting ? ' adjusting' : ''}" data-page="${o.key || ''}" style="left:${o.left || 0}px;width:${P}px;height:${P}px;background:${page.bg}">`;
+  for (const f of frames) {
+    const ph = page.photos[f.id]; const st = page.styles[f.id] || {};
+    const sel = o.sel && o.sel.type === 'frame' && o.sel.id === f.id;
+    if (!ph) {
+      h += `<div class="frame empty" data-leaf="${f.id}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px">${o.thumb ? '' : `<div class="plus">+</div>${f.w > 90 && f.h > 70 ? '<span>Add photo</span>' : ''}`}</div>`;
+      continue;
+    }
+    const p = PH[ph.pid]; const b = imgBox(p, ph, f.w, f.h);
+    const ppi = b.natW / (b.W / P * PAGE_IN);
+    const bw = (st.bw || 0) * P / (PAGE_IN * 72);
+    h += `<div class="frame${sel ? ' sel' : ''}${adjusting === f.id ? ' adj' : ''}" data-leaf="${f.id}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;background:hsl(${p.hue} 25% 80%);box-shadow:${SHADOWS[st.shadow || 'none'](k)}">`
+       + imgTag(p, ph, b, o.thumb ? 1 : Math.max(b.W, b.H))
+       + (bw ? `<div class="bd" style="box-shadow:inset 0 0 0 ${bw}px ${st.bc}"></div>` : '')
+       + (!o.thumb && ppi < 250 ? `<span class="lowres">Low res</span>` : '')
+       + `</div>`;
+    if (adjusting === f.id) h += imgTag(p, ph, b, Math.max(b.W, b.H), 'ghostimg', f.x, f.y);
+  }
+  for (const t of page.texts) {
+    const sel = o.sel && o.sel.type === 'text' && o.sel.id === t.id;
+    const ff = FONTS[t.font] || FONTS.sans;
+    h += `<div class="text${sel ? ' sel' : ''}${t.text ? '' : ' empty'}" data-tid="${t.id}" style="left:${t.x * P}px;top:${t.y * P}px;font-size:${t.size * P}px;font-family:${ff};color:${t.color};font-weight:${t.bold ? 700 : 400};font-style:${t.italic ? 'italic' : 'normal'};text-align:${t.align}">${esc(t.text || 'Your text')}</div>`;
+  }
+  if (o.interactive && !o.peek && !adjusting && !o.noGutters) {
+    for (const gt of gutters) {
+      const r = JSON.stringify({ x: gt.x, y: gt.y, w: gt.w, h: gt.h, g });
+      const act = o.activeGutter && o.activeGutter.id === gt.n.id;
+      const lab = act ? `<b>${o.activeGutter.label}</b>` : '';
+      const T = 26 / (o.scale || 1);
+      if (gt.n.d === 'v') h += `<div class="gutter v${act ? ' active' : ''}" data-node="${gt.n.id}" data-r='${r}' style="left:${gt.pos - T / 2}px;top:${gt.y}px;width:${T}px;height:${gt.h}px"><i></i>${lab}</div>`;
+      else h += `<div class="gutter h${act ? ' active' : ''}" data-node="${gt.n.id}" data-r='${r}' style="top:${gt.pos - T / 2}px;left:${gt.x}px;height:${T}px;width:${gt.w}px"><i></i>${lab}</div>`;
+    }
+  }
+  return h + '</div>';
+}
+const FONTS = { serif: "Georgia,'Times New Roman',serif", sans: "-apple-system,system-ui,'Segoe UI',sans-serif", mono: 'ui-monospace,Menlo,monospace', script: "'Snell Roundhand','Brush Script MT','Segoe Script',cursive" };
+
+/* ---------- rendering ---------- */
+const app = $('#app'), strip = $('#strip'), stage = $('#stage'), sheetEl = $('#sheet');
+const G = { P: 300, W: 390, H: 600, x: 0, y: 0, s: 1, dx: 0 };
+
+function render() {
+  $('#story').classList.toggle('on', state.view === 'story');
+  $('#spread').classList.toggle('on', state.view === 'spread');
+  if (state.view === 'story') renderStory(); else renderSpread();
+}
+
+function renderStory() {
+  const W = app.clientWidth; const cw = (W - 32 - 14) / 2; const ps = cw / 2;
+  const n = state.spreads.length;
+  let h = `<header class="top"><div class="ttl"><b>Summer in Lisbon</b><span>${n} spreads · ${n * 2} pages</span></div>
+    <button class="ib" data-act="undo" ${hist.length ? '' : 'disabled'}>${I.undo}</button>
+    <button class="ib" data-act="redo" ${fut.length ? '' : 'disabled'}>${I.redo}</button>
+    <button class="ib" data-act="tips"><span class="q">?</span></button></header>
+    <div class="story-scroll"><div class="cta"><div><b>Start from photos</b>Pick photos and get suggested page layouts</div><button class="chip on" data-act="storyPhotos">Pick</button></div><div class="grid">`;
+  state.spreads.forEach((sp, i) => {
+    h += `<button class="card" data-spread="${i}"><div class="mini" style="width:${cw}px;height:${ps}px">`
+      + sp.pages.map((p, pi) => pageHTML(p, ps, { thumb: true, left: pi * ps })).join('')
+      + `<div class="spine" style="left:${ps - 8}px;width:16px;height:${ps}px"></div></div>
+      <div class="cap">Spread ${i + 1}<span>p${i * 2 + 1}–${i * 2 + 2}</span></div></button>`;
+  });
+  h += `<button class="card add" data-act="addSpread" style="height:${ps}px">＋ New spread</button></div>
+    <p class="story-hint">Tap a spread to edit · long-press for move, duplicate, delete</p></div>`;
+  $('#story').innerHTML = h;
+}
+
+function renderHeader() {
+  const n = state.spreads.length;
+  $('#hdr').innerHTML = `<button class="ib" data-act="back">${I.back}</button>
+    <div class="ttl"><b>Spread ${state.si + 1} of ${n}</b><span>${state.full ? 'Whole spread' : (state.pi ? 'Right' : 'Left') + ' page'} · p${state.si * 2 + state.pi + 1}</span></div>
+    <button class="ib" data-act="undo" ${hist.length ? '' : 'disabled'}>${I.undo}</button>
+    <button class="ib" data-act="redo" ${fut.length ? '' : 'disabled'}>${I.redo}</button>
+    <button class="ib${state.full ? ' on' : ''}" data-act="full" title="Whole spread">${I.spread}</button>
+    <button class="ib" data-act="tips"><span class="q">?</span></button>`;
+}
+
+function renderTools() {
+  const adj = state.mode === 'adjust';
+  $('#tools').style.display = adj ? 'none' : 'flex';
+  $('#adjustBar').classList.toggle('on', adj);
+  if (adj) {
+    const ph = getPage(state.adjust.key).photos[state.adjust.leaf];
+    $('#adjustBar').innerHTML = `<button class="chipbtn" data-act="adjRotate">${I.rotate}</button>
+      <input type="range" id="zoom" min="1" max="4" step="0.01" value="${ph.z}" aria-label="Zoom">
+      <button class="chipbtn" data-act="adjReset">Reset</button>
+      <button class="chipbtn primary" data-act="adjDone">${I.check}Done</button>`;
+  } else {
+    const selTxt = state.sel ? (state.sel.type === 'text' ? 'Text style' : 'Style') : 'Page';
+    $('#tools').innerHTML = `<button class="tool" data-act="toolPhotos">${I.photos}Photos</button>
+      <button class="tool" data-act="toolLayout">${I.layout}Layout</button>
+      <button class="tool" data-act="toolText">${I.text}Text</button>
+      <button class="tool${state.sel ? ' hot' : ''}" data-act="toolStyle">${I.style}${selTxt}</button>`;
+  }
+}
+
+function renderSpread() {
+  renderHeader(); renderTools();
+  const W = stage.clientWidth, H = stage.clientHeight;
+  G.W = W; G.H = H; G.P = Math.max(160, Math.min(W - 60, H - 40));
+  renderStrip();
+}
+
+function renderStrip(extra = {}) {
+  const sp = state.spreads[state.si]; const P = G.P;
+  computeTransform();
+  strip.innerHTML = sp.pages.map((p, pi) => {
+    const key = `${state.si}-${pi}`;
+    return pageHTML(p, P, { key, interactive: true, left: pi * P, scale: G.s,
+      peek: !state.full && pi !== state.pi,
+      sel: state.sel && state.sel.key === key ? state.sel : null,
+      adjustLeaf: state.mode === 'adjust' && state.adjust.key === key ? state.adjust.leaf : null,
+      noGutters: state.sheet && state.sheet.kind === 'text',
+      activeGutter: extra.activeGutter && extra.key === key ? extra.activeGutter : null });
+  }).join('') + `<div class="spine" style="left:${P - 14}px;width:28px;height:${P}px"></div>`;
+  applyTransform();
+  renderHeaderButtons();
+  renderPill();
+}
+function renderHeaderButtons() {
+  const u = $('#hdr [data-act=undo]'), r = $('#hdr [data-act=redo]');
+  if (u) u.disabled = !hist.length; if (r) r.disabled = !fut.length;
+  const st = $('#tools [data-act=toolStyle]');
+  if (st && state.mode !== 'adjust') { st.classList.toggle('hot', !!state.sel); st.lastChild.textContent = state.sel ? (state.sel.type === 'text' ? 'Text style' : 'Style') : 'Page'; }
+}
+
+const LIFT = { layout: 1, style: 1, page: 1, text: 1 };
+function computeTransform() {
+  const { W, H, P } = G;
+  let visH = H;
+  if (state.sheet && LIFT[state.sheet.kind]) {
+    const stageTop = stage.getBoundingClientRect().top - app.getBoundingClientRect().top;
+    visH = Math.max(120, app.clientHeight - sheetEl.offsetHeight - stageTop);
+  }
+  let x, y, s;
+  if (state.full) { s = Math.min((W - 24) / (2 * P), (visH - 24) / P); x = (W - 2 * P * s) / 2; y = Math.max(12, (visH - s * P) / 2); }
+  else {
+    s = Math.min(1, (visH - 24) / P);
+    const peek = s < 1 ? 0 : 14;
+    x = W / 2 - s * P / 2 + (state.pi ? -s * P + peek : -peek);
+    y = Math.max(12, (visH - s * P) / 2);
+  }
+  Object.assign(G, { x, y, s });
+}
+function applyTransform() { strip.style.transform = `translate(${G.x + G.dx}px,${G.y}px) scale(${G.s})`; }
+function layoutStrip() { computeTransform(); applyTransform(); }
+
+/* context pill */
+function renderPill() {
+  const pill = $('#pill'); const s = state.sel;
+  if (!s || state.mode === 'adjust' || state.sheet || gs && gs.type !== 'press') { pill.classList.remove('on'); return; }
+  const pi = Number(s.key.split('-')[1]);
+  if (!state.full && pi !== state.pi) { pill.classList.remove('on'); return; }
+  let r;
+  if (s.type === 'frame') { r = RECTS[s.key]?.[s.id]; if (!r) return pill.classList.remove('on'); }
+  else {
+    const el = strip.querySelector(`[data-page="${s.key}"] [data-tid="${s.id}"]`); const t = findText(s.key, s.id);
+    if (!el || !t) return pill.classList.remove('on');
+    r = { x: t.x * G.P - el.offsetWidth / 2, y: t.y * G.P - el.offsetHeight / 2, w: el.offsetWidth, h: el.offsetHeight };
+  }
+  pill.innerHTML = s.type === 'frame'
+    ? `<button data-act="pAdjust">${I.crop}Crop</button><button data-act="pReplace">${I.swap}Replace</button><button data-act="pStyle">${I.style}Style</button><button data-act="pRemove">${I.trash}</button>`
+    : `<button data-act="pEdit">${I.edit}Edit</button><button data-act="pDup">${I.dup}Duplicate</button><button data-act="pDelText">${I.trash}</button>`;
+  pill.classList.add('on');
+  const stTop = stage.offsetTop; const pw = pill.offsetWidth, phh = pill.offsetHeight;
+  const sx = G.x + (pi * G.P + r.x) * G.s, sy = G.y + r.y * G.s, sw = r.w * G.s, sh = r.h * G.s;
+  let top = stTop + sy - phh - 10;
+  if (top < stTop + 4) top = stTop + Math.min(sy + sh + 10, stage.clientHeight - phh - 8);
+  if (s.type === 'frame' && sh > stage.clientHeight * .6) top = stTop + sy + 12;
+  pill.style.top = top + 'px';
+  pill.style.left = clamp(sx + sw / 2 - pw / 2, 8, G.W - pw - 8) + 'px';
+}
+function hidePill() { $('#pill').classList.remove('on'); }
+
+/* ---------- toast / tips ---------- */
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2300); }
+function showTips(first) {
+  $('#tips').innerHTML = `<div class="card2"><h2>${first ? 'Photobook editor, on your phone' : 'Gestures'}</h2>
+    <p>A concept mockup. On a phone you mostly pick a layout and fill it, and use direct touch where fingers do it well.</p>
+    <ul>
+      <li><span>➕</span><span><b>Tap an empty frame</b> to add a photo</span></li>
+      <li><span>🖼️</span><span><b>Photos</b>: select several, then <b>Make page</b> for layout suggestions</span></li>
+      <li><span>↔️</span><span><b>Drag the white grips</b> between photos to resize both sides. They snap to ⅓, ½ and ⅔</span></li>
+      <li><span>✂️</span><span><b>Double-tap a photo</b> to crop: drag to move it, pinch to zoom</span></li>
+      <li><span>🔀</span><span><b>Long-press a photo</b>, then drop it on another to swap them</span></li>
+      <li><span>👉</span><span><b>Swipe sideways</b> for the other page. The book icon shows the whole spread</span></li>
+      <li><span>✌️</span><span><b>Two-finger tap</b> to undo, three-finger tap to redo</span></li>
+    </ul>
+    <button class="btn" data-act="tipsClose" style="width:100%">${first ? 'Start' : 'Got it'}</button>
+    <button class="reset" data-act="reset">Reset demo album</button></div>`;
+  $('#tips').classList.add('on');
+}
+
+/* ---------- sheets ---------- */
+function setBackdrop(kind) {
+  const b = $('#backdrop');
+  b.classList.toggle('on', !!kind);
+  b.classList.toggle('clear', !!kind && !!LIFT[kind]);
+}
+function openSheet(sh) {
+  state.sheet = sh; hidePill();
+  renderSheet();
+  setBackdrop(sh.kind);
+  sheetEl.offsetHeight; // reflow so the transition runs
+  sheetEl.classList.add('open');
+  if (state.view === 'spread') renderStrip();
+  if (sh.kind === 'text') setTimeout(() => { const ta = $('#ta'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }, 320);
+}
+function closeSheet() {
+  const sh = state.sheet; if (!sh) return;
+  if (sh.kind === 'text') {
+    const p = getPage(sh.key); const t = p && p.texts.find(x => x.id === sh.id);
+    if (t && !t.text.trim()) { p.texts = p.texts.filter(x => x !== t); state.sel = null; }
+    document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  }
+  state.sheet = null; sheetEl.classList.remove('open'); setBackdrop(null);
+  if (state.view === 'spread') { renderTools(); renderStrip(); } else renderStory();
+}
+function refreshSheet() { if (state.sheet && state.sheet.kind !== 'text') { const b = $('#sheetIn .sh-body'); const st = b ? b.scrollTop : 0; renderSheet(); const b2 = $('#sheetIn .sh-body'); if (b2) b2.scrollTop = st; } }
+const head = (title, sub, done = 'Done') => `<div class="sh-head"><h3>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</h3><button class="done" data-act="sheetClose">${done}</button></div>`;
+
+function renderSheet() {
+  const sh = state.sheet; if (!sh) return; let h = '';
+  const W = app.clientWidth;
+  if (sh.kind === 'photos') {
+    if (sh.step === 'suggest') {
+      const n = sh.picked.length;
+      let cands = TEMPLATES.filter(t => t.n === n);
+      if (!cands.length) cands = TEMPLATES.filter(t => t.n > n).slice(0, 3);
+      const size = Math.min(230, W - 130);
+      h = head('Pick a layout', `${n} photo${n > 1 ? 's' : ''} · swipe for more`, 'Cancel')
+        + `<div class="sh-body"><div class="sugg">` + cands.map(t => {
+          const page = mkPage(t.key, sh.picked); page.bg = curPage()?.bg || '#fff';
+          return `<button data-act="applySuggest" data-tpl="${t.key}"><div class="pwrap" style="width:${size}px;height:${size}px">${pageHTML(page, size, { thumb: true })}</div></button>`;
+        }).join('') + `</div><p class="sub" style="color:var(--muted);font-size:12px;margin:4px 0 0">This replaces the layout of page ${state.si * 2 + state.pi + 1}. You can drag the grips afterwards to fine-tune it.</p></div>
+        <div class="sh-foot"><button class="btn sec" data-act="suggestBack">Back to photos</button></div>`;
+    } else {
+      const used = usedSet(); const place = sh.mode === 'place';
+      h = head(place ? 'Choose a photo' : 'Photos', place ? 'Tap a photo to put it in the frame' : 'Select photos for this page', place ? 'Cancel' : 'Done')
+        + `<div class="sh-body"><div class="chips"><button class="chip" data-act="import">＋ Upload</button><button class="chip" data-act="import">Google Photos</button><button class="chip on">All · ${PHOTOS.length}</button><button class="chip" data-act="import">Unused · ${PHOTOS.filter(p => !used.has(p.id)).length}</button></div><div class="phgrid">`
+        + PHOTOS.map(p => {
+          const idx = sh.picked ? sh.picked.indexOf(p.id) : -1;
+          return `<button class="ph${idx >= 0 ? ' on' : ''}" data-ph="${p.id}" style="background-color:hsl(${p.hue} 25% 80%);background-image:url('${purl(p, 240)}')">${idx >= 0 ? `<span class="num">${idx + 1}</span>` : ''}${used.has(p.id) ? '<span class="used">✓ Used</span>' : ''}${Math.max(p.w, p.h) < 1000 ? '<span class="lr">Low res</span>' : ''}</button>`;
+        }).join('') + `</div></div>`;
+      if (!place) {
+        const n = sh.picked.length; const empty = curPage() ? leaves(curPage().layout).filter(l => !curPage().photos[l.id]).length : 0;
+        h += `<div class="sh-foot">${empty ? `<button class="btn sec" data-act="fillEmpty" ${n ? '' : 'disabled'}>Fill ${empty} empty</button>` : ''}<button class="btn" data-act="suggest" ${n ? '' : 'disabled style="opacity:.4"'}>Make page${n ? ` (${n})` : ''}</button></div>`;
+      }
+    }
+  } else if (sh.kind === 'layout') {
+    const page = curPage(); const cnt = Object.keys(page.photos).length;
+    h = head('Layout', `Page ${state.si * 2 + state.pi + 1} · ${cnt} photo${cnt === 1 ? '' : 's'}. Photos keep their order`)
+      + `<div class="sh-body"><div class="tplgrid">` + TEMPLATES.map(t => {
+        const pg = { layout: t.make(), photos: {}, styles: {}, texts: [], bg: '#fff' };
+        return `<button class="tpl${page.tpl === t.key ? ' on' : ''}" data-act="applyLayout" data-tpl="${t.key}"><div class="pwrap" style="width:52px;height:52px">${pageHTML(pg, 52, { thumb: true })}</div></button>`;
+      }).join('') + `</div><div class="chips" style="margin:14px 0 0"><button class="chip" data-act="mirror">⇋ Mirror</button><button class="chip" data-act="evenOut">Even out sizes</button></div></div>`;
+  } else if (sh.kind === 'style') {
+    const s = state.sel; const page = getPage(s.key); const st = page.styles[s.id] || {};
+    const shOpt = [['none', 'None'], ['soft', 'Soft'], ['lifted', 'Lifted'], ['dramatic', 'Dramatic']];
+    const cols = [['', 'none'], ['#ffffff', ''], ['#111111', ''], ['#f3ead8', ''], ['#9fb39a', ''], ['#c8735a', '']];
+    h = head('Photo style', 'Tap other photos to style them too')
+      + `<div class="sh-body"><div class="lbl">Shadow</div><div class="shadows">` + shOpt.map(([k, n]) => `<button class="shopt${(st.shadow || 'none') === k ? ' on' : ''}" data-act="setShadow" data-v="${k}"><i style="box-shadow:${SHADOWS[k](1)}"></i>${n}</button>`).join('')
+      + `</div><div class="lbl">Border</div><div class="row">` + cols.map(([c, cls]) => `<button class="sw ${cls}${(st.bc || '') === c && (c || !st.bw) ? ' on' : ''}" data-act="setBorder" data-v="${c}" style="${c ? 'background:' + c : ''}"></button>`).join('')
+      + `</div><div class="row" style="margin-top:10px"><span style="font-size:13px;color:var(--muted);width:44px">Width</span><input type="range" id="bw" min="0" max="18" step="1" value="${st.bw || 0}" style="flex:1" ${st.bc ? '' : 'disabled'}><span style="font-size:13px;width:36px;text-align:right">${st.bw || 0}pt</span></div>
+        <div class="chips" style="margin:14px 0 0"><button class="chip" data-act="styleAll">Apply to all photos on this page</button></div></div>`;
+  } else if (sh.kind === 'page') {
+    const page = curPage(); const bgs = ['#ffffff', '#f6f0e4', '#ebe6df', '#dfe6da', '#f4e1dc', '#2b2a28'];
+    h = head('Page', 'Nothing selected. Tap a photo or text to style it')
+      + `<div class="sh-body"><div class="lbl">Background</div><div class="row">` + bgs.map(c => `<button class="sw${page.bg === c ? ' on' : ''}" data-act="setBg" data-v="${c}" style="background:${c}"></button>`).join('')
+      + `</div><div class="chips" style="margin:14px 0 0"><button class="chip" data-act="bgSpread">Apply to both pages</button></div></div>`;
+  } else if (sh.kind === 'text') {
+    const t = findText(sh.key, sh.id);
+    h = head('Text', '', 'Done') + `<div class="sh-body"><textarea id="ta" placeholder="Type something…">${esc(t ? t.text : '')}</textarea><div id="tctl">${textControls(t)}</div></div>`;
+  } else if (sh.kind === 'spreadActions') {
+    const i = sh.i, n = state.spreads.length;
+    h = head(`Spread ${i + 1}`, `Pages ${i * 2 + 1}–${i * 2 + 2}`, 'Close') + `<div class="sh-body"><div class="list">
+      <button data-act="saOpen">Open</button>
+      <button data-act="saInsert">Insert a blank spread after</button>
+      <button data-act="saDup">Duplicate</button>
+      <button data-act="saMove" data-v="-1" ${i === 0 ? 'disabled' : ''}>Move earlier</button>
+      <button data-act="saMove" data-v="1" ${i === n - 1 ? 'disabled' : ''}>Move later</button>
+      <button data-act="saDelete" class="danger" ${n === 1 ? 'disabled' : ''}>Delete spread</button></div></div>`;
+  }
+  $('#sheetIn').innerHTML = h;
+}
+function textControls(t) {
+  if (!t) return '';
+  const colors = ['#1f1f1f', '#ffffff', '#8a6d3b', '#b4442f', '#2f5d8a', '#4d6b4a'];
+  return `<div class="lbl" style="margin-top:12px">Font</div><div class="chips" style="margin:0">` + Object.keys(FONTS).map(f => `<button class="chip${t.font === f ? ' on' : ''}" data-act="tFont" data-v="${f}" style="font-family:${FONTS[f]}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('') + `</div>
+    <div class="row" style="margin-top:12px"><div class="seg"><button class="${t.bold ? 'on' : ''}" data-act="tBold"><b>B</b></button><button class="${t.italic ? 'on' : ''}" data-act="tItalic"><i>I</i></button></div>
+    <div class="seg">` + ['left', 'center', 'right'].map(a => `<button class="${t.align === a ? 'on' : ''}" data-act="tAlign" data-v="${a}">${{ left: '⫷', center: '≡', right: '⫸' }[a]}</button>`).join('') + `</div></div>
+    <div class="row" style="margin-top:12px"><span style="font-size:13px;color:var(--muted);width:34px">Size</span><input type="range" id="tsize" min="0.025" max="0.16" step="0.002" value="${t.size}" style="flex:1"></div>
+    <div class="row" style="margin-top:8px">` + colors.map(c => `<button class="sw${t.color === c ? ' on' : ''}" data-act="tColor" data-v="${c}" style="background:${c}"></button>`).join('') + `</div>`;
+}
+
+/* ---------- actions ---------- */
+function goPage(dir) {
+  const max = state.spreads.length * 2 - 1;
+  const idx = clamp(state.si * 2 + state.pi + dir, 0, max);
+  const si = Math.floor(idx / 2), pi = idx % 2;
+  if (si === state.si && pi === state.pi) { layoutStrip(); toast(dir > 0 ? 'Last page' : 'First page'); return; }
+  const changed = si !== state.si;
+  state.si = si; state.pi = pi; state.sel = null;
+  if (changed) {
+    strip.classList.add('drag'); renderSpread();
+    const fx = G.x; G.x = fx + (dir > 0 ? 80 : -80); applyTransform(); strip.style.opacity = .2;
+    requestAnimationFrame(() => requestAnimationFrame(() => { strip.classList.remove('drag'); strip.style.transition = 'transform .3s cubic-bezier(.2,.8,.2,1), opacity .25s'; G.x = fx; applyTransform(); strip.style.opacity = 1; setTimeout(() => strip.style.transition = '', 320); }));
+  } else { renderHeader(); renderTools(); renderStrip(); }
+}
+function enterAdjust(key, leaf) {
+  state.mode = 'adjust'; state.adjust = { key, leaf }; state.sel = { type: 'frame', key, id: leaf };
+  state.pi = Number(key.split('-')[1]);
+  if (state.sheet) { state.sheet = null; sheetEl.classList.remove('open'); setBackdrop(null); }
+  renderSpread(); toast('Drag to move the photo · pinch or use the slider to zoom');
+}
+function exitAdjust() { state.mode = null; state.adjust = null; renderSpread(); }
+function addText() {
+  commit(); const page = curPage();
+  const t = T('', .5, .5, .06, 'serif', isDark(page.bg) ? '#ffffff' : '#1f1f1f');
+  page.texts.push(t); state.sel = { type: 'text', key: curKey(), id: t.id };
+  openSheet({ kind: 'text', key: curKey(), id: t.id });
+}
+function openText() { const s = state.sel; commit(); openSheet({ kind: 'text', key: s.key, id: s.id }); }
+
+const ACTIONS = {
+  back() { state.view = 'story'; state.sel = null; state.mode = null; state.adjust = null; closeSheet(); render(); },
+  undo, redo,
+  full() { state.full = !state.full; state.sel = state.full ? state.sel : null; renderHeader(); renderStrip(); },
+  tips() { showTips(false); },
+  tipsClose() { $('#tips').classList.remove('on'); try { localStorage.setItem('pbm_tips', '1'); } catch (e) {} if (state.view === 'spread') toast('Tap an empty frame to add a photo'); },
+  reset() { state.spreads = demoAlbum(); hist = []; fut = []; state.si = 0; state.pi = 0; state.sel = null; state.mode = null; $('#tips').classList.remove('on'); closeSheet(); render(); toast('Demo album reset'); },
+  addSpread() { commit(); state.spreads.push({ id: nid('s'), pages: [mkPage('one'), mkPage('two-v')] }); renderStory(); toast('Spread added'); },
+  storyPhotos() { state.si = 0; state.pi = 0; for (let i = 0; i < state.spreads.length * 2; i++) { const p = state.spreads[i >> 1].pages[i & 1]; if (!Object.keys(p.photos).length) { state.si = i >> 1; state.pi = i & 1; break; } } state.view = 'spread'; render(); openSheet({ kind: 'photos', mode: 'pick', picked: [] }); },
+  toolPhotos() { openSheet({ kind: 'photos', mode: 'pick', picked: [] }); },
+  toolLayout() { state.sel = null; openSheet({ kind: 'layout' }); },
+  toolText: addText,
+  toolStyle() { const s = state.sel; if (!s) return openSheet({ kind: 'page' }); if (s.type === 'text') return openText(); openSheet({ kind: 'style' }); },
+  sheetClose: closeSheet,
+  import() { toast('Importing is out of scope for this mockup'); },
+  suggest() { state.sheet.step = 'suggest'; renderSheet(); renderStrip(); },
+  suggestBack() { state.sheet.step = null; renderSheet(); },
+  applySuggest(el) {
+    commit(); const page = curPage(); const np = mkPage(el.dataset.tpl, state.sheet.picked);
+    page.layout = np.layout; page.photos = np.photos; page.styles = {}; page.tpl = np.tpl;
+    closeSheet(); toast('Page built. Drag the grips to fine-tune it'); vib();
+  },
+  fillEmpty() {
+    commit(); const page = curPage(); const q = [...state.sheet.picked];
+    leaves(page.layout).forEach(l => { if (!page.photos[l.id] && q.length) page.photos[l.id] = place(q.shift()); });
+    closeSheet(); toast('Filled the empty frames');
+  },
+  applyLayout(el) {
+    commit(); const page = curPage(); const t = TPL[el.dataset.tpl];
+    const old = leaves(page.layout).map(l => page.photos[l.id] ? { ph: page.photos[l.id], st: page.styles[l.id] } : null).filter(Boolean);
+    const nl = t.make(); const photos = {}, styles = {};
+    leaves(nl).forEach((l, i) => { if (old[i]) { photos[l.id] = { ...old[i].ph, ox: 0, oy: 0 }; if (old[i].st) styles[l.id] = old[i].st; } });
+    page.layout = nl; page.photos = photos; page.styles = styles; page.tpl = t.key;
+    const dropped = old.length - leaves(nl).length;
+    renderStrip(); refreshSheet();
+    if (dropped > 0) toast(`${dropped} photo${dropped > 1 ? 's' : ''} didn't fit. Undo to get ${dropped > 1 ? 'them' : 'it'} back`);
+  },
+  mirror() { commit(); mirror(curPage().layout); renderStrip(); },
+  evenOut() { commit(); const t = TPL[curPage().tpl]; if (t) { const fresh = t.make(); const walk = (a, b) => { if (a.t === 'split' && b.t === 'split') { a.r = b.r; walk(a.a, b.a); walk(a.b, b.b); } }; walk(curPage().layout, fresh); } renderStrip(); },
+  setShadow(el) { commit(); const s = state.sel; const p = getPage(s.key); p.styles[s.id] = { ...(p.styles[s.id] || {}), shadow: el.dataset.v }; renderStrip(); refreshSheet(); },
+  setBorder(el) { commit(); const s = state.sel; const p = getPage(s.key); const st = { ...(p.styles[s.id] || {}) }; const c = el.dataset.v; if (!c) { st.bc = ''; st.bw = 0; } else { st.bc = c; st.bw = st.bw || 6; } p.styles[s.id] = st; renderStrip(); refreshSheet(); },
+  styleAll() { commit(); const s = state.sel; const p = getPage(s.key); const st = p.styles[s.id] || {}; Object.keys(p.photos).forEach(id => p.styles[id] = { ...st }); renderStrip(); toast('Applied to every photo on this page'); },
+  setBg(el) { commit(); curPage().bg = el.dataset.v; renderStrip(); refreshSheet(); },
+  bgSpread() { commit(); const bg = curPage().bg; state.spreads[state.si].pages.forEach(p => p.bg = bg); renderStrip(); toast('Both pages updated'); },
+  tFont(el) { textSet(t => t.font = el.dataset.v); },
+  tBold() { textSet(t => t.bold = !t.bold); },
+  tItalic() { textSet(t => t.italic = !t.italic); },
+  tAlign(el) { textSet(t => t.align = el.dataset.v); },
+  tColor(el) { textSet(t => t.color = el.dataset.v); },
+  pAdjust() { const s = state.sel; enterAdjust(s.key, s.id); },
+  pReplace() { const s = state.sel; openSheet({ kind: 'photos', mode: 'place', key: s.key, leaf: s.id }); },
+  pStyle() { openSheet({ kind: 'style' }); },
+  pRemove() { commit(); const s = state.sel; delete getPage(s.key).photos[s.id]; state.sel = null; renderStrip(); toast('Photo removed from the page'); },
+  pEdit: openText,
+  pDup() { commit(); const s = state.sel; const p = getPage(s.key); const t = findText(s.key, s.id); const c = { ...t, id: nid('t'), y: clamp(t.y + .08, .05, .95) }; p.texts.push(c); state.sel = { ...s, id: c.id }; renderStrip(); },
+  pDelText() { commit(); const s = state.sel; const p = getPage(s.key); p.texts = p.texts.filter(t => t.id !== s.id); state.sel = null; renderStrip(); },
+  adjDone: exitAdjust,
+  adjReset() { commit(); const a = state.adjust; Object.assign(getPage(a.key).photos[a.leaf], { z: 1, ox: 0, oy: 0, rot: 0 }); renderTools(); renderStrip(); },
+  adjRotate() { commit(); const a = state.adjust; const ph = getPage(a.key).photos[a.leaf]; ph.rot = ((ph.rot || 0) + 90) % 360; ph.ox = 0; ph.oy = 0; renderStrip(); },
+  saOpen() { const i = state.sheet.i; closeSheet(); openSpread(i); },
+  saInsert() { commit(); const i = state.sheet.i; state.spreads.splice(i + 1, 0, { id: nid('s'), pages: [mkPage('one'), mkPage('one')] }); closeSheet(); toast(`Blank spread inserted after spread ${i + 1}`); },
+  saDup() { commit(); const i = state.sheet.i; const c = JSON.parse(JSON.stringify(state.spreads[i])); c.id = nid('s'); state.spreads.splice(i + 1, 0, c); closeSheet(); toast('Spread duplicated'); },
+  saMove(el) { commit(); const i = state.sheet.i, d = Number(el.dataset.v); const [s] = state.spreads.splice(i, 1); state.spreads.splice(i + d, 0, s); closeSheet(); toast(`Moved to position ${i + d + 1}`); },
+  saDelete() { commit(); const i = state.sheet.i; state.spreads.splice(i, 1); closeSheet(); toast('Spread deleted. Use undo to restore it'); },
+};
+function textSet(fn) { const sh = state.sheet; const t = findText(sh.key, sh.id); if (!t) return; fn(t); renderStrip(); $('#tctl').innerHTML = textControls(t); }
+function openSpread(i) { state.si = i; state.pi = 0; state.sel = null; state.view = 'spread'; render(); }
+
+document.addEventListener('click', e => {
+  const ph = e.target.closest('[data-ph]');
+  if (ph && state.sheet && state.sheet.kind === 'photos') {
+    const sh = state.sheet; const id = ph.dataset.ph;
+    if (sh.mode === 'place') {
+      commit(); getPage(sh.key).photos[sh.leaf] = place(id); state.sel = { type: 'frame', key: sh.key, id: sh.leaf };
+      closeSheet(); toast(Math.max(PH[id].w, PH[id].h) < 1000 ? 'Placed, but this photo is low resolution for print' : 'Photo placed. Double-tap it to crop'); vib();
+    } else {
+      const i = sh.picked.indexOf(id); if (i >= 0) sh.picked.splice(i, 1); else sh.picked.push(id); refreshSheet();
+    }
+    return;
+  }
+  const a = e.target.closest('[data-act]');
+  if (a && !a.disabled && ACTIONS[a.dataset.act]) { ACTIONS[a.dataset.act](a); return; }
+});
+$('#backdrop').addEventListener('click', closeSheet);
+
+document.addEventListener('input', e => {
+  const id = e.target.id;
+  if (id === 'ta') { const sh = state.sheet; const t = findText(sh.key, sh.id); if (t) { t.text = e.target.value; renderStrip(); } }
+  else if (id === 'tsize') { const sh = state.sheet; const t = findText(sh.key, sh.id); if (t) { t.size = Number(e.target.value); renderStrip(); } }
+  else if (id === 'zoom') { const a = state.adjust; const ph = getPage(a.key).photos[a.leaf]; ph.z = Number(e.target.value); clampPlacement(ph, RECTS[a.key][a.leaf]); renderStrip(); }
+  else if (id === 'bw') { const s = state.sel; const p = getPage(s.key); p.styles[s.id] = { ...(p.styles[s.id] || {}), bw: Number(e.target.value) }; renderStrip(); e.target.nextElementSibling.textContent = e.target.value + 'pt'; }
+});
+document.addEventListener('pointerdown', e => { if (e.target.id === 'zoom' || e.target.id === 'bw') commit(); }, true);
+
+/* ---------- storyboard long-press ---------- */
+let storyLP = null;
+$('#story').addEventListener('pointerdown', e => {
+  const c = e.target.closest('.card[data-spread]'); if (!c) return;
+  c.classList.add('pressing');
+  storyLP = { c, x: e.clientX, y: e.clientY, fired: false, t: setTimeout(() => { storyLP.fired = true; c.classList.remove('pressing'); vib(); openSheet({ kind: 'spreadActions', i: Number(c.dataset.spread) }); }, 450) };
+});
+$('#story').addEventListener('pointermove', e => { if (storyLP && Math.hypot(e.clientX - storyLP.x, e.clientY - storyLP.y) > 8) { clearTimeout(storyLP.t); storyLP.c.classList.remove('pressing'); } });
+const storyEnd = () => { if (storyLP) { clearTimeout(storyLP.t); storyLP.c.classList.remove('pressing'); } };
+$('#story').addEventListener('pointerup', storyEnd); $('#story').addEventListener('pointercancel', storyEnd);
+$('#story').addEventListener('click', e => {
+  const c = e.target.closest('.card[data-spread]'); if (!c) return;
+  if (storyLP && storyLP.fired) { storyLP = null; return; }
+  openSpread(Number(c.dataset.spread));
+});
+$('#story').addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- canvas gestures ---------- */
+const ptrs = new Map(); let gs = null; let lastTap = { t: 0, id: null };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+function pagePt(key, cx, cy) { const el = strip.querySelector(`[data-page="${key}"]`); const r = el.getBoundingClientRect(); const s = r.width / G.P; return { x: (cx - r.left) / s, y: (cy - r.top) / s }; }
+function adjPh() { const a = state.adjust; return getPage(a.key).photos[a.leaf]; }
+
+stage.addEventListener('contextmenu', e => e.preventDefault());
+stage.addEventListener('pointerdown', e => {
+  if (e.button > 0) return;
+  try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size > 1) {
+    if (state.mode === 'adjust') {
+      const [a, b] = [...ptrs.values()]; const ph = adjPh();
+      if (!gs || !gs.pushed) commit();
+      gs = { type: 'pinch', d0: dist(a, b), z0: ph.z, m0: mid(a, b), ox0: ph.ox, oy0: ph.oy, pushed: true };
+      return;
+    }
+    if (gs && gs.lp) clearTimeout(gs.lp);
+    if (gs && gs.type === 'swipe') { G.dx = 0; strip.classList.remove('drag'); applyTransform(); }
+    if (!gs || ['press', 'multitap', 'swipe'].includes(gs.type)) gs = { type: 'multitap', n: ptrs.size, t0: gs && gs.t0 || performance.now(), moved: false, start: new Map([...ptrs].map(([k, v]) => [k, { ...v }])) };
+    return;
+  }
+  const t = e.target; const pageEl = t.closest('.page'); const key = pageEl ? pageEl.dataset.page : null;
+  const base = { t0: performance.now(), x0: e.clientX, y0: e.clientY, key };
+  if (state.sheet && state.sheet.kind === 'text') { gs = { type: 'closeText', ...base }; return; }
+  if (state.mode === 'adjust') { const ph = adjPh(); const fr = t.closest('.frame'); gs = { type: 'adjust', ...base, ox: ph.ox, oy: ph.oy, pushed: false, inFrame: fr && fr.dataset.leaf === state.adjust.leaf }; return; }
+  const gut = t.closest('.gutter');
+  if (gut) { gs = { type: 'gutter', ...base, node: gut.dataset.node, r: JSON.parse(gut.dataset.r), pushed: false, snap: null }; gut.classList.add('active'); hidePill(); return; }
+  const fr = t.closest('.frame'), tx = t.closest('.text');
+  const peek = !!(pageEl && pageEl.classList.contains('peek'));
+  gs = { type: 'press', ...base, leaf: !peek && fr ? fr.dataset.leaf : null, tid: !peek && tx ? tx.dataset.tid : null, peek };
+  if (gs.leaf && !gs.tid && getPage(key).photos[gs.leaf]) gs.lp = setTimeout(() => startSwap(e.clientX, e.clientY), 430);
+});
+
+stage.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p || !gs) return;
+  p.x = e.clientX; p.y = e.clientY;
+  const dx = e.clientX - gs.x0, dy = e.clientY - gs.y0;
+  switch (gs.type) {
+    case 'multitap': for (const [k, v] of ptrs) { const s0 = gs.start.get(k); if (s0 && dist(s0, v) > 14) gs.moved = true; } break;
+    case 'press':
+      if (Math.hypot(dx, dy) > 9) {
+        clearTimeout(gs.lp);
+        if (gs.tid) {
+          commit(); const t = findText(gs.key, gs.tid); gs.type = 'moveText'; gs.tx0 = t.x; gs.ty0 = t.y;
+          state.sel = { type: 'text', key: gs.key, id: gs.tid }; hidePill();
+        } else { gs.type = 'swipe'; strip.classList.add('drag'); hidePill(); }
+      }
+      break;
+    case 'swipe': G.dx = Math.abs(dx) > Math.abs(dy) ? dx : 0; applyTransform(); break;
+    case 'moveText': { const t = findText(gs.key, gs.tid); t.x = clamp(gs.tx0 + dx / G.s / G.P, .03, .97); t.y = clamp(gs.ty0 + dy / G.s / G.P, .03, .97); renderStrip(); hidePill(); break; }
+    case 'gutter': {
+      const page = getPage(gs.key); const node = findNode(page.layout, gs.node); if (!node) break;
+      if (!gs.pushed) { commit(); gs.pushed = true; }
+      const pt = pagePt(gs.key, e.clientX, e.clientY); const r = gs.r;
+      let v = node.d === 'v' ? (pt.x - r.x - r.g / 2) / (r.w - r.g) : (pt.y - r.y - r.g / 2) / (r.h - r.g);
+      v = clamp(v, .15, .85); let sn = null;
+      for (const s of [1 / 3, .5, 2 / 3]) if (Math.abs(v - s) < .025) { v = s; sn = s; }
+      if (sn !== gs.snap) { if (sn) vib(); gs.snap = sn; }
+      node.r = v;
+      // keep crops valid after resize
+      renderStrip({ key: gs.key, activeGutter: { id: node.id, label: sn ? (sn === .5 ? '½' : sn < .5 ? '⅓' : '⅔') : Math.round(v * 100) + '%' } });
+      Object.entries(page.photos).forEach(([id, ph]) => RECTS[gs.key][id] && clampPlacement(ph, RECTS[gs.key][id]));
+      hidePill();
+      break;
+    }
+    case 'adjust': {
+      if (Math.hypot(dx, dy) < 3 && !gs.pushed) break;
+      if (!gs.pushed) { commit(); gs.pushed = true; }
+      const a = state.adjust, ph = adjPh(), r = RECTS[a.key][a.leaf];
+      ph.ox = gs.ox + dx / G.s / r.w; ph.oy = gs.oy + dy / G.s / r.h; clampPlacement(ph, r); renderStrip(); break;
+    }
+    case 'pinch': {
+      if (ptrs.size < 2) break;
+      const [a, b] = [...ptrs.values()]; const ad = state.adjust, ph = adjPh(), r = RECTS[ad.key][ad.leaf];
+      ph.z = clamp(gs.z0 * dist(a, b) / gs.d0, 1, 4); const m = mid(a, b);
+      ph.ox = gs.ox0 + (m.x - gs.m0.x) / G.s / r.w; ph.oy = gs.oy0 + (m.y - gs.m0.y) / G.s / r.h;
+      clampPlacement(ph, r); renderStrip(); const z = $('#zoom'); if (z) z.value = ph.z; break;
+    }
+    case 'swap': moveGhost(e.clientX, e.clientY); break;
+  }
+});
+
+function up(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId); if (!gs) return;
+  if (gs.type === 'multitap') {
+    if (ptrs.size === 0) { const ok = !gs.moved && performance.now() - gs.t0 < 500; const n = gs.n; gs = null; if (ok) { n === 2 ? undo() : redo(); } }
+    return;
+  }
+  if (gs.type === 'pinch') {
+    if (ptrs.size === 1) { const [r] = [...ptrs.values()]; const ph = adjPh(); gs = { type: 'adjust', x0: r.x, y0: r.y, ox: ph.ox, oy: ph.oy, pushed: true, inFrame: true }; }
+    else if (!ptrs.size) { gs = null; renderHeaderButtons(); }
+    return;
+  }
+  if (ptrs.size) return;
+  const g = gs; gs = null;
+  switch (g.type) {
+    case 'press': clearTimeout(g.lp); onTap(g); break;
+    case 'closeText': closeSheet(); break;
+    case 'swipe': {
+      strip.classList.remove('drag'); const dx = G.dx; G.dx = 0;
+      if (Math.abs(dx) > 50) { if (state.full) { const si = clamp(state.si + (dx < 0 ? 1 : -1), 0, state.spreads.length - 1); if (si !== state.si) { goPage((si - state.si) * 2); break; } } else { goPage(dx < 0 ? 1 : -1); break; } }
+      applyTransform(); renderPill(); break;
+    }
+    case 'swap': endSwap(g); break;
+    case 'gutter': renderStrip(); break;
+    case 'moveText': renderStrip(); break;
+    case 'adjust': if (!g.pushed && !g.inFrame) exitAdjust(); else renderHeaderButtons(); break;
+  }
+}
+stage.addEventListener('pointerup', up);
+stage.addEventListener('pointercancel', e => { if (gs && gs.type === 'swap') { $('#ghost').classList.remove('on'); gs = null; ptrs.delete(e.pointerId); renderStrip(); return; } up(e); });
+
+let wheelT = 0;
+stage.addEventListener('wheel', e => {
+  if (state.mode !== 'adjust') return; e.preventDefault();
+  const now = performance.now(); if (now - wheelT > 600) commit(); wheelT = now;
+  const a = state.adjust, ph = adjPh(); ph.z = clamp(ph.z * Math.exp(-e.deltaY * .002), 1, 4);
+  clampPlacement(ph, RECTS[a.key][a.leaf]); renderStrip(); const z = $('#zoom'); if (z) z.value = ph.z;
+}, { passive: false });
+
+function onTap(g) {
+  if (!g.key) { if (state.sel) { state.sel = null; renderStrip(); refreshSheet(); } return; }
+  const pi = Number(g.key.split('-')[1]);
+  if (g.peek) { state.pi = pi; state.sel = null; renderHeader(); renderStrip(); return; }
+  if (state.full && pi !== state.pi) { state.pi = pi; renderHeader(); }
+  const page = getPage(g.key);
+  if (g.tid) {
+    const same = state.sel && state.sel.type === 'text' && state.sel.id === g.tid;
+    state.sel = { type: 'text', key: g.key, id: g.tid };
+    if (same) openText(); else { if (state.sheet && state.sheet.kind === 'style') closeSheet(); renderStrip(); }
+    return;
+  }
+  if (g.leaf) {
+    if (!page.photos[g.leaf]) { state.sel = null; openSheet({ kind: 'photos', mode: 'place', key: g.key, leaf: g.leaf }); return; }
+    const now = performance.now(); const id = g.key + g.leaf;
+    if (lastTap.id === id && now - lastTap.t < 340) { lastTap = { t: 0, id: null }; enterAdjust(g.key, g.leaf); return; }
+    lastTap = { t: now, id };
+    state.sel = { type: 'frame', key: g.key, id: g.leaf };
+    if (state.sheet && state.sheet.kind !== 'style') closeSheet();
+    renderStrip(); refreshSheet(); return;
+  }
+  state.sel = null;
+  if (state.sheet && state.sheet.kind === 'style') closeSheet();
+  renderStrip();
+}
+
+function startSwap(cx, cy) {
+  if (!gs || gs.type !== 'press') return;
+  gs.type = 'swap'; vib();
+  const ph = getPage(gs.key).photos[gs.leaf]; const p = PH[ph.pid];
+  const gh = $('#ghost'); gh.style.backgroundImage = `url('${purl(p, 240)}')`; gh.style.backgroundColor = `hsl(${p.hue} 25% 80%)`; gh.classList.add('on');
+  state.sel = null; hidePill(); renderStrip(); hidePill();
+  const src = strip.querySelector(`[data-page="${gs.key}"] [data-leaf="${gs.leaf}"]`); src && src.classList.add('lifting');
+  moveGhost(cx, cy); toast('Drop on another frame to swap');
+}
+function moveGhost(cx, cy) {
+  const ar = app.getBoundingClientRect(); const gh = $('#ghost');
+  gh.style.left = (cx - ar.left) + 'px'; gh.style.top = (cy - ar.top) + 'px';
+  const el = document.elementFromPoint(cx, cy); const fr = el && el.closest('#strip .frame');
+  strip.querySelectorAll('.frame.drop').forEach(f => f.classList.remove('drop'));
+  gs.over = null;
+  if (fr) { const key = fr.closest('.page').dataset.page; if (!(key === gs.key && fr.dataset.leaf === gs.leaf)) { fr.classList.add('drop'); gs.over = { key, leaf: fr.dataset.leaf }; } }
+}
+function endSwap(s) {
+  $('#ghost').classList.remove('on');
+  if (s && s.over) {
+    commit();
+    const A = getPage(s.key), B = getPage(s.over.key);
+    const pa = A.photos[s.leaf], pb = B.photos[s.over.leaf];
+    const sa = A.styles[s.leaf], sb = B.styles[s.over.leaf];
+    if (pb) A.photos[s.leaf] = { ...pb, ox: 0, oy: 0 }; else delete A.photos[s.leaf];
+    B.photos[s.over.leaf] = { ...pa, ox: 0, oy: 0 };
+    if (sb) A.styles[s.leaf] = sb; else delete A.styles[s.leaf];
+    if (sa) B.styles[s.over.leaf] = sa; else delete B.styles[s.over.leaf];
+    state.sel = { type: 'frame', key: s.over.key, id: s.over.leaf };
+    toast(pb ? 'Swapped' : 'Moved'); vib();
+  }
+  renderStrip();
+}
+
+/* sheet drag to dismiss */
+let sd = null;
+sheetEl.querySelector('.grab').addEventListener('pointerdown', e => { sd = { y0: e.clientY, dy: 0 }; e.target.setPointerCapture(e.pointerId); sheetEl.classList.add('dragging'); });
+sheetEl.querySelector('.grab').addEventListener('pointermove', e => { if (!sd) return; sd.dy = Math.max(0, e.clientY - sd.y0); sheetEl.style.transform = `translateY(${sd.dy}px)`; });
+const sdEnd = () => { if (!sd) return; sheetEl.classList.remove('dragging'); sheetEl.style.transform = ''; if (sd.dy > 70) closeSheet(); sd = null; };
+sheetEl.querySelector('.grab').addEventListener('pointerup', sdEnd);
+sheetEl.querySelector('.grab').addEventListener('pointercancel', sdEnd);
+
+/* keyboard (desktop) */
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA') { if (e.key === 'Escape') closeSheet(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (e.key === 'Escape') { if (state.mode === 'adjust') exitAdjust(); else if (state.sheet) closeSheet(); else if (state.sel) { state.sel = null; renderStrip(); } }
+  else if (state.view === 'spread' && !state.sheet && state.mode !== 'adjust' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) goPage(e.key === 'ArrowRight' ? 1 : -1);
+});
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+/* viewport + keyboard handling on phones */
+function fitViewport() {
+  const vv = window.visualViewport;
+  if (vv && innerWidth <= 600) { app.style.height = vv.height + 'px'; app.style.transform = `translateY(${vv.offsetTop}px)`; }
+  else { app.style.height = ''; app.style.transform = ''; }
+  render();
+}
+let rT; const onResize = () => { clearTimeout(rT); rT = setTimeout(fitViewport, 60); };
+addEventListener('resize', onResize);
+window.visualViewport && visualViewport.addEventListener('resize', onResize);
+
+fitViewport();
+let seen = false; try { seen = !!localStorage.getItem('pbm_tips'); } catch (e) {}
+if (!seen) showTips(true);
+window.__pbm = { state, G };
+})();
+</script>
+</body>
+</html>
