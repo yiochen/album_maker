@@ -27,6 +27,21 @@ async function createPhoto(page: Page, width: number, height: number, accent = '
   return Buffer.from(bytes);
 }
 
+/** PNG whose red and green channels encode x and y, so any shift, stretch or turn changes the samples. */
+async function createGradientPhoto(page: Page): Promise<number[]> {
+  await page.goto('/vite.svg');
+  return page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(1200, 800);
+    const ctx = canvas.getContext('2d')!;
+    const image = ctx.createImageData(1200, 800);
+    for (let i = 0; i < 1200 * 800; i += 1) {
+      image.data.set([(i % 1200) * 255 / 1200, Math.floor(i / 1200) * 255 / 800, 0, 255], i * 4);
+    }
+    ctx.putImageData(image, 0, 0);
+    return Array.from(new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer()));
+  });
+}
+
 async function uploadPhoto(page: Page, name: string, buffer: Buffer): Promise<void> {
   await openImagePool(page);
   await page.getByTestId('source-selector').selectOption('uploaded');
@@ -176,6 +191,20 @@ async function sampleExport(page: Page, png: Buffer, box: Record<'x1' | 'y1' | '
       1,
     ).data.slice(0, 3)) as Rgb));
   }, { bytes: Array.from(png), box });
+}
+
+/** Export the album's only spread through the export page. */
+async function exportSpreadPng(page: Page): Promise<Buffer> {
+  await openNonImagePanel(page, 'navigator');
+  await page.getByTestId('export-album-button').click();
+  await page.getByText('Each Spread', { exact: true }).click();
+  await page.getByRole('button', { name: 'PNG' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Generate Export (1)' }).click();
+  const zip = await JSZip.loadAsync(await readFile(await (await downloadPromise).path()));
+  const [png] = Object.values(zip.files);
+  return png.async('nodebuffer');
 }
 
 function expectSameColors(actual: Rgb[], expected: Rgb[]): void {
@@ -444,8 +473,7 @@ test.describe('Assets', () => {
     await uploadPhoto(appPage, 'photo.png', await createPhoto(appPage, 3000, 2000));
     await dragFirstPoolImageToCanvas(appPage);
     await waitForCanvasImages(appPage, 1);
-    // Mirrored only: export draws 90-degree orientations differently from the editor, with or without assets.
-    const editor = await cropFirstElement(appPage, { ...CROP, orientation: [-1, 0, 0, 1] });
+    const editor = await cropFirstElement(appPage, CROP);
     const box = await appPage.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const objects = (window as any).__FABRIC_CANVAS__.getObjects();
@@ -453,16 +481,36 @@ test.describe('Assets', () => {
       return objects.find((object: any) => object.pageElement?.type === 'image').pageElement.box;
     });
 
-    await openNonImagePanel(appPage, 'navigator');
-    await appPage.getByTestId('export-album-button').click();
-    await appPage.getByText('Each Spread', { exact: true }).click();
-    await appPage.getByRole('button', { name: 'PNG' }).click();
-    await appPage.getByRole('button', { name: 'Next' }).click();
-    const downloadPromise = appPage.waitForEvent('download');
-    await appPage.getByRole('button', { name: 'Generate Export (1)' }).click();
-    const zip = await JSZip.loadAsync(await readFile(await (await downloadPromise).path()));
-    const [png] = Object.values(zip.files);
-    expectSameColors(await sampleExport(appPage, await png.async('nodebuffer'), box), editor);
+    const png = await exportSpreadPng(appPage);
+    expectSameColors(await sampleExport(appPage, png, box), editor);
+  });
+
+  test('exports every image orientation as the editor shows it', async ({ page }) => {
+    test.setTimeout(60_000);
+    const orientations = [
+      [1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0],
+      [-1, 0, 0, 1], [1, 0, 0, -1], [0, 1, 1, 0], [0, -1, -1, 0],
+    ];
+    const elements = orientations.map((orientation, index) => {
+      const [left, top] = [[0.02, 0.27, 0.53, 0.78][index % 4], index < 4 ? 0.03 : 0.53];
+      return oldElement(`image-${index}`, [left, top, left + 0.2, top + 0.44], {
+        ...oldUrls('gradient'), sourceId: 'uploaded', sourceImageId: 'gradient.png', contentTransform: { ...CROP, orientation },
+      });
+    });
+    await seedOldDatabase(
+      page,
+      [{ id: 'gradient', bytes: await createGradientPhoto(page), filename: 'gradient.png' }],
+      [oldAlbum('orientations', elements)],
+    );
+    await openApp(page);
+    const editor = await waitForCanvasImages(page, orientations.length);
+
+    const png = await exportSpreadPng(page);
+    for (const [index, element] of elements.entries()) {
+      await test.step(`orientation [${orientations[index]}]`, async () => {
+        expectSameColors(await sampleExport(page, png, element.box), editor[index]);
+      });
+    }
   });
 
   test('imports the same Google Photos item twice as one asset', async ({ appPage }) => {

@@ -6,6 +6,7 @@ import {
     albumStorage,
     createNewAlbum,
 } from '../services/storage';
+import { SPREAD_THUMBNAIL_CACHE } from '../swMessages';
 import { exportAlbumArchive, importAlbumFile } from '../services/albumArchive';
 
 /**
@@ -64,7 +65,7 @@ export const useAlbumLifecycle = () => {
 
         // Clear thumbnail cache for this album
         try {
-            const cache = await caches.open('spread-thumbnails-v1');
+            const cache = await caches.open(SPREAD_THUMBNAIL_CACHE);
             const keys = await cache.keys();
             const prefix = `/__local__/spreadThumbnails/${id}/`;
 

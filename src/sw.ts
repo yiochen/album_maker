@@ -17,10 +17,11 @@ import { pickAssetBlob } from './db/assetTypes';
 import { readAlbumJson, readAssetBlobs } from './db/rawReader';
 import { isAssetPath, parseAssetPath, parseDummyAssetId } from './utils/assets';
 import type { AssetSize } from './utils/assets';
-import { ASSET_ROUTE_READY_QUERY } from './swMessages';
+import { ASSET_ROUTE_READY_QUERY, SPREAD_THUMBNAIL_CACHE } from './swMessages';
 
 const GOOGLE_PHOTOS_CACHE = 'google-photos-v1';
-const THUMBNAIL_CACHE = 'spread-thumbnails-v1';
+/** Caches from older renderers, whose thumbnails may look wrong. */
+const OUTDATED_CACHES = ['spread-thumbnails-v1'];
 const THUMBNAIL_PPI = APP_CONFIG.THUMBNAIL_PPI;
 
 // ─── Install & Activate ──────────────────────────────────────────────
@@ -33,6 +34,7 @@ self.addEventListener('install', () => {
 self.addEventListener('activate', (event) => {
     // Take control of all open tabs immediately
     event.waitUntil(self.clients.claim());
+    event.waitUntil(Promise.all(OUTDATED_CACHES.map((name) => caches.delete(name))));
 });
 
 // ─── Messages ────────────────────────────────────────────────────────
@@ -211,7 +213,7 @@ async function handleSpreadThumbnail(url: URL): Promise<Response> {
         return new Response('Invalid thumbnail URL', { status: 400 });
     }
 
-    const cache = await caches.open(THUMBNAIL_CACHE);
+    const cache = await caches.open(SPREAD_THUMBNAIL_CACHE);
 
     // 1. Double check cache first (should be keyed by full URL)
     const cachedResponse = await cache.match(url.toString());
