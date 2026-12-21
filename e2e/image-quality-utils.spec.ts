@@ -64,16 +64,14 @@ test.describe('Image Quality Helpers', () => {
   test('selects image URL tiers from shared utility', async () => {
     await test.step('Resolve URL by effective PPI threshold', async () => {
       const content = {
-        thumbnailUrl: 'thumb',
-        previewUrl: 'preview',
-        fullUrl: 'full',
+        assetId: 'dummy-EF4444-4032x3024',
         sourceId: 'dummy',
         sourceImageId: '1',
       } as ImageContent;
 
-      expect(getImageUrlForPpi(content, 30)).toBe('thumb');
-      expect(getImageUrlForPpi(content, 96)).toBe('preview');
-      expect(getImageUrlForPpi(content, 300)).toBe('full');
+      expect(getImageUrlForPpi(content, 30)).toBe('/__local__/assets/dummy-EF4444-4032x3024/thumb');
+      expect(getImageUrlForPpi(content, 96)).toBe('/__local__/assets/dummy-EF4444-4032x3024/preview');
+      expect(getImageUrlForPpi(content, 300)).toBe('/__local__/assets/dummy-EF4444-4032x3024/full');
     });
   });
 
@@ -102,9 +100,7 @@ test.describe('Image Quality Helpers', () => {
   test('applies default border values and quality uses inner viewport dimensions', async () => {
     await test.step('Resolve border defaults and compare effective print PPI', async () => {
       expect(getImageBorder({
-        fullUrl: 'full',
-        previewUrl: 'preview',
-        thumbnailUrl: 'thumb',
+        assetId: 'dummy-EF4444-4032x3024',
         sourceId: 'dummy',
         sourceImageId: '1',
       } as ImageContent)).toEqual({

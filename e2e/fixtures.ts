@@ -8,6 +8,9 @@ async function waitForAppReady(page: Page): Promise<void> {
   await expect(page.getByText('Loading...')).toHaveCount(0);
   await expect(page.getByTestId('album-editor')).toBeVisible();
   await expect(page.getByTestId('canvas-container')).toBeVisible();
+  // The canvas mounts at 25% and fits itself to the viewport 100 ms later, which would override
+  // any zoom a test sets before then.
+  await expect(page.locator('.zoom-display')).not.toHaveText('25%');
 }
 
 export const test = base.extend<AppFixtures>({

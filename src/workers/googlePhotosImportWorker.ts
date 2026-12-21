@@ -1,15 +1,11 @@
 import { calculateThumbnailSize } from '../utils/imageUtils';
-import type { UploadedImageRecord } from '../db';
-import {
-    getUploadedImageRecordInWorker,
-    saveUploadedImageRecordInWorker,
-} from '../db/uploadedImageWorkerStore';
+import { computeAssetId } from '../utils/assets';
+import { assetDB } from '../db';
 import type {
     GooglePhotosImportWorkerRequest,
     GooglePhotosImportWorkerResponse,
     GooglePhotosImportedAsset,
     GooglePhotosImportItem,
-    GooglePhotosImportStage,
 } from './googlePhotosImportTypes';
 
 const PREVIEW_MAX_DIMENSION = 1024;
@@ -37,42 +33,6 @@ const fetchBlob = async (
     return new Blob([blob], { type: expectedMimeType });
 };
 
-const postProgress = (asset: GooglePhotosImportedAsset, stage: GooglePhotosImportStage): void => {
-    self.postMessage({
-        event: 'progress',
-        asset,
-        stage,
-    } satisfies GooglePhotosImportWorkerResponse);
-};
-
-const upsertRecord = async (record: UploadedImageRecord): Promise<void> => {
-    const existing = await getUploadedImageRecordInWorker(record.id);
-    await saveUploadedImageRecordInWorker({
-        ...existing,
-        ...record,
-    });
-};
-
-const createAsset = (
-    storageId: string,
-    item: GooglePhotosImportItem,
-    thumbnailWidth: number,
-    thumbnailHeight: number,
-): GooglePhotosImportedAsset => ({
-    storageId,
-    sourceImageId: item.sourceImageId,
-    filename: item.filename,
-    mimeType: item.mimeType,
-    width: item.width,
-    height: item.height,
-    createdAt: item.createdAt ?? Date.now(),
-    fullUrl: `/__local__/uploaded/full/${storageId}`,
-    previewUrl: `/__local__/uploaded/preview/${storageId}`,
-    thumbnailUrl: `/__local__/uploaded/thumb/${storageId}`,
-    thumbnailWidth,
-    thumbnailHeight,
-});
-
 const importItem = async (
     item: GooglePhotosImportItem,
     request: GooglePhotosImportWorkerRequest,
@@ -89,66 +49,53 @@ const importItem = async (
         request.thumbnailMaxWidth,
         request.thumbnailMaxHeight,
     );
-
-    const storageId = crypto.randomUUID();
     const createdAt = item.createdAt ?? Date.now();
-    const asset = createAsset(storageId, item, thumbnailSize.width, thumbnailSize.height);
 
-    const thumbnailBlob = await fetchBlob(
-        `${item.baseUrl}=w${thumbnailSize.width}-h${thumbnailSize.height}`,
-        request.accessToken,
-        item.mimeType,
-    );
-    await upsertRecord({
-        id: storageId,
+    // The Asset ID comes from the original's bytes, so the original has to be fetched first.
+    const original = await fetchBlob(`${item.baseUrl}=d`, request.accessToken, item.mimeType);
+    const assetId = await computeAssetId(original);
+
+    if (!await assetDB.get(assetId)) {
+        const [preview, thumb] = await Promise.all([previewSize, thumbnailSize].map((size) => fetchBlob(
+            `${item.baseUrl}=w${size.width}-h${size.height}`,
+            request.accessToken,
+            item.mimeType,
+        )));
+        await assetDB.addIfAbsent({
+            id: assetId,
+            original,
+            preview,
+            thumb,
+            filename: item.filename,
+            mimeType: item.mimeType,
+            width: item.width,
+            height: item.height,
+            sourceId: 'google-photos',
+            sourceImageId: item.sourceImageId,
+            createdAt,
+        });
+    }
+
+    return {
+        assetId,
         sourceImageId: item.sourceImageId,
-        thumbnailBlob,
         filename: item.filename,
         mimeType: item.mimeType,
         width: item.width,
         height: item.height,
         createdAt,
-    });
-    postProgress(asset, 'thumbnail');
-
-    const previewBlob = await fetchBlob(
-        `${item.baseUrl}=w${previewSize.width}-h${previewSize.height}`,
-        request.accessToken,
-        item.mimeType,
-    );
-    await upsertRecord({
-        id: storageId,
-        sourceImageId: item.sourceImageId,
-        previewBlob,
-        filename: item.filename,
-        mimeType: item.mimeType,
-        width: item.width,
-        height: item.height,
-        createdAt,
-    });
-    postProgress(asset, 'preview');
-
-    const fullBlob = await fetchBlob(`${item.baseUrl}=d`, request.accessToken, item.mimeType);
-    await upsertRecord({
-        id: storageId,
-        sourceImageId: item.sourceImageId,
-        blob: fullBlob,
-        filename: item.filename,
-        mimeType: item.mimeType,
-        width: item.width,
-        height: item.height,
-        createdAt,
-    });
-    postProgress(asset, 'full');
-
-    return asset;
+        thumbnailWidth: thumbnailSize.width,
+        thumbnailHeight: thumbnailSize.height,
+    };
 };
 
 self.onmessage = async (event: MessageEvent<GooglePhotosImportWorkerRequest>) => {
     try {
         const imported: GooglePhotosImportedAsset[] = [];
         for (const item of event.data.items) {
-            imported.push(await importItem(item, event.data));
+            const asset = await importItem(item, event.data);
+            imported.push(asset);
+            self.postMessage({ event: 'progress', asset } satisfies GooglePhotosImportWorkerResponse);
         }
 
         self.postMessage({

@@ -9,7 +9,9 @@ import {
 } from '../services/storage';
 import { initializeSources } from '../sources';
 import { useAlbumStore } from '../states/albumStore';
-import { db, deleteLegacyDatabases } from '../db';
+import { deleteLegacyDatabases } from '../db';
+import { migrateToAssets } from '../services/assetMigration';
+import { waitForAssetRoute } from '../registerSW';
 
 const SOURCE_INIT_TIMEOUT_MS = 8000;
 const STORAGE_LOAD_TIMEOUT_MS = 8000;
@@ -27,10 +29,13 @@ const withTimeout = <T>(promise: Promise<T>, timeoutMs: number, errorMessage: st
  * Hook for initializing the application state.
  *
  * Responsibilities:
- * 1. Initializes external photo sources.
- * 2. Checks for legacy data in localStorage and migrates it to IndexedDB.
- * 3. Loads the most recent album from IndexedDB (or creates a new one).
- * 4. Handles database errors by optionally clearing the DB and resetting.
+ * 1. Waits for a service worker that can serve assets.
+ * 2. Initializes external photo sources.
+ * 3. Checks for legacy data in localStorage and moves it to IndexedDB.
+ * 4. Migrates albums and uploads from before Asset IDs.
+ * 5. Loads the most recent album from IndexedDB (or creates a new one).
+ *
+ * On failure it opens a new album and leaves stored data untouched, so the next start can retry.
  *
  * @returns An object containing the loading state.
  */
@@ -41,6 +46,7 @@ export const useAppInitialization = () => {
   useEffect(() => {
     const init = async () => {
       try {
+        await waitForAssetRoute();
         await deleteLegacyDatabases();
 
         // Initialize photo sources
@@ -50,13 +56,10 @@ export const useAppInitialization = () => {
           `Source initialization timed out after ${SOURCE_INIT_TIMEOUT_MS}ms`
         );
 
-        let albumToSet: Album;
-
-        // Check for legacy localStorage data and migrate
+        // Move legacy localStorage data to IndexedDB
         const legacyAlbum = loadFromLocalStorage();
         if (legacyAlbum) {
-          // Migrate to IndexedDB with settings
-          const migrated: Album = {
+          const moved: Album = {
             ...legacyAlbum,
             id: crypto.randomUUID(),
             settings: legacyAlbum.settings || { ...APP_CONFIG.DEFAULT_ALBUM_SETTINGS },
@@ -64,46 +67,28 @@ export const useAppInitialization = () => {
             updatedAt: Date.now(),
           };
           await withTimeout(
-            albumStorage.saveAlbum(migrated),
+            albumStorage.saveAlbum(moved),
             STORAGE_LOAD_TIMEOUT_MS,
             `Saving migrated album timed out after ${STORAGE_LOAD_TIMEOUT_MS}ms`
           );
           await withTimeout(
-            albumStorage.setCurrentAlbumId(migrated.id),
+            albumStorage.setCurrentAlbumId(moved.id),
             STORAGE_LOAD_TIMEOUT_MS,
             `Persisting current album id timed out after ${STORAGE_LOAD_TIMEOUT_MS}ms`
           );
           clearLocalStorage();
-          albumToSet = migrated;
-        } else {
-          // Load from IndexedDB
-          const album = await withTimeout(
-            albumStorage.loadCurrentAlbum(),
-            STORAGE_LOAD_TIMEOUT_MS,
-            `Loading current album timed out after ${STORAGE_LOAD_TIMEOUT_MS}ms`
-          );
-          // Ensure settings exist
-          if (!album.settings) {
-            album.settings = { ...APP_CONFIG.DEFAULT_ALBUM_SETTINGS };
-          }
-          albumToSet = album;
         }
-        setAlbum(albumToSet);
+
+        // No timeout: hashing a large library can take a while and must not be cut short.
+        await migrateToAssets();
+
+        setAlbum(await withTimeout(
+          albumStorage.loadCurrentAlbum(),
+          STORAGE_LOAD_TIMEOUT_MS,
+          `Loading current album timed out after ${STORAGE_LOAD_TIMEOUT_MS}ms`
+        ));
       } catch (error) {
         console.error('Failed to initialize app:', error);
-
-        if (APP_CONFIG.CLEAR_INDEX_DB_ON_LOAD_ERROR) {
-          console.warn('Clearing IndexedDB due to load error...');
-          try {
-            await withTimeout(
-              db.delete().then(() => db.open()),
-              5000,
-              'Database reset timed out after 5 seconds'
-            );
-          } catch (dbError) {
-            console.error('Failed to clear/reset DB:', dbError);
-          }
-        }
 
         // Fallback to new album
         setAlbum(createNewAlbum());

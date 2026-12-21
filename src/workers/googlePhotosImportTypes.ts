@@ -16,26 +16,21 @@ export interface GooglePhotosImportWorkerRequest {
 }
 
 export interface GooglePhotosImportedAsset {
-    storageId: string;
+    assetId: string;
     sourceImageId: string;
     filename: string;
     mimeType: string;
     width?: number;
     height?: number;
     createdAt: number;
-    fullUrl: string;
-    previewUrl: string;
-    thumbnailUrl: string;
     thumbnailWidth: number;
     thumbnailHeight: number;
 }
 
-export type GooglePhotosImportStage = 'thumbnail' | 'preview' | 'full' | 'done';
-
 export interface GooglePhotosImportWorkerResponse {
     event: 'progress' | 'complete' | 'error';
+    /** The photo that just finished importing, on `progress`. */
     asset?: GooglePhotosImportedAsset;
     imported?: GooglePhotosImportedAsset[];
-    stage?: GooglePhotosImportStage;
     error?: string;
 }

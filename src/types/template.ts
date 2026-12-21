@@ -28,15 +28,13 @@ export type Alignment = 'top' | 'bottom' | 'center' | 'left' | 'right';
 export type HorizontalAlignment = Extract<Alignment, 'left' | 'center' | 'right'>;
 export type VerticalAlignment = Extract<Alignment, 'top' | 'center' | 'bottom'>;
 
-/** Leaf payload for images (real source or empty placeholder). */
+/** Leaf payload for image slots. */
 export interface ImageTemplateContent {
   type: 'image';
   /** Optional image aspect ratio constraint. Null means stretch to fill the leaf box. */
   aspectRatio: number | null;
   /** Positioning anchor used when content letterboxes/crops inside the leaf box. */
   boxAlignment: Alignment;
-  /** Optional source URI/identifier. Omitted means placeholder slot. */
-  imageSrc?: string;
 }
 
 /** Leaf payload for text. Text flows inside fixed layout bounds and does not drive parent size. */

@@ -8,6 +8,7 @@
 import React from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import type { PoolImage } from '../types';
+import { assetUrl } from '../utils/assets';
 
 /**
  * Props for the DraggablePoolImage component.
@@ -87,7 +88,7 @@ export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
             onContextMenu={handleContextMenu}
         >
             <img
-                src={image.thumbnailUrl}
+                src={assetUrl(image.assetId, 'thumb')}
                 alt={image.filename}
                 title={image.filename}
                 loading="lazy"
@@ -102,41 +103,6 @@ export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
             {isUsed && (
                 <div className="pool-image-used-badge" aria-hidden="true">
                     Used
-                </div>
-            )}
-            {image.importStage && image.importStage !== 'done' && (
-                <div
-                    style={{
-                        position: 'absolute',
-                        left: 6,
-                        right: 6,
-                        bottom: 6,
-                        padding: '6px 8px',
-                        borderRadius: 8,
-                        background: 'rgba(15, 23, 42, 0.8)',
-                        color: '#fff',
-                        fontSize: 12,
-                    }}
-                >
-                    <div style={{ marginBottom: 4, textTransform: 'capitalize' }}>
-                        {image.importStage === 'full' ? 'Loading full image' : `Loading ${image.importStage}`}
-                    </div>
-                    <div
-                        style={{
-                            height: 4,
-                            borderRadius: 999,
-                            background: 'rgba(255,255,255,0.24)',
-                            overflow: 'hidden',
-                        }}
-                    >
-                        <div
-                            style={{
-                                width: `${image.importProgress ?? 0}%`,
-                                height: '100%',
-                                background: '#fff',
-                            }}
-                        />
-                    </div>
                 </div>
             )}
         </div>

@@ -1,0 +1,49 @@
+import type { AssetSize } from '../utils/assets';
+
+/** The stored bytes of an Asset. Variants can be absent only on records migrated from old uploads. */
+export interface AssetBlobs {
+    original?: Blob;
+    preview?: Blob;
+    thumb?: Blob;
+}
+
+/** A stored Asset: original, preview and thumbnail bytes keyed by Asset ID. */
+export interface AssetRecord extends AssetBlobs {
+    id: string; // Asset ID (see utils/assets.ts)
+    original: Blob;
+    filename: string;
+    mimeType: string;
+    width?: number;
+    height?: number;
+    sourceId: string;
+    sourceImageId: string;
+    createdAt: number;
+    /** `uploadedImages` keys this asset replaced, so old albums and JSON exports can be relinked. */
+    legacyIds?: string[];
+}
+
+/** Pre-Asset record. The table is only read by the migration, which empties it. */
+export interface LegacyUploadedImageRecord {
+    id: string;
+    sourceImageId: string;
+    blob?: Blob;
+    previewBlob?: Blob;
+    thumbnailBlob?: Blob;
+    filename: string;
+    mimeType: string;
+    width?: number;
+    height?: number;
+    createdAt: number;
+}
+
+export function legacyBlobs(record: LegacyUploadedImageRecord): AssetBlobs {
+    return { original: record.blob, preview: record.previewBlob, thumb: record.thumbnailBlob };
+}
+
+/** Pick the bytes for a size, falling back to the closest variant that exists. */
+export function pickAssetBlob(blobs: AssetBlobs, size: AssetSize): Blob | undefined {
+    const { original, preview, thumb } = blobs;
+    if (size === 'full') return original ?? preview ?? thumb;
+    if (size === 'preview') return preview ?? thumb ?? original;
+    return thumb ?? preview ?? original;
+}

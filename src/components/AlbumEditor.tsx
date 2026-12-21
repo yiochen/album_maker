@@ -115,6 +115,8 @@ export const AlbumEditor: React.FC = () => {
     handleSelectAlbum,
     handleCreateAlbum,
     handleDeleteAlbum,
+    handleImportAlbum,
+    handleExportAlbum,
   } = useAlbumLifecycle();
 
 
@@ -238,6 +240,8 @@ export const AlbumEditor: React.FC = () => {
             onSelectAlbum={handleSelectAlbum}
             onCreateAlbum={handleCreateAlbum}
             onDeleteAlbum={handleDeleteAlbum}
+            onImportAlbum={handleImportAlbum}
+            onExportAlbum={handleExportAlbum}
           />
         }
         onUndo={undo}

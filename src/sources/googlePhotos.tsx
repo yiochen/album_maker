@@ -110,26 +110,16 @@ class GooglePhotosSource implements PhotoSource, InitializableSource {
             width: asset.width,
             height: asset.height,
             createdAt: asset.createdAt,
-            thumbnailUrl: asset.thumbnailUrl,
-            previewUrl: asset.previewUrl,
-            fullUrl: asset.fullUrl,
+            assetId: asset.assetId,
         };
     }
 
-    private buildProgressPoolImage(asset: GooglePhotosImportedAsset, stage: 'thumbnail' | 'preview' | 'full'): PoolImage {
-        const progressByStage = {
-            thumbnail: 34,
-            preview: 67,
-            full: 100,
-        } as const;
-
+    private buildPoolImage(asset: GooglePhotosImportedAsset): PoolImage {
         return {
             id: crypto.randomUUID(),
             sourceId: this.id,
             sourceImageId: asset.sourceImageId,
-            fullUrl: stage === 'full' ? asset.fullUrl : stage === 'preview' ? asset.previewUrl : asset.thumbnailUrl,
-            previewUrl: stage === 'thumbnail' ? asset.thumbnailUrl : asset.previewUrl,
-            thumbnailUrl: asset.thumbnailUrl,
+            assetId: asset.assetId,
             filename: asset.filename,
             mimeType: asset.mimeType,
             width: asset.width,
@@ -137,8 +127,6 @@ class GooglePhotosSource implements PhotoSource, InitializableSource {
             thumbnailWidth: asset.thumbnailWidth,
             thumbnailHeight: asset.thumbnailHeight,
             createdAt: asset.createdAt,
-            importStage: stage,
-            importProgress: progressByStage[stage],
         };
     }
 
@@ -271,20 +259,6 @@ class GooglePhotosSource implements PhotoSource, InitializableSource {
         } finally {
             await this.deletePickerSession(session.id);
         }
-    }
-
-    getPreviewUrl(image: SourceImage): string {
-        return image.previewUrl ?? '';
-    }
-
-    getThumbnailUrl(image: SourceImage): string {
-        return image.thumbnailUrl ?? '';
-    }
-
-    getFullUrl(image: SourceImage, maxWidth?: number, maxHeight?: number): string {
-        void maxWidth;
-        void maxHeight;
-        return image.fullUrl ?? '';
     }
 
     private async authorize(): Promise<void> {
@@ -467,13 +441,8 @@ class GooglePhotosSource implements PhotoSource, InitializableSource {
         try {
             const response = await new Promise<GooglePhotosImportWorkerResponse>((resolve, reject) => {
                 worker.onmessage = (event: MessageEvent<GooglePhotosImportWorkerResponse>) => {
-                    if (event.data.event === 'progress' && event.data.asset && event.data.stage) {
-                        options?.onProgress?.([
-                            this.buildProgressPoolImage(
-                                event.data.asset,
-                                event.data.stage as 'thumbnail' | 'preview' | 'full',
-                            ),
-                        ]);
+                    if (event.data.event === 'progress' && event.data.asset) {
+                        options?.onProgress?.([this.buildPoolImage(event.data.asset)]);
                         return;
                     }
 

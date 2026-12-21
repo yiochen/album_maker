@@ -1867,6 +1867,23 @@ body {
   color: var(--color-text-secondary);
 }
 
+.album-selector-footer {
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.album-selector-actions {
+  display: flex;
+  justify-content: space-between;
+}
+
+.album-selector-message {
+  margin: var(--space-2) 0;
+  max-width: 280px;
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+}
+
 .album-create-form {
   display: flex;
   align-items: center;

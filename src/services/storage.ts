@@ -4,6 +4,7 @@ import { albumDB, settingsDB } from '../db';
 import Ajv from 'ajv';
 import type { ValidateFunction } from 'ajv';
 import albumSchema from '../schemas/albumSchema.json';
+import { migrateAlbumDocument } from './assetMigration';
 
 let validateAlbum: ValidateFunction<unknown>;
 try {
@@ -13,6 +14,19 @@ try {
     console.error('Failed to compile JSON schema:', error);
     validateAlbum = (() => true) as unknown as ValidateFunction<unknown>; // Fallback to allow loading if schema fails
 }
+
+/**
+ * Turn parsed JSON from any version of the app into a valid Album.
+ * Migrates image URLs to Asset IDs first, then validates against the generated schema.
+ */
+export const parseAlbumDocument = async (data: unknown): Promise<Album> => {
+    const { album } = await migrateAlbumDocument(data);
+    if (!validateAlbum(album)) {
+        console.error('Schema validation failed:', validateAlbum.errors);
+        throw new Error('Schema validation failed');
+    }
+    return album as Album;
+};
 
 // Create a new empty album
 export const createNewAlbum = (name: string = 'Untitled Album'): Album => {
@@ -65,14 +79,7 @@ export const albumStorage = {
             return null;
         }
 
-        if (!validateAlbum(data)) {
-            console.error('Schema validation failed:', validateAlbum.errors);
-            // Throwing here allows useAppInitialization to catch this error and optionally clear the DB
-            // based on APP_CONFIG.CLEAR_INDEX_DB_ON_LOAD_ERROR.
-            throw new Error('Schema validation failed');
-        }
-
-        return data as Album;
+        return parseAlbumDocument(data);
     },
 
     // Save an album
@@ -153,57 +160,6 @@ export const immediatelyFlushSave = async (album: Album): Promise<void> => {
     pendingAlbumToSave = null;
     isSavePending = false;
     await albumStorage.saveAlbum(album);
-};
-
-// Export album as JSON file (for download)
-export const exportAlbumAsJson = (album: Album): void => {
-    const data = JSON.stringify(album, null, 2);
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${album.name.replace(/[^a-z0-9]/gi, '_')}_${Date.now()}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-};
-
-// Import album from JSON file
-export const importAlbumFromJson = (): Promise<Album> => {
-    return new Promise((resolve, reject) => {
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = '.json';
-
-        input.onchange = async (e) => {
-            const file = (e.target as HTMLInputElement).files?.[0];
-            if (!file) {
-                reject(new Error('No file selected'));
-                return;
-            }
-
-            try {
-                const text = await file.text();
-                const album = JSON.parse(text) as Album;
-
-                // Generate new ID for imported album to avoid conflicts
-                album.id = crypto.randomUUID();
-                album.updatedAt = Date.now();
-
-                // Save to IndexedDB
-                await albumStorage.saveAlbum(album);
-                await albumStorage.setCurrentAlbumId(album.id);
-
-                resolve(album);
-            } catch {
-                reject(new Error('Failed to parse album file'));
-            }
-        };
-
-        input.click();
-    });
 };
 
 // Legacy: Load from localStorage (for migration)

@@ -4,7 +4,8 @@
 Contains Web Workers to handle heavy or I/O-bound tasks off the main thread, ensuring the UI remains responsive.
 
 ## Key Logic
-- **`exportProcessor.ts`**: Handles parallel image rendering for export. Uses a direct 2D context on an `OffscreenCanvas` to bypass DOM dependencies required by heavy canvas libraries like Fabric.js.
+- **`exportProcessor.ts`**: Handles parallel image rendering for export. Uses a direct 2D context on an `OffscreenCanvas` to bypass DOM dependencies required by heavy canvas libraries like Fabric.js. Loads images through `assetUrl()`, which the service worker answers.
+- **`googlePhotosImportWorker.ts`**: Downloads Google Photos originals, computes each Asset ID, downloads the preview and thumbnail sizes, and saves the asset through `assetDB`. Message types live in `googlePhotosImportTypes.ts`.
 
 ## Rules of Engagement
 - **Do** use workers for heavy computation or high-volume network requests.

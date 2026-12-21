@@ -58,9 +58,7 @@ export const useImageImport = (onImport: (images: PoolImage[]) => void) => {
                     id: crypto.randomUUID(),
                     sourceId: activeSource.id,
                     sourceImageId: img.id,
-                    fullUrl: activeSource.getFullUrl(img),
-                    previewUrl: activeSource.getPreviewUrl(img),
-                    thumbnailUrl: activeSource.getThumbnailUrl(img),
+                    assetId: img.assetId,
                     filename: img.filename,
                     mimeType: img.mimeType,
                     width: img.width,
@@ -68,8 +66,6 @@ export const useImageImport = (onImport: (images: PoolImage[]) => void) => {
                     thumbnailWidth: thumbSize.width,
                     thumbnailHeight: thumbSize.height,
                     createdAt: img.createdAt,
-                    importStage: 'done',
-                    importProgress: 100,
                 };
             });
 

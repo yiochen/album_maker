@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AlbumMetadata } from '../types';
 import { albumStorage } from '../services/storage';
 import { ChevronDownIcon } from './icons/ChevronDownIcon';
@@ -21,7 +21,13 @@ interface AlbumSelectorProps {
     onCreateAlbum: (name: string) => void;
     /** Callback fired when an album is deleted. */
     onDeleteAlbum: (id: string) => void;
+    /** Imports an album file. Resolves to the number of photos that could not be restored. */
+    onImportAlbum: (file: File) => Promise<number>;
+    /** Downloads the current album with its photos. Resolves to the number of photos left out. */
+    onExportAlbum: () => Promise<number>;
 }
+
+const formatPhotoCount = (count: number): string => (count === 1 ? '1 photo' : `${count} photos`);
 
 /**
  * AlbumSelector component allows users to switch between albums, create new ones,
@@ -34,11 +40,16 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
     onSelectAlbum,
     onCreateAlbum,
     onDeleteAlbum,
+    onImportAlbum,
+    onExportAlbum,
 }) => {
     const [albums, setAlbums] = useState<AlbumMetadata[]>([]);
     const [isOpen, setIsOpen] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
     const [newAlbumName, setNewAlbumName] = useState('');
+    const [transfer, setTransfer] = useState<'import' | 'export' | null>(null);
+    const [transferMessage, setTransferMessage] = useState<string | null>(null);
+    const importInputRef = useRef<HTMLInputElement>(null);
 
     // Load albums list
     const loadAlbums = useCallback(async () => {
@@ -68,6 +79,43 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
         if (confirm('Delete this album? This cannot be undone.')) {
             onDeleteAlbum(id);
             loadAlbums();
+        }
+    };
+
+    const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+
+        setTransfer('import');
+        setTransferMessage(null);
+        try {
+            const missing = await onImportAlbum(file);
+            if (missing > 0) {
+                setTransferMessage(`Album imported, but ${formatPhotoCount(missing)} could not be found in the file or on this device.`);
+            }
+            await loadAlbums();
+        } catch (error) {
+            console.error('Failed to import album:', error);
+            setTransferMessage('Import failed. Choose an album file exported from this app and retry.');
+        } finally {
+            setTransfer(null);
+        }
+    };
+
+    const handleExport = async () => {
+        setTransfer('export');
+        setTransferMessage(null);
+        try {
+            const missing = await onExportAlbum();
+            if (missing > 0) {
+                setTransferMessage(`Album exported without ${formatPhotoCount(missing)} missing from this device.`);
+            }
+        } catch (error) {
+            console.error('Failed to export album:', error);
+            setTransferMessage('Export failed. Please retry.');
+        } finally {
+            setTransfer(null);
         }
     };
 
@@ -176,6 +224,44 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
                                 </div>
                             ))
                         )}
+                    </div>
+
+                    <div className="album-selector-footer">
+                        {transferMessage && (
+                            <p className="album-selector-message" role="alert" data-testid="album-transfer-message">
+                                {transferMessage}
+                            </p>
+                        )}
+                        <div className="album-selector-actions">
+                            <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => importInputRef.current?.click()}
+                                disabled={transfer !== null}
+                                title="Import an album file"
+                                data-testid="import-album-file-button"
+                            >
+                                {transfer === 'import' ? 'Importing...' : 'Import album'}
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={handleExport}
+                                disabled={transfer !== null}
+                                title="Download this album and its photos as one file"
+                                data-testid="export-album-file-button"
+                            >
+                                {transfer === 'export' ? 'Exporting...' : 'Export album'}
+                            </button>
+                        </div>
+                        <input
+                            ref={importInputRef}
+                            type="file"
+                            accept=".zip,.json,application/zip,application/json"
+                            onChange={handleImportFile}
+                            style={{ display: 'none' }}
+                            data-testid="import-album-file-input"
+                        />
                     </div>
                 </div>
             )}
