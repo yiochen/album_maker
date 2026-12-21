@@ -3,16 +3,21 @@
 /**
  * Service Worker for Album App
  *
- * Handles two route types:
- * 1. /__local__/dummyColors/<color>/<WxH> — Generates SVG color swatches on the fly
- * 2. lh3.googleusercontent.com/* — Cache-first strategy for Google Photos images
+ * Handles three route types:
+ * 1. /__local__/assets/<assetId>/<size> — Image bytes for an Asset ID
+ * 2. /__local__/spreadThumbnails/<albumId>/<spreadId>/<versionId> — Rendered spread thumbnails
+ * 3. lh3.googleusercontent.com/* — Cache-first strategy for Google Photos images
  */
 
 declare const self: ServiceWorkerGlobalScope;
 import { renderSpread } from './utils/offscreenCanvasRenderer';
 import type { Album, Spread } from './types';
 import { APP_CONFIG } from './config';
-import { DB_NAME } from './db/constants';
+import { pickAssetBlob } from './db/assetTypes';
+import { readAlbumJson, readAssetBlobs } from './db/rawReader';
+import { isAssetPath, parseAssetPath, parseDummyAssetId } from './utils/assets';
+import type { AssetSize } from './utils/assets';
+import { ASSET_ROUTE_READY_QUERY } from './swMessages';
 
 const GOOGLE_PHOTOS_CACHE = 'google-photos-v1';
 const THUMBNAIL_CACHE = 'spread-thumbnails-v1';
@@ -30,6 +35,16 @@ self.addEventListener('activate', (event) => {
     event.waitUntil(self.clients.claim());
 });
 
+// ─── Messages ────────────────────────────────────────────────────────
+
+// Lets the page confirm that this version of the worker controls it before it requests assets
+// (see registerSW.ts). Claiming here also covers pages opened with a hard reload.
+self.addEventListener('message', (event) => {
+    if (event.data !== ASSET_ROUTE_READY_QUERY) return;
+    const [port] = event.ports;
+    event.waitUntil(self.clients.claim().then(() => port?.postMessage(true)));
+});
+
 // ─── Fetch Handler ───────────────────────────────────────────────────
 
 /**
@@ -40,9 +55,9 @@ self.addEventListener('activate', (event) => {
 async function resolveRequest(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
-    // Route 1: Dummy color image generation
-    if (url.pathname.startsWith('/__local__/dummyColors/')) {
-        return handleDummyColor(url);
+    // Route 1: Assets
+    if (isAssetPath(url.pathname)) {
+        return handleAsset(url);
     }
 
     // Route 2: Google Photos image caching
@@ -50,12 +65,7 @@ async function resolveRequest(request: Request): Promise<Response> {
         return handleGooglePhotos(request);
     }
 
-    // Route 3: Uploaded images from IndexedDB
-    if (url.pathname.startsWith('/__local__/uploaded/')) {
-        return handleUploadedImage(url);
-    }
-
-    // Route 4: Spread Thumbnails (Virtual)
+    // Route 3: Spread Thumbnails (Virtual)
     if (url.pathname.startsWith('/__local__/spreadThumbnails/')) {
         return handleSpreadThumbnail(url);
     }
@@ -68,51 +78,58 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(resolveRequest(event.request));
 });
 
-// ─── Dummy Colors Route ──────────────────────────────────────────────
+// ─── Assets Route ────────────────────────────────────────────────────
 
 /**
- * Generates a PNG response for a dummy color image.
- *
- * URL format: /__local__/dummyColors/<type>/<hex color>/<width>x<height>
- * Example:    /__local__/dummyColors/full/EF4444/4032x3024
+ * Serves image bytes for an Asset ID.
+ * URL format: /__local__/assets/<assetId>/<thumb|preview|full>
  */
-async function handleDummyColor(url: URL): Promise<Response> {
-    // Parse path: /__local__/dummyColors/[type/]<color>/<WxH>
-    const segments = url.pathname.split('/');
-    // segments: ['', '__local__', 'dummyColors', '<type>', '<color>', '<WxH>'] 
-    // OR legacy: ['', '__local__', 'dummyColors', '<color>', '<WxH>']
-
-    let colorHex: string;
-    let dimensions: string;
-
-    if (segments[3] === 'full' || segments[3] === 'thumb' || segments[3] === 'preview') {
-        colorHex = segments[4];
-        dimensions = segments[5];
-    } else {
-        // Legacy support
-        colorHex = segments[3];
-        dimensions = segments[4];
+async function handleAsset(url: URL): Promise<Response> {
+    const parsed = parseAssetPath(url.pathname);
+    if (!parsed) {
+        return new Response('Invalid asset URL', { status: 400 });
     }
 
-    if (!colorHex || !dimensions) {
-        return new Response('Invalid dummy color URL', { status: 400 });
+    try {
+        const blob = await loadAssetBlob(parsed.assetId, parsed.size);
+        if (!blob) {
+            return new Response('Asset not found', { status: 404 });
+        }
+        return new Response(blob, {
+            headers: {
+                'Content-Type': blob.type,
+                'Cache-Control': 'public, max-age=31536000, immutable',
+            },
+        });
+    } catch (error) {
+        console.error('Failed to load asset:', error);
+        return new Response('Asset lookup failed', { status: 500 });
+    }
+}
+
+/**
+ * The single place that decides where an asset's bytes come from.
+ * A remote fallback (e.g. a CDN) belongs here, after the local lookup misses.
+ */
+async function loadAssetBlob(assetId: string, size: AssetSize): Promise<Blob | undefined> {
+    const dummy = parseDummyAssetId(assetId);
+    if (dummy) {
+        if (size === 'thumb') return generateDummyColor(dummy.color, 400, 300);
+        if (size === 'preview') return generateDummyColor(dummy.color, 1024, 768);
+        return generateDummyColor(dummy.color, dummy.width, dummy.height);
     }
 
-    const [widthStr, heightStr] = dimensions.split('x');
-    const width = parseInt(widthStr, 10);
-    const height = parseInt(heightStr, 10);
+    const local = await readAssetBlobs(assetId);
+    return local && pickAssetBlob(local, size);
+}
 
-    if (isNaN(width) || isNaN(height)) {
-        return new Response('Invalid dimensions', { status: 400 });
-    }
-
-    const color = `#${colorHex}`;
-
+/** Generates the PNG for a dummy color asset. */
+async function generateDummyColor(color: string, width: number, height: number): Promise<Blob> {
     // Use OffscreenCanvas to generate PNG
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-        return new Response('Failed to get canvas context', { status: 500 });
+        throw new Error('Failed to get canvas context');
     }
 
     // 1. Fill background
@@ -144,17 +161,8 @@ async function handleDummyColor(url: URL): Promise<Response> {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
     ctx.fillText(`${width}x${height}`, width / 2, height / 2);
 
-    const blob = await canvas.convertToBlob({ type: 'image/png' });
-
-    return new Response(blob, {
-        status: 200,
-        headers: {
-            'Content-Type': 'image/png',
-            'Cache-Control': 'public, max-age=31536000, immutable',
-        },
-    });
+    return canvas.convertToBlob({ type: 'image/png' });
 }
-
 
 // ─── Google Photos Route ─────────────────────────────────────────────
 
@@ -310,126 +318,8 @@ async function eventualCacheCleanup(cache: Cache, albumId: string, spreadId: str
 }
 
 async function getAlbumFromDB(id: string): Promise<Album | null> {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME);
-
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-            const db = request.result;
-            if (!db.objectStoreNames.contains('albums')) {
-                resolve(null);
-                return;
-            }
-            const transaction = db.transaction('albums', 'readonly');
-            const store = transaction.objectStore('albums');
-            const getRequest = store.get(id);
-
-            getRequest.onsuccess = () => {
-                const record = getRequest.result;
-                if (!record) {
-                    resolve(null);
-                    return;
-                }
-                try {
-                    resolve(JSON.parse(record.data) as Album);
-                } catch (e) {
-                    reject(e);
-                }
-            };
-            getRequest.onerror = () => reject(getRequest.error);
-        };
-    });
-}
-
-// ─── Uploaded Images Route ───────────────────────────────────────────
-
-/**
- * Serves uploaded images from IndexedDB.
- * URL format:
- *   - /__local__/uploaded/full/<id>
- *   - /__local__/uploaded/thumb/<id>
- */
-async function handleUploadedImage(url: URL): Promise<Response> {
-    const segments = url.pathname.split('/');
-    // segments: ['', '__local__', 'uploaded', 'full|thumb', '<id>']
-    const type = segments[3];
-    const id = segments[4];
-
-    if (!id || (type !== 'full' && type !== 'thumb' && type !== 'preview')) {
-        return new Response('Invalid uploaded image URL', { status: 400 });
-    }
-
-    try {
-        const record = await getRecordFromDB(id);
-        if (!record) {
-            return new Response('Image not found', { status: 404 });
-        }
-
-        let blob: Blob | undefined;
-        if (type === 'full') {
-            blob = record.blob || record.previewBlob || record.thumbnailBlob;
-        } else if (type === 'preview') {
-            blob = record.previewBlob || record.thumbnailBlob || record.blob;
-        } else {
-            blob = record.thumbnailBlob || record.previewBlob || record.blob;
-        }
-
-        if (!blob) {
-            return new Response('Image variant not ready', { status: 404 });
-        }
-
-        return new Response(blob, {
-            headers: {
-                'Content-Type': record.mimeType,
-                'Cache-Control': 'public, max-age=31536000, immutable',
-            },
-        });
-    } catch (error) {
-        console.error('Failed to fetch from IndexedDB:', error);
-        return new Response('Database error', { status: 500 });
-    }
-}
-
-interface UploadedImageRecord {
-    id: string;
-    blob?: Blob;
-    previewBlob?: Blob;
-    thumbnailBlob?: Blob;
-    filename: string;
-    mimeType: string;
-    width?: number;
-    height?: number;
-    createdAt: number;
-}
-
-/**
- * Raw IndexedDB lookup logic for Service Worker.
- * Bypasses Dexie to keep SW footprint small and avoid complex imports.
- */
-function getRecordFromDB(id: string): Promise<UploadedImageRecord | null> {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME); // Must match db/index.ts
-
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-            const db = request.result;
-            try {
-                // Check if the store exists to avoid crashes during initial/failed migrations
-                if (!db.objectStoreNames.contains('uploadedImages')) {
-                    resolve(null);
-                    return;
-                }
-                const transaction = db.transaction('uploadedImages', 'readonly');
-                const store = transaction.objectStore('uploadedImages');
-                const getRequest = store.get(id);
-
-                getRequest.onsuccess = () => resolve(getRequest.result || null);
-                getRequest.onerror = () => reject(getRequest.error);
-            } catch (e) {
-                reject(e);
-            }
-        };
-    });
+    const json = await readAlbumJson(id);
+    return json === undefined ? null : JSON.parse(json) as Album;
 }
 
 export { };

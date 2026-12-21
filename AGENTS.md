@@ -24,11 +24,11 @@ The app is organized into modular layers. Always consult the nearest `AGENTS.md`
 - **[Hooks](src/hooks/AGENTS.md)**: Canvas lifecycle, interactions, persistence, text editing orchestration.
 - **[States](src/states/AGENTS.md)**: Global stores (`albumStore`, `uiStore`, `editorInfraStore`).
 - **[Utils](src/utils/AGENTS.md)**: Pure render/math/conversion utilities used by editor and workers.
-- **[Services](src/services/AGENTS.md)**: Stateless business logic (upload processing, text editor helpers, template layout, storage).
-- **[Workers](src/workers/AGENTS.md)**: Export processor running off main thread.
+- **[Services](src/services/AGENTS.md)**: Stateless business logic (upload processing, asset migration, album archive, text editor helpers, template layout, storage).
+- **[Workers](src/workers/AGENTS.md)**: Export processor and Google Photos import running off main thread.
 - **[Sources](src/sources/AGENTS.md)**: Provider plugin layer (dummy, uploaded, Google Photos).
 - **[Database](src/db/AGENTS.md)**: IndexedDB schema and persistence helpers.
-- **Service Worker (`src/sw.ts`)**: Local image routes + Google Photos caching.
+- **Service Worker (`src/sw.ts`)**: Asset and spread thumbnail routes + Google Photos caching.
 
 ## Core Concepts
 
@@ -47,6 +47,11 @@ The fundamental design unit is a **Spread** (two pages side by side). Elements a
 - Rendering uses `calculateGaplessRect()` to snap box edges to shared integer pixel boundaries.
 - Layout math targets **300 PPI model space**.
 - Editor canvas renders in **96 PPI screen space** and uses conversion utilities.
+
+### Assets
+- Albums reference images by **Asset ID** (`ImageContent.assetId`, `PoolImage.assetId`), never by URL. See `CONTEXT.md` for the term.
+- Stored IDs are `sha256-<hash of the original bytes>`, so they are the same on every device.
+- `src/utils/assets.ts` owns the ID formats, and `assetUrl(id, size)` is the only way to turn an ID into a URL.
 
 ### Image Quality Guardrail
 - Image content includes optional `originalWidth`/`originalHeight`.
@@ -75,11 +80,11 @@ src/
 ## Service Worker (`src/sw.ts`)
 
 Compiled separately by the Vite plugin. Handles:
-- `__local__/dummyColors/...` generated image responses.
-- Uploaded image local routes.
+- `/__local__/assets/<assetId>/<thumb|preview|full>`: image bytes from IndexedDB, or generated for dummy colors. A remote source for assets missing on this device would be added here.
+- `/__local__/spreadThumbnails/...`: rendered spread thumbnails.
 - Cache-first behavior for `lh3.googleusercontent.com` URLs.
 
-Registered via `src/registerSW.ts` with `skipWaiting()` + `clients.claim()`.
+Registered via `src/registerSW.ts` with `skipWaiting()` + `clients.claim()`. Startup calls `waitForAssetRoute()` because an older worker can still control the page right after a deploy.
 
 ## Global Rules of Engagement
 

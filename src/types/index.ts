@@ -47,13 +47,12 @@ export interface Spread {
 
 /**
  * Content data specific to image elements.
- * Contains all image-related fields: URLs, source identification,
+ * Contains all image-related fields: Asset ID, source identification,
  * inner positioning (SmartFrame), and aspect ratio settings.
  */
 export interface ImageContent {
-  fullUrl: string;
-  previewUrl: string;
-  thumbnailUrl: string;
+  /** Asset ID of the image bytes, or null for a placeholder. URLs are derived with `assetUrl` and never stored. */
+  assetId: string | null;
   border?: {
     widthPt: number;
     color: string;
@@ -256,9 +255,8 @@ export interface PoolImage {
   sourceId: string;
   /** The unique ID of this image within its source (e.g., Google Photos media item ID) */
   sourceImageId: string;
-  fullUrl: string;
-  previewUrl: string;
-  thumbnailUrl: string;
+  /** Asset ID of the image bytes. URLs are derived with `assetUrl` and never stored. */
+  assetId: string;
   filename: string;
   mimeType: string;
   /** Original width of the image in pixels (full resolution) */
@@ -270,8 +268,6 @@ export interface PoolImage {
   /** Actual height of the thumbnail image in pixels */
   thumbnailHeight?: number;
   createdAt?: number;
-  importStage?: 'thumbnail' | 'preview' | 'full' | 'done';
-  importProgress?: number;
 }
 
 // App state types

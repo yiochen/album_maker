@@ -29,7 +29,7 @@ The application uses a **normalized box model** for storage and a two-tier pixel
 ## Key Hooks
 
 ### App Lifecycle
-- **`useAppInitialization`**: Handles the initial loading of the application, including data migration (localStorage to IndexedDB) and source initialization.
+- **`useAppInitialization`**: Handles the initial loading of the application: waits for a service worker that serves assets, initializes sources, migrates old data (localStorage to IndexedDB, then image URLs to Asset IDs), and loads the current album. A load failure opens a new album and leaves stored data untouched.
 - **`useKeyboardShortcuts`**: Manages global keyboard shortcuts (e.g., Undo/Redo).
 
 ### Canvas Logic

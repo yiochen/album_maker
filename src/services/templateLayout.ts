@@ -182,19 +182,15 @@ function templateContentToElement(
     const xOffset = side === 'left' ? 0 : 0.5;
     const x1 = xOffset + (x1Page * 0.5);
     const x2 = xOffset + (x2Page * 0.5);
-    const imageSrc = boundImage?.fullUrl ?? content?.imageSrc;
-    const isPlaceholder = !imageSrc;
     return {
       id: crypto.randomUUID(),
       type: 'image',
       content: {
-        fullUrl: boundImage?.fullUrl ?? imageSrc ?? '',
-        previewUrl: boundImage?.previewUrl ?? imageSrc ?? '',
-        thumbnailUrl: boundImage?.thumbnailUrl ?? imageSrc ?? '',
+        assetId: boundImage?.assetId ?? null,
         originalWidth: boundImage?.width,
         originalHeight: boundImage?.height,
-        sourceId: boundImage?.sourceId ?? (isPlaceholder ? 'placeholder' : 'template'),
-        sourceImageId: boundImage?.sourceImageId ?? (isPlaceholder ? `placeholder-${Date.now()}-${crypto.randomUUID()}` : `template-${crypto.randomUUID()}`),
+        sourceId: boundImage?.sourceId ?? 'placeholder',
+        sourceImageId: boundImage?.sourceImageId ?? `placeholder-${Date.now()}-${crypto.randomUUID()}`,
         contentTransform: {
           zoom: 1,
           panX: 0.5,
@@ -202,7 +198,7 @@ function templateContentToElement(
         },
         originalAspectRatio: aspectRatio ?? 1,
         lockAspectRatio: boundImage ? true : aspectRatio !== null,
-        isPlaceholder: boundImage ? false : isPlaceholder,
+        isPlaceholder: !boundImage,
       },
       box: { x1, y1, x2, y2 },
     };

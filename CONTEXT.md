@@ -8,6 +8,10 @@ The language used to describe the visual objects and editing concepts in a photo
 A visual object placed on a spread. A Page Element is an Image, Text, or Shape.
 _Avoid_: Element, object
 
+**Asset**:
+The stored bytes of an image, together with its derived preview and thumbnail versions, identified by an Asset ID. An Image refers to its Asset by that ID.
+_Avoid_: Image URL (for the persisted reference), uploaded image
+
 **Element Shadow**:
 A shadow cast by a Page Element: from an Image's crop frame, a Shape's visible silhouette, or Text's rendered glyphs.
 _Avoid_: Box shadow, drop shadow

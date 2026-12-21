@@ -1,11 +1,12 @@
 import { PoolImage } from '../types';
-import { uploadedImageDB, UploadedImageRecord } from '../db';
+import { assetDB } from '../db';
+import type { AssetRecord } from '../db';
+import { computeAssetId } from '../utils/assets';
 import { calculateThumbnailSize, calculateCanvasMaxDimensions } from '../utils/imageUtils';
 import exifr from 'exifr';
 import heic2any from 'heic2any';
 
 const PREVIEW_MAX_DIMENSION = 1024;
-const FALLBACK_THUMBNAIL_MAX_DIMENSION = 512;
 
 /**
  * Custom error for unsupported HEIF formats (e.g., HDR or new iOS profiles).
@@ -15,20 +16,6 @@ export class HeifUnsupportedError extends Error {
         super(`HEIF format not supported for: ${filename}`);
         this.name = 'HeifUnsupportedError';
     }
-}
-
-export interface SavedImageAsset {
-    storageId: string;
-    width: number;
-    height: number;
-    createdAt: number;
-    filename: string;
-    mimeType: string;
-    fullUrl: string;
-    previewUrl: string;
-    thumbnailUrl: string;
-    thumbnailWidth: number;
-    thumbnailHeight: number;
 }
 
 const loadImageDimensions = async (sourceFile: File): Promise<{ width: number; height: number }> => {
@@ -86,78 +73,37 @@ const drawResizedBlob = async (
     }
 };
 
-export async function saveImageAsset(
+async function createAsset(
+    assetId: string,
     sourceFile: File,
-    options?: {
-        sourceImageId?: string;
-        createdAt?: number;
-        previewMaxDimension?: number;
-        thumbnailMaxWidth?: number;
-        thumbnailMaxHeight?: number;
-    }
-): Promise<SavedImageAsset> {
-    const { width: originalWidth, height: originalHeight } = await loadImageDimensions(sourceFile);
-    const previewLimit = options?.previewMaxDimension ?? PREVIEW_MAX_DIMENSION;
-    const previewSize = calculateThumbnailSize(originalWidth, originalHeight, previewLimit, previewLimit);
-    const thumbWidthLimit = options?.thumbnailMaxWidth ?? FALLBACK_THUMBNAIL_MAX_DIMENSION;
-    const thumbHeightLimit = options?.thumbnailMaxHeight ?? FALLBACK_THUMBNAIL_MAX_DIMENSION;
-    const thumbSize = calculateThumbnailSize(originalWidth, originalHeight, thumbWidthLimit, thumbHeightLimit);
+    options: { sourceImageId: string; createdAt: number; thumbnailMaxWidth: number; thumbnailMaxHeight: number }
+): Promise<AssetRecord> {
+    const { width, height } = await loadImageDimensions(sourceFile);
+    const previewSize = calculateThumbnailSize(width, height, PREVIEW_MAX_DIMENSION, PREVIEW_MAX_DIMENSION);
+    const thumbSize = calculateThumbnailSize(width, height, options.thumbnailMaxWidth, options.thumbnailMaxHeight);
 
-    const previewBlob = await drawResizedBlob(
-        sourceFile,
-        previewSize.width,
-        previewSize.height,
-        sourceFile.type,
-        0.85
-    );
-    const thumbnailBlob = await drawResizedBlob(
-        sourceFile,
-        thumbSize.width,
-        thumbSize.height,
-        sourceFile.type,
-        0.8
-    );
+    const preview = await drawResizedBlob(sourceFile, previewSize.width, previewSize.height, sourceFile.type, 0.85);
+    const thumb = await drawResizedBlob(sourceFile, thumbSize.width, thumbSize.height, sourceFile.type, 0.8);
 
-    const storageId = crypto.randomUUID();
-    const record: UploadedImageRecord = {
-        id: storageId,
-        sourceImageId: options?.sourceImageId ?? sourceFile.name,
-        blob: new Blob([sourceFile], { type: sourceFile.type }),
-        previewBlob,
-        thumbnailBlob,
+    const record: AssetRecord = {
+        id: assetId,
+        original: new Blob([sourceFile], { type: sourceFile.type }),
+        preview,
+        thumb,
         filename: sourceFile.name,
         mimeType: sourceFile.type,
-        width: originalWidth,
-        height: originalHeight,
-        createdAt: options?.createdAt ?? Date.now(),
+        width,
+        height,
+        sourceId: 'uploaded',
+        sourceImageId: options.sourceImageId,
+        createdAt: options.createdAt,
     };
-
-    await uploadedImageDB.save(record);
-
-    return {
-        storageId,
-        width: originalWidth,
-        height: originalHeight,
-        createdAt: record.createdAt,
-        filename: sourceFile.name,
-        mimeType: sourceFile.type,
-        fullUrl: `/__local__/uploaded/full/${storageId}`,
-        previewUrl: `/__local__/uploaded/preview/${storageId}`,
-        thumbnailUrl: `/__local__/uploaded/thumb/${storageId}`,
-        thumbnailWidth: thumbSize.width,
-        thumbnailHeight: thumbSize.height,
-    };
+    await assetDB.addIfAbsent(record);
+    return record;
 }
 
-/**
- * Processes a raw File object from an input, generates a thumbnail,
- * saves it to the local IndexedDB, and returns a PoolImage for the state.
- */
-export async function processAndSaveUpload(
-    file: File,
-    pageWidth: number,
-    pageHeight: number
-): Promise<PoolImage> {
+/** Browsers other than Safari cannot decode HEIC/HEIF, so store a JPEG conversion instead. */
+async function convertHeicIfNeeded(file: File): Promise<File> {
     let sourceFile: File = file;
 
     // Handle HEIC/HEIF conversion
@@ -186,7 +132,21 @@ export async function processAndSaveUpload(
         }
     }
 
-    // 1. Extract metadata and generate ID
+    return sourceFile;
+}
+
+/**
+ * Processes a raw File object from an input, stores it as an asset, and returns
+ * a PoolImage for the state. A file whose bytes are already stored reuses that asset.
+ */
+export async function processAndSaveUpload(
+    file: File,
+    pageWidth: number,
+    pageHeight: number
+): Promise<PoolImage> {
+    // Hash the file as picked, not the HEIC conversion, so the same file always maps to the same asset.
+    const assetId = await computeAssetId(file);
+
     let creationDate: number | undefined;
     let sourceImageId = file.name;
 
@@ -202,26 +162,26 @@ export async function processAndSaveUpload(
     }
 
     const { maxWidth, maxHeight } = calculateCanvasMaxDimensions(pageWidth, pageHeight);
-    const saved = await saveImageAsset(sourceFile, {
+    const createdAt = creationDate || Date.now();
+    const asset = await assetDB.get(assetId) ?? await createAsset(assetId, await convertHeicIfNeeded(file), {
         sourceImageId,
-        createdAt: creationDate || Date.now(),
+        createdAt,
         thumbnailMaxWidth: maxWidth,
         thumbnailMaxHeight: maxHeight,
     });
+    const thumbSize = calculateThumbnailSize(asset.width, asset.height, maxWidth, maxHeight);
 
     return {
         id: crypto.randomUUID(),
         sourceId: 'uploaded',
         sourceImageId,
-        fullUrl: saved.fullUrl,
-        previewUrl: saved.previewUrl,
-        thumbnailUrl: saved.thumbnailUrl,
-        filename: saved.filename,
-        mimeType: saved.mimeType,
-        width: saved.width,
-        height: saved.height,
-        thumbnailWidth: saved.thumbnailWidth,
-        thumbnailHeight: saved.thumbnailHeight,
-        createdAt: saved.createdAt,
+        assetId,
+        filename: file.name,
+        mimeType: asset.mimeType,
+        width: asset.width,
+        height: asset.height,
+        thumbnailWidth: thumbSize.width,
+        thumbnailHeight: thumbSize.height,
+        createdAt,
     };
 }

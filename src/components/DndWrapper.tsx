@@ -21,6 +21,7 @@ import type { PoolImage } from '../types';
 import { APP_CONFIG } from '../config';
 import { DndDropContext, CanvasDropTarget } from '../contexts/DndDropContext';
 import { toModelPx } from '../utils/imageUtils';
+import { assetUrl } from '../utils/assets';
 
 interface DndWrapperProps {
     /** Content to render inside the drag-and-drop context */
@@ -139,7 +140,7 @@ export const DndWrapper: React.FC<DndWrapperProps> = ({
                             style={{
                                 width: APP_CONFIG.DRAG_PREVIEW_SIZE,
                                 height: APP_CONFIG.DRAG_PREVIEW_SIZE,
-                                backgroundImage: `url(${activeImage.thumbnailUrl})`,
+                                backgroundImage: `url(${assetUrl(activeImage.assetId, 'thumb')})`,
                                 backgroundSize: 'cover',
                                 backgroundPosition: 'center',
                                 borderRadius: 8,

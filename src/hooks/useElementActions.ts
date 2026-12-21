@@ -67,9 +67,7 @@ export const useElementActions = () => {
                     updateElement(spreadId, targetElementId, {
                         content: {
                             ...target.content,
-                            fullUrl: image.fullUrl,
-                            previewUrl: image.previewUrl,
-                            thumbnailUrl: image.thumbnailUrl,
+                            assetId: image.assetId,
                             originalWidth: image.width,
                             originalHeight: image.height,
                             sourceId: image.sourceId,
@@ -120,9 +118,7 @@ export const useElementActions = () => {
                 type: 'image',
                 rotation: 0,
                 content: {
-                    fullUrl: image.fullUrl,
-                    previewUrl: image.previewUrl,
-                    thumbnailUrl: image.thumbnailUrl,
+                    assetId: image.assetId,
                     border: DEFAULT_IMAGE_BORDER,
                     originalWidth: image.width,
                     originalHeight: image.height,
@@ -167,9 +163,7 @@ export const useElementActions = () => {
                 type: 'image',
                 rotation: 0,
                 content: {
-                    fullUrl: '',
-                    previewUrl: '',
-                    thumbnailUrl: '',
+                    assetId: null,
                     border: DEFAULT_IMAGE_BORDER,
                     sourceId: 'placeholder',
                     sourceImageId: `placeholder-${Date.now()}`,

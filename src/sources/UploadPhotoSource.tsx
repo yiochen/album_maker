@@ -1,6 +1,6 @@
 import React from 'react';
 import type { PhotoSource, SourceImage, FetchImagesResult, FetchImagesOptions } from './types';
-import { uploadedImageDB } from '../db';
+import { assetDB } from '../db';
 import { UploadIcon } from '../components/icons/UploadIcon';
 
 class UploadPhotoSource implements PhotoSource {
@@ -23,25 +23,21 @@ class UploadPhotoSource implements PhotoSource {
     }
 
     async fetchImages(options?: FetchImagesOptions): Promise<FetchImagesResult> {
-        // Fetch everything from the uploadedImages table
-        const records = await uploadedImageDB.getAll();
+        const records = (await assetDB.getAll()).filter(record => record.sourceId === this.id);
         const pageSize = Math.max(1, options?.pageSize ?? records.length);
         const startIndex = Number.parseInt(options?.pageToken ?? '0', 10);
         const safeStartIndex = Number.isFinite(startIndex) ? Math.max(0, startIndex) : 0;
         const paginatedRecords = records.slice(safeStartIndex, safeStartIndex + pageSize);
 
         const images: SourceImage[] = paginatedRecords.map(record => ({
-            id: record.sourceImageId, // Using the stable identifier instead of internal DB ID
+            id: record.sourceImageId,
             sourceId: this.id,
             filename: record.filename,
             mimeType: record.mimeType,
             width: record.width,
             height: record.height,
             createdAt: record.createdAt,
-            thumbnailUrl: `/__local__/uploaded/thumb/${record.id}`,
-            previewUrl: `/__local__/uploaded/preview/${record.id}`,
-            fullUrl: `/__local__/uploaded/full/${record.id}`,
-            metadata: { dbId: record.id }, // Keep DB ID in metadata for URL resolution
+            assetId: record.id,
         }));
 
         const nextPageIndex = safeStartIndex + paginatedRecords.length;
@@ -52,21 +48,6 @@ class UploadPhotoSource implements PhotoSource {
             hasMore,
             nextPageToken: hasMore ? String(nextPageIndex) : undefined,
         };
-    }
-
-    getPreviewUrl(image: SourceImage): string {
-        const dbId = (image.metadata?.dbId as string) || image.id;
-        return `/__local__/uploaded/preview/${dbId}`;
-    }
-
-    getThumbnailUrl(image: SourceImage): string {
-        const dbId = (image.metadata?.dbId as string) || image.id;
-        return `/__local__/uploaded/thumb/${dbId}`;
-    }
-
-    getFullUrl(image: SourceImage): string {
-        const dbId = (image.metadata?.dbId as string) || image.id;
-        return `/__local__/uploaded/full/${dbId}`;
     }
 }
 

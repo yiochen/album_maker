@@ -10,9 +10,7 @@ export interface SourceImage {
     width?: number;
     height?: number;
     createdAt?: number;
-    fullUrl?: string;
-    previewUrl?: string;
-    thumbnailUrl?: string;
+    assetId: string;  // Asset ID of the image bytes
     metadata?: Record<string, unknown>;
 }
 
@@ -66,15 +64,6 @@ export interface PhotoSource {
 
     // Fetch images from the source
     fetchImages(options?: FetchImagesOptions): Promise<FetchImagesResult>;
-
-    // Get preview URL (medium resolution) for an image
-    getPreviewUrl(image: SourceImage): string;
-
-    // Get thumbnail URL for an image
-    getThumbnailUrl(image: SourceImage): string;
-
-    // Get full-resolution URL for an image
-    getFullUrl(image: SourceImage, maxWidth?: number, maxHeight?: number): string;
 }
 
 // Source with initialization

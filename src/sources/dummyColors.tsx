@@ -1,6 +1,7 @@
 
 import React from 'react';
 import { PhotoSource, SourceImage, FetchImagesResult } from './types';
+import { dummyAssetId } from '../utils/assets';
 import { ColorPaletteIcon } from '../components/icons/ColorPaletteIcon';
 
 // Predefined color palette
@@ -60,26 +61,13 @@ const generateColorImages = (): SourceImage[] => {
                     color,
                     sizeName: size.name,
                 },
-                thumbnailUrl: buildDummyColorUrl('thumb', color, 400, 300),
-                previewUrl: buildDummyColorUrl('preview', color, 1024, 768),
-                fullUrl: buildDummyColorUrl('full', color, size.width, size.height),
+                // The service worker generates the bytes from the ID, so nothing is stored.
+                assetId: dummyAssetId(color, size.width, size.height),
             });
         });
     });
 
     return images;
-};
-
-/**
- * Builds a local URL for a dummy color image.
- * The service worker intercepts this URL and generates a PNG on the fly.
- *
- * Format: /__local__/dummyColors/<type>/<hex>/<width>x<height>
- * Example: /__local__/dummyColors/full/EF4444/4032x3024
- */
-const buildDummyColorUrl = (type: 'full' | 'thumb' | 'preview', color: string, width: number, height: number): string => {
-    const hex = color.replace('#', '');
-    return `/__local__/dummyColors/${type}/${hex}/${width}x${height}`;
 };
 
 class DummyColorsSource implements PhotoSource {
@@ -108,28 +96,6 @@ class DummyColorsSource implements PhotoSource {
             images: this.images,
             hasMore: false,
         };
-    }
-
-    getPreviewUrl(image: SourceImage): string {
-        const color = image.metadata?.color as string;
-        if (!color) return '';
-        return buildDummyColorUrl('preview', color, 1024, 768);
-    }
-
-    getThumbnailUrl(image: SourceImage): string {
-        const color = image.metadata?.color as string;
-        if (!color) return '';
-        // Use thumb type and smaller dimensions for thumbnails
-        return buildDummyColorUrl('thumb', color, 400, 300);
-    }
-
-    getFullUrl(image: SourceImage): string {
-        const color = image.metadata?.color as string;
-        const imgWidth = image.width || 400;
-        const imgHeight = image.height || 300;
-        if (!color) return '';
-        // Use full type for original res
-        return buildDummyColorUrl('full', color, imgWidth, imgHeight);
     }
 }
 

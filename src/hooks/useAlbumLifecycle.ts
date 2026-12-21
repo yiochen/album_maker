@@ -5,9 +5,8 @@ import { APP_CONFIG } from '../config';
 import {
     albumStorage,
     createNewAlbum,
-    exportAlbumAsJson,
-    importAlbumFromJson,
 } from '../services/storage';
+import { exportAlbumArchive, importAlbumFile } from '../services/albumArchive';
 
 /**
  * Hook for album lifecycle operations.
@@ -80,26 +79,23 @@ export const useAlbumLifecycle = () => {
     }, []);
 
     /**
-     * Imports an album from a JSON file.
+     * Imports an album archive (or an old JSON export) and switches to it.
+     * Resolves to the number of photos that could not be restored.
      */
-    const handleImportAlbum = useCallback(async () => {
-        try {
-            const imported = await importAlbumFromJson();
-            if (!imported.settings) {
-                imported.settings = { ...APP_CONFIG.DEFAULT_ALBUM_SETTINGS };
-            }
-            setAlbum(imported);
-            resetUIState();
-        } catch (error) {
-            console.error('Failed to import album:', error);
-        }
+    const handleImportAlbum = useCallback(async (file: File): Promise<number> => {
+        const { album: imported, missingAssetCount } = await importAlbumFile(file);
+        setAlbum(imported);
+        resetUIState();
+        return missingAssetCount;
     }, [setAlbum, resetUIState]);
 
     /**
-     * Exports the current album to a JSON file.
+     * Downloads the current album and its photos as one zip.
+     * Resolves to the number of photos that could not be included.
      */
-    const handleExportAlbum = useCallback(() => {
-        if (album) exportAlbumAsJson(album);
+    const handleExportAlbum = useCallback(async (): Promise<number> => {
+        if (!album) return 0;
+        return (await exportAlbumArchive(album)).missingAssetCount;
     }, [album]);
 
     return {

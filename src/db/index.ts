@@ -1,5 +1,8 @@
 import Dexie, { Table } from 'dexie';
 import { DB_NAME, LEGACY_DB_NAMES } from './constants';
+import type { AssetRecord, LegacyUploadedImageRecord } from './assetTypes';
+
+export type { AssetRecord, LegacyUploadedImageRecord } from './assetTypes';
 
 // Types for database
 export interface AlbumRecord {
@@ -16,24 +19,13 @@ export interface SettingsRecord {
     value: string;
 }
 
-export interface UploadedImageRecord {
-    id: string; // Internal DB Primary Key (UUID)
-    sourceImageId: string; // Stable ID (<CreationDate>/<Filename>)
-    blob?: Blob;
-    previewBlob?: Blob;
-    thumbnailBlob?: Blob;
-    filename: string;
-    mimeType: string;
-    width?: number;
-    height?: number;
-    createdAt: number;
-}
-
 // Database class
 class AlbumDatabase extends Dexie {
     albums!: Table<AlbumRecord, string>;
     settings!: Table<SettingsRecord, string>;
-    uploadedImages!: Table<UploadedImageRecord, string>;
+    /** Pre-Asset uploads. Only the asset migration touches this table. */
+    uploadedImages!: Table<LegacyUploadedImageRecord, string>;
+    assets!: Table<AssetRecord, string>;
 
     constructor() {
         super(DB_NAME);
@@ -42,6 +34,11 @@ class AlbumDatabase extends Dexie {
             albums: 'id, name, lastModified',
             settings: 'key',
             uploadedImages: 'id, createdAt',
+        });
+        // Records are moved from uploadedImages by services/assetMigration.ts, not by a Dexie
+        // upgrade: hashing is async and would let the upgrade transaction auto-commit.
+        this.version(2).stores({
+            assets: 'id, createdAt, *legacyIds',
         });
     }
 }
@@ -106,25 +103,45 @@ export const settingsDB = {
 };
 
 
-// Helper functions for uploaded images
-export const uploadedImageDB = {
-    async get(id: string): Promise<UploadedImageRecord | undefined> {
-        return db.uploadedImages.get(id);
+// Helper functions for assets
+export const assetDB = {
+    async get(id: string): Promise<AssetRecord | undefined> {
+        return db.assets.get(id);
     },
 
-    async getAll(): Promise<UploadedImageRecord[]> {
-        return db.uploadedImages.orderBy('createdAt').reverse().toArray();
+    async getAll(): Promise<AssetRecord[]> {
+        return db.assets.orderBy('createdAt').reverse().toArray();
     },
 
-    async save(record: UploadedImageRecord): Promise<void> {
-        await db.uploadedImages.put(record);
+    async getAllIds(): Promise<string[]> {
+        return db.assets.toCollection().primaryKeys();
     },
 
-    async delete(id: string): Promise<void> {
-        await db.uploadedImages.delete(id);
+    /** Store an asset unless its ID is already present. Existing bytes are never overwritten. */
+    async addIfAbsent(record: AssetRecord): Promise<void> {
+        await db.transaction('rw', db.assets, async () => {
+            if (await db.assets.where('id').equals(record.id).count() === 0) {
+                await db.assets.add(record);
+            }
+        });
     },
 
-    async clear(): Promise<void> {
-        await db.uploadedImages.clear();
+    /** Asset ID now holding the bytes of a pre-Asset upload, if it has been migrated. */
+    async findIdByLegacyId(legacyId: string): Promise<string | undefined> {
+        const [id] = await db.assets.where('legacyIds').equals(legacyId).primaryKeys();
+        return id;
+    },
+
+    /**
+     * Move a pre-Asset upload into the assets table. The upload is deleted in the same
+     * transaction that stores its bytes, so it is never lost and never kept twice.
+     */
+    async replaceUpload(uploadId: string, record: AssetRecord): Promise<void> {
+        await db.transaction('rw', db.assets, db.uploadedImages, async () => {
+            const target = await db.assets.get(record.id) ?? record;
+            const legacyIds = [...new Set([...(target.legacyIds ?? []), uploadId])];
+            await db.assets.put({ ...target, legacyIds });
+            await db.uploadedImages.delete(uploadId);
+        });
     },
 };
