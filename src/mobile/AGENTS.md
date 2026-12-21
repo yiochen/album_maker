@@ -1,0 +1,26 @@
+# Mobile Directory (`src/mobile`)
+
+## Purpose
+The phone layout: its own screens and components on top of the same stores, commands, renderer, templates and export as the desktop editor. Target browser is Chrome on Android.
+
+## Structure
+- **`MobileApp.tsx`**: Frame shared by all phone screens. Mounts `useAutoSave`, so it must stay mounted while moving between them.
+- **`storyboard/`** (`/m`): Grid of spreads, spread actions, album switching.
+- **`spread/`** (`/m/spread/:spreadId`): Page-by-page editing. `viewLayout.ts` holds all geometry of the spread strip.
+- **`gestures/`**: Pointer Events turned into taps, drags and long presses.
+- **`components/`**: `BottomSheet`, `Toast` and other shared pieces.
+- **`mobile.css`**: All styles. Class names start with `m-`.
+
+## Which layout is shown
+`useIsMobileLayout` (`src/hooks/useLayoutMode.ts`) picks phones by coarse pointer plus a small width or height. `?layout=mobile`, `?layout=desktop` and `?layout=auto` override it for the browser tab.
+
+## Rules of Engagement
+- **Do not** make desktop components responsive, and do not import `mobile.css` classes outside this folder.
+- **Do** keep the current spread in the URL and mirror it to `uiStore.currentSpreadIndex`, so Android's Back button works.
+- **Do** make touch targets at least 44 CSS px, and inputs at least 16px so Chrome does not zoom the page.
+- Fabric only draws here (`SpreadCanvas` uses a `StaticCanvas`). Touches go through `useCanvasGestures`, never through Fabric's own events.
+- A sheet can open under a finger that is still down. `BottomSheet` ignores the click from that press.
+- New top-level routes need a rewrite in `netlify.toml`. Anything under `/m/` is already covered.
+
+## Tests
+`e2e/mobile/` runs in the `mobile` Playwright project (Pixel 7). `fixtures.ts` has helpers for real touch input through CDP.

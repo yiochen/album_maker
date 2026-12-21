@@ -1,7 +1,7 @@
 # Components Directory (`src/components`)
 
 ## Purpose
-Contains all React UI components for the application, including the main Canvas, panels, and reusable UI elements like Modals.
+Contains all React UI components for the application, including the main Canvas, panels, and reusable UI elements like Modals. This is the desktop layout; the phone layout is in `src/mobile`.
 
 ## Key Components
 

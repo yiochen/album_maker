@@ -16,6 +16,7 @@ import {
     DeleteSpreadCommand,
     DeleteSpreadsCommand,
     DeletePagesCommand,
+    DuplicateSpreadCommand,
     InsertPagesCommand,
     ReorderSpreadsCommand,
     UpdateSpreadCommand,
@@ -32,6 +33,10 @@ import { setVal } from '../utils/typeUtil';
 // Command Manager Instance (shared singleton for the store)
 const commandManager = new CommandManager<Album>();
 
+/** Whether one more spread fits within the album's page limit. */
+const hasRoomForSpread = (album: Album): boolean =>
+    album.spreads.length < Math.ceil((album.settings?.maxPages ?? 40) / 2);
+
 interface AlbumState {
     album: Album | null;
     canUndo: boolean;
@@ -45,6 +50,8 @@ interface AlbumState {
     setSettings: (settings: Partial<AlbumSettings>) => void;
     addSpread: (index?: number) => void;
     addSpreads: (count?: number, index?: number) => void;
+    /** Inserts a copy after the original. Does nothing when the album is at its page limit. */
+    duplicateSpread: (spreadId: string) => void;
     deleteSpread: (spreadId: string) => void;
     deleteSpreads: (spreadIds: string[]) => void;
     deletePages: (pageNumbers: number[]) => void;
@@ -113,6 +120,14 @@ export const useAlbumStore = create<AlbumState>((set, get) => {
 
         addSpreads: (count: number = 1, index?: number) => {
             commandManager.execute(new AddSpreadsCommand(count, index));
+            syncState();
+        },
+
+        duplicateSpread: (spreadId: string) => {
+            const album = get().album;
+            if (!album || !hasRoomForSpread(album)) return;
+            if (!album.spreads.some(s => s.id === spreadId)) return;
+            commandManager.execute(new DuplicateSpreadCommand(spreadId));
             syncState();
         },
 
@@ -422,6 +437,9 @@ export const useUsedImageKeys = () => {
     }, [spreads]);
 };
 
+/** Select whether one more spread fits within the album's page limit */
+export const useHasRoomForSpread = () => useAlbumStore(state => !!state.album && hasRoomForSpread(state.album));
+
 /** Select page width from settings */
 export const usePageWidth = () => useAlbumStore(state => state.album?.settings.pageWidth);
 
@@ -451,6 +469,12 @@ export const useDeleteElement = () => useAlbumStore(state => state.deleteElement
 
 /** Select addSpreads action */
 export const useAddSpreads = () => useAlbumStore(state => state.addSpreads);
+
+/** Select duplicateSpread action */
+export const useDuplicateSpread = () => useAlbumStore(state => state.duplicateSpread);
+
+/** Select reorderSpreads action */
+export const useReorderSpreads = () => useAlbumStore(state => state.reorderSpreads);
 
 /** Select deleteSpread action */
 export const useDeleteSpread = () => useAlbumStore(state => state.deleteSpread);

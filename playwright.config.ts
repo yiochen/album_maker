@@ -1,4 +1,4 @@
-import { defineConfig } from 'playwright/test';
+import { defineConfig, devices } from 'playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
@@ -17,4 +17,8 @@ export default defineConfig({
       args: ['--force-device-scale-factor=1', '--high-dpi-support=1'],
     },
   },
+  projects: [
+    { name: 'desktop', testIgnore: '**/mobile/**' },
+    { name: 'mobile', testMatch: '**/mobile/**/*.spec.ts', use: { ...devices['Pixel 7'] } },
+  ],
 });
