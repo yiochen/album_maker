@@ -369,18 +369,16 @@ export async function renderSpread(
                     innerBox.top + transform.top + transform.height / 2
                 );
 
-                // Apply flip and rotation (order matters: flip then rotate to match decomposeForRendering)
-                if (flipX) ctx.scale(-1, 1);
+                // The image must be flipped first, then rotated (see decomposeForRendering).
+                // Canvas applies the last call to the image first, so rotate comes before scale here.
                 if (angleDeg !== 0) ctx.rotate((angleDeg * Math.PI) / 180);
+                if (flipX) ctx.scale(-1, 1);
 
-                // 3. Draw image centered
-                ctx.drawImage(
-                    bitmap,
-                    -transform.width / 2,
-                    -transform.height / 2,
-                    transform.width,
-                    transform.height
-                );
+                // 3. Draw image centered, at its size before rotation. transform.width/height are
+                // measured after rotation, so they are swapped at 90 and 270 degrees.
+                const drawWidth = bitmap.width * transform.scale;
+                const drawHeight = bitmap.height * transform.scale;
+                ctx.drawImage(bitmap, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
 
                 ctx.restore();
             });
