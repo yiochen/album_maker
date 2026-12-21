@@ -21,6 +21,7 @@ The app is organized into modular layers. Always consult the nearest `AGENTS.md`
 ### Core Modules
 - **[Commands](src/commands/AGENTS.md)**: Undo/Redo command pattern and merge/group behavior.
 - **[Components](src/components/AGENTS.md)**: View layer, canvas shell, editor layout.
+- **[Mobile](src/mobile/AGENTS.md)**: Phone layout with its own screens and routes, sharing stores, commands and renderer.
 - **[Hooks](src/hooks/AGENTS.md)**: Canvas lifecycle, interactions, persistence, text editing orchestration.
 - **[States](src/states/AGENTS.md)**: Global stores (`albumStore`, `uiStore`, `editorInfraStore`).
 - **[Utils](src/utils/AGENTS.md)**: Pure render/math/conversion utilities used by editor and workers.
@@ -34,6 +35,10 @@ The app is organized into modular layers. Always consult the nearest `AGENTS.md`
 
 ### Spread Model
 The fundamental design unit is a **Spread** (two pages side by side). Elements are stored at spread scope.
+
+### Desktop and Mobile Layouts
+- `useIsMobileLayout` shows `src/mobile` on phones and `AlbumEditor` everywhere else.
+- Both edit the same album. Keep business logic in stores, services and utils so neither layout owns it.
 
 ### Text Editing Model (Product Rules)
 - Enter text edit on **double-click**.
@@ -66,6 +71,7 @@ src/
 ├── components/
 ├── db/
 ├── hooks/
+├── mobile/
 ├── services/
 ├── sources/
 ├── states/
@@ -101,5 +107,6 @@ Registered via `src/registerSW.ts` with `skipWaiting()` + `clients.claim()`. Sta
 npm install
 npm run dev
 npm run lint
-npm run test:e2e
+npm run test:e2e                              # desktop and mobile
+npx playwright test --project=mobile          # phone layout only, needs `npm run dev`
 ```

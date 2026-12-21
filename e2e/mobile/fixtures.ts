@@ -1,0 +1,84 @@
+import { test as base, expect, type Locator, type Page } from 'playwright/test';
+
+/** The app on a phone, open on the storyboard. */
+export const test = base.extend<{ mobilePage: Page }>({
+  mobilePage: async ({ page }, runFixture) => {
+    await page.goto('/');
+    await expect(page.getByTestId('mobile-storyboard')).toBeVisible();
+    await runFixture(page);
+  },
+});
+
+export { expect };
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export async function centerOf(locator: Locator): Promise<Point> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error('Element has no box to touch.');
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Drives real touch input through CDP. One array entry per finger. */
+export async function withTouch(
+  page: Page,
+  run: (touch: {
+    start: (points: Point[]) => Promise<void>;
+    move: (points: Point[]) => Promise<void>;
+    end: () => Promise<void>;
+  }) => Promise<void>,
+): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: Point[]) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points.map((point, id) => ({ ...point, id })),
+    });
+  try {
+    await run({
+      start: (points) => send('touchStart', points).then(() => undefined),
+      move: (points) => send('touchMove', points).then(() => undefined),
+      end: () => send('touchEnd', []).then(() => undefined),
+    });
+  } finally {
+    await session.detach();
+  }
+}
+
+export async function touchDrag(page: Page, from: Point, to: Point, steps = 8): Promise<void> {
+  await withTouch(page, async (touch) => {
+    await touch.start([from]);
+    for (let step = 1; step <= steps; step++) {
+      await touch.move([{
+        x: from.x + ((to.x - from.x) * step) / steps,
+        y: from.y + ((to.y - from.y) * step) / steps,
+      }]);
+    }
+    await touch.end();
+  });
+}
+
+/** Holds a finger still until `until` resolves, then lifts it. */
+export async function longPress(page: Page, locator: Locator, until: () => Promise<void>): Promise<void> {
+  const point = await centerOf(locator);
+  await withTouch(page, async (touch) => {
+    await touch.start([point]);
+    await until();
+    await touch.end();
+  });
+}
+
+export async function swipeStage(page: Page, direction: 'left' | 'right'): Promise<void> {
+  const center = await centerOf(page.getByTestId('mobile-stage'));
+  const offset = direction === 'left' ? 90 : -90;
+  await touchDrag(page, { x: center.x + offset, y: center.y }, { x: center.x - offset, y: center.y });
+}
+
+export async function openSpread(page: Page, index: number): Promise<void> {
+  await page.getByTestId('mobile-spread-open').nth(index).tap();
+  await expect(page.getByTestId('mobile-spread-view')).toBeVisible();
+  await expect(page.getByTestId('mobile-current-spread')).toBeVisible();
+}

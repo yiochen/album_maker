@@ -162,6 +162,51 @@ export class AddSpreadsCommand implements Command<Album> {
     }
 }
 
+/** Inserts a copy of a spread, with new spread and element IDs, right after the original. */
+export class DuplicateSpreadCommand implements Command<Album> {
+    readonly type = 'DUPLICATE_SPREAD';
+    private copy: Spread | null = null;
+
+    constructor(
+        public readonly spreadId: string
+    ) { }
+
+    execute(state: Album): Album {
+        const index = state.spreads.findIndex(s => s.id === this.spreadId);
+        if (index === -1) return state;
+
+        // Kept for redo, so later commands in the history still find the same IDs.
+        if (!this.copy) {
+            const source = state.spreads[index];
+            this.copy = {
+                ...source,
+                id: crypto.randomUUID(),
+                versionId: crypto.randomUUID(),
+                elements: source.elements.map(el => ({ ...el, id: crypto.randomUUID(), box: { ...el.box } })),
+            };
+        }
+
+        const newSpreads = [...state.spreads];
+        newSpreads.splice(index + 1, 0, this.copy);
+
+        return {
+            ...state,
+            spreads: newSpreads,
+            updatedAt: Date.now(),
+        };
+    }
+
+    undo(state: Album): Album {
+        if (!this.copy) return state;
+        const copyId = this.copy.id;
+        return {
+            ...state,
+            spreads: state.spreads.filter(s => s.id !== copyId),
+            updatedAt: Date.now(),
+        };
+    }
+}
+
 export class DeleteSpreadCommand implements Command<Album> {
     readonly type = 'DELETE_SPREAD';
 

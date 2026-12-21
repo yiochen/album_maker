@@ -16,3 +16,14 @@
   from = "/export"
   to = "/index.html"
   status = 200
+
+[[redirects]]
+  from = "/m"
+  to = "/index.html"
+  status = 200
+
+# Only client routes live under /m, so nothing there can be mistaken for a missing file.
+[[redirects]]
+  from = "/m/*"
+  to = "/index.html"
+  status = 200
