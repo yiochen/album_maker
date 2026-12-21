@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import type { AlbumSettings, Spread } from '../../types';
+import { isElementOnSide, type PageSide } from '../../services/templateLayout';
+import type { AlbumSettings, PageElement, Spread } from '../../types';
 import { useCanvasGestures } from '../gestures/useCanvasGestures';
 import { useElementSize } from '../useElementSize';
+import { ElementTargets } from './ElementTargets';
 import { SpreadCanvas } from './SpreadCanvas';
 import {
     computeStripLayout,
     computeStripTransform,
     stepPosition,
     type PagePosition,
-    type PageSide,
 } from './viewLayout';
 
 const SWIPE_THRESHOLD_PX = 50;
@@ -22,6 +23,9 @@ interface SpreadStripProps {
     position: PagePosition;
     isWholeSpread: boolean;
     onPositionChange: (position: PagePosition) => void;
+    onElementTap: (element: PageElement) => void;
+    /** The prompt shown on a page with nothing on it. */
+    onAddPhotos: () => void;
 }
 
 /** The album as a row of spreads. Shows one page with its neighbour peeking in, or one whole spread. */
@@ -31,14 +35,29 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
     position,
     isWholeSpread,
     onPositionChange,
+    onElementTap,
+    onAddPhotos,
 }) => {
     const { ref, size } = useElementSize();
     const [swipeOffset, setSwipeOffset] = useState<number | null>(null);
+    const currentSpread = spreads[position.spreadIndex];
+    const isPageBlank = !currentSpread?.elements.some((element) => (
+        isElementOnSide(element, position.side) || SIDES.every((side) => !isElementOnSide(element, side))
+    ));
 
     const gestures = useCanvasGestures({
         onTap: ({ target }) => {
-            const side = target.closest<HTMLElement>('[data-page-side]')?.dataset.pageSide as PageSide | undefined;
+            if (target.closest('[data-add-photos]')) {
+                onAddPhotos();
+                return;
+            }
+            const elementId = target.closest<HTMLElement>('[data-element-id]')?.dataset.elementId;
+            const element = currentSpread?.elements.find(({ id }) => id === elementId);
+            const side = element
+                ? SIDES.find((candidate) => isElementOnSide(element, candidate))
+                : target.closest<HTMLElement>('[data-page-side]')?.dataset.pageSide as PageSide | undefined;
             if (side && side !== position.side) onPositionChange({ ...position, side });
+            if (element) onElementTap(element);
         },
         onDragMove: ({ dx }) => {
             const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
@@ -87,9 +106,23 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                                         data-page-side={isCurrent ? side : undefined}
                                         data-testid={isCurrent ? `mobile-page-${side}` : undefined}
                                         data-focused={isFocused}
-                                    />
+                                    >
+                                        {isCurrent && side === position.side && isPageBlank && (
+                                            <button
+                                                type="button"
+                                                className="m-add-photos"
+                                                data-add-photos
+                                                // Touches arrive as taps on the stage. This is for keyboards.
+                                                onClick={(e) => e.detail === 0 && onAddPhotos()}
+                                                data-testid="mobile-add-photos"
+                                            >
+                                                ＋ Add photos
+                                            </button>
+                                        )}
+                                    </div>
                                 );
                             })}
+                            {isCurrent && <ElementTargets spread={spread} />}
                         </div>
                     );
                 })}

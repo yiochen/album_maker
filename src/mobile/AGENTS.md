@@ -6,9 +6,9 @@ The phone layout: its own screens and components on top of the same stores, comm
 ## Structure
 - **`MobileApp.tsx`**: Frame shared by all phone screens. Mounts `useAutoSave`, so it must stay mounted while moving between them.
 - **`storyboard/`** (`/m`): Grid of spreads, spread actions, album switching.
-- **`spread/`** (`/m/spread/:spreadId`): Page-by-page editing. `viewLayout.ts` holds all geometry of the spread strip.
+- **`spread/`** (`/m/spread/:spreadId`): Page-by-page editing. `viewLayout.ts` holds all geometry of the spread strip. `PhotoSheet` places one photo or makes a page from several, `LayoutSheet` changes the page's layout, and `usePageEditing` has the page-wide edits behind both.
 - **`gestures/`**: Pointer Events turned into taps, drags and long presses.
-- **`components/`**: `BottomSheet`, `Toast` and other shared pieces.
+- **`components/`**: `BottomSheet`, `Toast`, `PagePreview` (DOM drawing of a page, for thumbnails of layouts) and other shared pieces.
 - **`mobile.css`**: All styles. Class names start with `m-`.
 
 ## Which layout is shown
@@ -19,8 +19,12 @@ The phone layout: its own screens and components on top of the same stores, comm
 - **Do** keep the current spread in the URL and mirror it to `uiStore.currentSpreadIndex`, so Android's Back button works.
 - **Do** make touch targets at least 44 CSS px, and inputs at least 16px so Chrome does not zoom the page.
 - Fabric only draws here (`SpreadCanvas` uses a `StaticCanvas`). Touches go through `useCanvasGestures`, never through Fabric's own events.
+- `ElementTargets` puts an invisible box over every drawn element. Use `target.closest('[data-element-id]')` for hit testing.
+- A layout change keeps photos in order and keeps written text (`layoutPageWithPhotos`). Say so in a toast with Undo when photos are dropped.
 - A sheet can open under a finger that is still down. `BottomSheet` ignores the click from that press.
 - New top-level routes need a rewrite in `netlify.toml`. Anything under `/m/` is already covered.
 
 ## Tests
 `e2e/mobile/` runs in the `mobile` Playwright project (Pixel 7). `fixtures.ts` has helpers for real touch input through CDP.
+
+Restart `npm run dev` before a full run if you edited files while it was up. Some desktop specs import store modules by URL, and after a hot update they get a second, empty copy.

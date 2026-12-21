@@ -82,3 +82,41 @@ export async function openSpread(page: Page, index: number): Promise<void> {
   await expect(page.getByTestId('mobile-spread-view')).toBeVisible();
   await expect(page.getByTestId('mobile-current-spread')).toBeVisible();
 }
+
+/** Adds the generated test photos from an open photo sheet. */
+export async function importTestPhotos(page: Page): Promise<void> {
+  await page.getByTestId('mobile-import-dummy-colors').tap();
+  await expect(page.getByTestId('mobile-photo').first()).toBeVisible();
+}
+
+/** Makes the first page from the pool photos at `photoIndices` and stays on it. */
+export async function makePage(page: Page, photoIndices: number[], layoutId: string): Promise<void> {
+  await page.getByTestId('mobile-start-from-photos').tap();
+  await importTestPhotos(page);
+  for (const index of photoIndices) await page.getByTestId('mobile-photo').nth(index).tap();
+  await page.getByTestId('mobile-make-page').tap();
+  await page.getByTestId(`mobile-suggestion-${layoutId}`).tap();
+  await expect(page.getByTestId('mobile-layout-suggestions')).toHaveCount(0);
+}
+
+export interface ElementState {
+  id: string;
+  type: string;
+  assetId: string | undefined;
+  isEmpty: boolean;
+}
+
+/** What is on the open spread, in stacking order. */
+export async function getElements(page: Page, type?: 'image' | 'text' | 'shape'): Promise<ElementState[]> {
+  const elements = await page.getByTestId('mobile-element').evaluateAll((nodes) => nodes.map((node) => {
+    const { elementId, elementType, assetId, empty } = (node as HTMLElement).dataset;
+    return { id: elementId!, type: elementType!, assetId, isEmpty: empty === 'true' };
+  }));
+  return elements.filter((element) => !type || element.type === type);
+}
+
+export const getAssetIds = async (page: Page) => (await getElements(page, 'image')).map((element) => element.assetId);
+
+export function elementLocator(page: Page, elementId: string): Locator {
+  return page.locator(`[data-testid="mobile-element"][data-element-id="${elementId}"]`);
+}

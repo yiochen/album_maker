@@ -20,6 +20,7 @@ Contains pure business logic and external integrations, such as export generatio
   - Finds Asset IDs used by albums and stored assets that no album references. It deletes nothing.
 - **Template Layout (`templateLayout.ts`)**:
   - Converts template definitions to normalized `PageElement.box` values for selected spread side.
+  - `layoutPageWithPhotos` crops photos to fill the template's frames and keeps text and shapes. The desktop `applyTemplate...` functions size frames to the photo and replace the page.
 - **Text Editing Services**:
   - `textEditorExtensions.ts`: Tiptap extension setup.
   - `textEditorLayout.ts`: Overlay/editor sizing math.
