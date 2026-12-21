@@ -67,4 +67,10 @@ test.describe('Mobile spread view', () => {
     await page.goBack();
     await expect(page.getByTestId('mobile-storyboard')).toBeVisible();
   });
+
+  test('a tap right after a quick swipe is not lost', async ({ mobilePage: page }) => {
+    await swipeStage(page, 'left');
+    await page.getByTestId('mobile-tool-layout').tap();
+    await expect(page.getByTestId('mobile-layout-sheet')).toBeVisible();
+  });
 });

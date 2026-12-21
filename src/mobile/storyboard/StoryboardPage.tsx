@@ -4,11 +4,14 @@ import { AlbumSelector } from '../../components/AlbumSelector';
 import { PlusIcon } from '../../components/icons/PlusIcon';
 import { ShareIcon } from '../../components/icons/ShareIcon';
 import { useAlbumLifecycle } from '../../hooks/useAlbumLifecycle';
-import { useAddSpreads, useAlbum, useHasRoomForSpread, useSetName } from '../../states/albumStore';
+import { getPhotosOnSide, type PageSide } from '../../services/templateLayout';
+import { useAddSpreads, useAlbum, useAlbumStore, useHasRoomForSpread, useSetName } from '../../states/albumStore';
 import { useSetSelectedPageSide } from '../../states/uiStore';
 import { HistoryButtons } from '../components/HistoryButtons';
+import type { SpreadPageState } from '../spread/SpreadPage';
 import { SpreadActionSheet } from './SpreadActionSheet';
 import { SpreadCard } from './SpreadCard';
+import { showToast } from '../toastStore';
 
 /** Home screen on phones: every spread at a glance. */
 export const StoryboardPage: React.FC = () => {
@@ -25,6 +28,28 @@ export const StoryboardPage: React.FC = () => {
         setSelectedPageSide('left');
         navigate(`/m/spread/${spreadId}`);
     }, [navigate, setSelectedPageSide]);
+    /** Opens the first page without photos, adding a spread if every page has some. */
+    const startFromPhotos = () => {
+        const open = (spreadId: string, side: PageSide) => {
+            setSelectedPageSide(side);
+            navigate(`/m/spread/${spreadId}`, { state: { openPhotos: true } satisfies SpreadPageState });
+        };
+        for (const spread of album?.spreads ?? []) {
+            for (const side of ['left', 'right'] as const) {
+                if (getPhotosOnSide(spread.elements, side).length === 0) {
+                    open(spread.id, side);
+                    return;
+                }
+            }
+        }
+        if (!hasRoom) {
+            showToast('Every page has photos and the album is at its page limit');
+            return;
+        }
+        addSpreads(1);
+        const added = useAlbumStore.getState().album?.spreads.at(-1);
+        if (added) open(added.id, 'left');
+    };
     const closeActions = useCallback(() => setActionSpreadId(null), []);
 
     if (!album) return null;
@@ -55,6 +80,13 @@ export const StoryboardPage: React.FC = () => {
                 </button>
             </header>
             <main className="m-scroll">
+                <button type="button" className="m-start" onClick={startFromPhotos} data-testid="mobile-start-from-photos">
+                    <span>
+                        <strong>Start from photos</strong>
+                        <small>Pick a few and get a finished page</small>
+                    </span>
+                    <span className="m-button">Pick</span>
+                </button>
                 <p className="m-album-info" data-testid="mobile-album-info">
                     {pageWidth} × {pageHeight} {unit} · {album.spreads.length * 2} pages
                 </p>

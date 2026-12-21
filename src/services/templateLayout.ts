@@ -1,5 +1,8 @@
 import type {
   AlbumSettings,
+  ImageContent,
+  ImagePageElement,
+  NormalizedRect,
   PageElement,
   PoolImage,
   TemplateContent,
@@ -10,6 +13,7 @@ import type {
   PhysicalUnit,
   Alignment,
 } from '../types';
+import { isImageElement, isTextElement } from '../types';
 
 interface LayoutRect {
   x: number;
@@ -23,7 +27,7 @@ interface LayoutLeaf {
   rect: LayoutRect;
 }
 
-type PageSide = 'left' | 'right';
+export type PageSide = 'left' | 'right';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -42,9 +46,13 @@ function toPt(style?: TemplateTextStyle): number {
   return toInches(style.fontSize) * 72;
 }
 
-function isNodeInSide(node: PageElement, side: PageSide): boolean {
-  if (side === 'left') return node.box.x1 >= 0 && node.box.x2 <= 0.5;
-  return node.box.x1 >= 0.5 && node.box.x2 <= 1;
+const EDGE_TOLERANCE = 1e-6;
+
+/** Whether an element lies fully on one page. Elements across the fold are on neither. */
+export function isElementOnSide(node: PageElement, side: PageSide): boolean {
+  const [start, end] = side === 'left' ? [0, 0.5] : [0.5, 1];
+  // Summed frame widths can miss the page edge by a rounding error.
+  return node.box.x1 >= start - EDGE_TOLERANCE && node.box.x2 <= end + EDGE_TOLERANCE;
 }
 
 function insetRect(rect: LayoutRect, node: TemplateNode): LayoutRect {
@@ -251,12 +259,13 @@ export function isTemplateAspectRatioValid(template: TemplateDefinition, pageAsp
   return true;
 }
 
-export function applyTemplateToSpreadSide(
-  spreadElements: PageElement[],
-  template: TemplateDefinition,
-  settings: AlbumSettings,
-  side: PageSide
-): PageElement[] {
+interface TemplateLeafLayout {
+  leaves: LayoutLeaf[];
+  pageWidthInches: number;
+  pageHeightInches: number;
+}
+
+function layoutTemplateLeaves(template: TemplateDefinition, settings: AlbumSettings): TemplateLeafLayout {
   const pageWidthInches = albumLengthToInches(settings.pageWidth, settings.unit);
   const pageHeightInches = albumLengthToInches(settings.pageHeight, settings.unit);
   const margin = toInches(template.pageContext.defaultMargin);
@@ -271,11 +280,22 @@ export function applyTemplateToSpreadSide(
   const leafLayouts: LayoutLeaf[] = [];
   collectLeafLayouts(template.root, rootRect, leafLayouts);
 
+  return { leaves: leafLayouts, pageWidthInches, pageHeightInches };
+}
+
+export function applyTemplateToSpreadSide(
+  spreadElements: PageElement[],
+  template: TemplateDefinition,
+  settings: AlbumSettings,
+  side: PageSide
+): PageElement[] {
+  const { leaves: leafLayouts, pageWidthInches, pageHeightInches } = layoutTemplateLeaves(template, settings);
+
   const generated = leafLayouts
     .map(({ node, rect }) => templateContentToElement(node.content, rect, pageWidthInches, pageHeightInches, side))
     .filter((el): el is PageElement => el !== null);
 
-  const retained = spreadElements.filter(el => !isNodeInSide(el, side));
+  const retained = spreadElements.filter(el => !isElementOnSide(el, side));
   return [...retained, ...generated];
 }
 
@@ -286,19 +306,7 @@ export function applyTemplateToSpreadSideWithImages(
   side: PageSide,
   selectedImages: PoolImage[]
 ): PageElement[] {
-  const pageWidthInches = albumLengthToInches(settings.pageWidth, settings.unit);
-  const pageHeightInches = albumLengthToInches(settings.pageHeight, settings.unit);
-  const margin = toInches(template.pageContext.defaultMargin);
-
-  const rootRect: LayoutRect = {
-    x: margin,
-    y: margin,
-    width: Math.max(0, pageWidthInches - margin * 2),
-    height: Math.max(0, pageHeightInches - margin * 2),
-  };
-
-  const leafLayouts: LayoutLeaf[] = [];
-  collectLeafLayouts(template.root, rootRect, leafLayouts);
+  const { leaves: leafLayouts, pageWidthInches, pageHeightInches } = layoutTemplateLeaves(template, settings);
 
   let imageIndex = 0;
   const generated = leafLayouts
@@ -311,6 +319,143 @@ export function applyTemplateToSpreadSideWithImages(
     })
     .filter((el): el is PageElement => el !== null);
 
-  const retained = spreadElements.filter(el => !isNodeInSide(el, side));
+  const retained = spreadElements.filter(el => !isElementOnSide(el, side));
   return [...retained, ...generated];
+}
+
+/** A photo to put in a page's frames: one from the pool, or one that is already on the page. */
+export type LayoutPhoto = PoolImage | ImagePageElement;
+
+const isPlacedPhoto = (photo: LayoutPhoto): photo is ImagePageElement => 'content' in photo;
+
+/** Photos on one page, in the order that layouts fill their frames. */
+export function getPhotosOnSide(elements: PageElement[], side: PageSide): ImagePageElement[] {
+  return elements.filter((el): el is ImagePageElement => (
+    isImageElement(el) && !el.content.isPlaceholder && isElementOnSide(el, side)
+  ));
+}
+
+const hasText = (element: PageElement): boolean =>
+  isTextElement(element) && element.content.runs.some((run) => run.text.trim().length > 0);
+
+/** Moves text over a slot without resizing it: its lines are already broken for its own width. */
+function centerInSlot(text: PageElement, slot: NormalizedRect, side: PageSide): PageElement {
+  const width = text.box.x2 - text.box.x1;
+  const height = text.box.y2 - text.box.y1;
+  const pageStart = side === 'left' ? 0 : 0.5;
+  const x1 = clamp((slot.x1 + slot.x2 - width) / 2, pageStart, Math.max(pageStart, pageStart + 0.5 - width));
+  const y1 = clamp((slot.y1 + slot.y2 - height) / 2, 0, Math.max(0, 1 - height));
+  return { ...text, box: { x1, y1, x2: x1 + width, y2: y1 + height } };
+}
+
+function withPhoto(frame: ImagePageElement, photo: LayoutPhoto): ImagePageElement {
+  if (!isPlacedPhoto(photo)) return { ...frame, content: { ...createImageContent(photo), lockAspectRatio: false } };
+  // The crop was made for the old frame's shape, so only rotation and flips carry over.
+  const contentTransform: ImageContent['contentTransform'] = {
+    zoom: 1,
+    panX: 0.5,
+    panY: 0.5,
+    ...(photo.content.contentTransform?.orientation && { orientation: photo.content.contentTransform.orientation }),
+  };
+  return {
+    ...photo,
+    rotation: 0,
+    box: frame.box,
+    content: { ...photo.content, contentTransform, lockAspectRatio: false },
+  };
+}
+
+/**
+ * Lays out one page with a template, placing `photos` in order. Unlike
+ * `applyTemplateToSpreadSideWithImages`, photos are cropped to fill their frames, so neighbouring
+ * frames keep the even gaps of the template.
+ *
+ * Frames left over stay empty. Photos left over are dropped, and reported by `droppedCount`.
+ * Text the user wrote and shapes stay on the page.
+ */
+export function layoutPageWithPhotos(
+  spreadElements: PageElement[],
+  template: TemplateDefinition,
+  settings: AlbumSettings,
+  side: PageSide,
+  photos: LayoutPhoto[],
+): { elements: PageElement[]; droppedCount: number } {
+  const { leaves, pageWidthInches, pageHeightInches } = layoutTemplateLeaves(template, settings);
+  const frameCount = countTemplateImageElements(template);
+  const writtenTexts = spreadElements.filter((el) => isElementOnSide(el, side) && hasText(el));
+
+  let photoIndex = 0;
+  let textIndex = 0;
+  const generated: PageElement[] = [];
+  for (const { node, rect } of leaves) {
+    const isText = node.content?.type === 'text';
+    // A single photo has no neighbours to line up with, so it keeps the shape the template asks for.
+    const content = !isText && frameCount > 1 && node.content?.type === 'image'
+      ? { ...node.content, aspectRatio: null }
+      : node.content;
+    const photo = isText ? undefined : photos[photoIndex++];
+    const frame = templateContentToElement(content, rect, pageWidthInches, pageHeightInches, side);
+    if (!frame) continue;
+
+    if (isImageElement(frame)) {
+      generated.push(photo ? withPhoto(frame, photo) : frame);
+      continue;
+    }
+
+    const written = writtenTexts[textIndex++];
+    generated.push(written ? centerInSlot(written, frame.box, side) : frame);
+  }
+
+  const placedTextIds = new Set(writtenTexts.slice(0, textIndex).map((el) => el.id));
+  const kept = spreadElements.filter((el) => (
+    isElementOnSide(el, side) && (el.type === 'shape' || (hasText(el) && !placedTextIds.has(el.id)))
+  ));
+  return {
+    elements: [...spreadElements.filter((el) => !isElementOnSide(el, side)), ...generated, ...kept],
+    droppedCount: Math.max(0, photos.length - photoIndex),
+  };
+}
+
+/** Uncropped content for a photo from the pool. */
+export function createImageContent(image: PoolImage): ImageContent {
+  return {
+    assetId: image.assetId,
+    border: { widthPt: 0, color: '#ffffff' },
+    originalWidth: image.width,
+    originalHeight: image.height,
+    sourceId: image.sourceId,
+    sourceImageId: image.sourceImageId,
+    contentTransform: { zoom: 1, panX: 0.5, panY: 0.5 },
+    originalAspectRatio: (image.width || 1) / (image.height || 1),
+    lockAspectRatio: true,
+    isPlaceholder: false,
+  };
+}
+
+/** Puts photos, in order, into the empty frames of one page. Extra photos are ignored. */
+export function fillEmptyFrames(elements: PageElement[], side: PageSide, photos: PoolImage[]): PageElement[] {
+  let photoIndex = 0;
+  return elements.map((el) => {
+    if (!isImageElement(el) || !el.content.isPlaceholder || !isElementOnSide(el, side)) return el;
+    const photo = photos[photoIndex++];
+    if (!photo) return el;
+    return {
+      ...el,
+      content: {
+        ...createImageContent(photo),
+        border: el.content.border ?? { widthPt: 0, color: '#ffffff' },
+        lockAspectRatio: el.content.lockAspectRatio,
+      },
+    };
+  });
+}
+
+/** Swaps left and right within one page. Contents are not mirrored. */
+export function mirrorPageLayout(elements: PageElement[], side: PageSide): PageElement[] {
+  const edgeSum = side === 'left' ? 0.5 : 1.5;
+  return elements.map((el) => (
+    isElementOnSide(el, side)
+      ? { ...el, rotation: -(el.rotation ?? 0), box: { ...el.box, x1: edgeSum - el.box.x2, x2: edgeSum - el.box.x1 } }
+      : el
+  ));
 }

@@ -1,8 +1,9 @@
-/**
+import type { PageSide } from '../../services/templateLayout';
+
+/*
  * Geometry of the spread strip, in CSS px. Every spread is laid out at page-view size, side by
  * side, and the whole strip is moved and scaled to show one page or one full spread.
  */
-export type PageSide = 'left' | 'right';
 
 export interface PagePosition {
     spreadIndex: number;

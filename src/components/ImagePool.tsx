@@ -2,12 +2,11 @@ import React, { useState } from 'react';
 import type { PoolImage } from '../types';
 import { getAllSources } from '../sources';
 import { useImageImport } from '../hooks/useImageImport';
+import { useImageUpload } from '../hooks/useImageUpload';
 import { DraggablePoolImage } from './DraggablePoolImage';
 import { UploadIcon } from './icons/UploadIcon';
 import { AddImageIcon } from './icons/AddImageIcon';
 import { CloseIcon } from './icons/CloseIcon';
-import { usePageWidth, usePageHeight } from '../states/albumStore';
-import { processAndSaveUpload, HeifUnsupportedError } from '../services/imageUploadService';
 
 /**
  * Props for the ImagePool component.
@@ -40,21 +39,23 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
     onClose,
 }) => {
     const [activeSourceId, setActiveSourceId] = useState<string>('google-photos');
-    const [uploadErrorMessage, setUploadErrorMessage] = useState<string | null>(null);
     const fileInputRef = React.useRef<HTMLInputElement>(null);
-    const pageWidth = usePageWidth();
-    const pageHeight = usePageHeight();
 
     const sources = getAllSources();
     const { importImages, isLoading: isImporting, errorMessage: importErrorMessage, clearError } = useImageImport(onImport);
-    const [isUploading, setIsUploading] = useState(false);
+    const {
+        uploadFiles,
+        isUploading,
+        errorMessage: uploadErrorMessage,
+        clearError: clearUploadError,
+    } = useImageUpload(onImport);
     const errorMessage = uploadErrorMessage ?? importErrorMessage;
     const hasUploadError = !!uploadErrorMessage;
     const hasImportError = !!importErrorMessage;
     const selectedImageIdSet = new Set(selectedImageIds);
 
     const handleImportClick = () => {
-        setUploadErrorMessage(null);
+        clearUploadError();
         clearError();
         if (activeSourceId === 'uploaded') {
             fileInputRef.current?.click();
@@ -64,59 +65,9 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
     };
 
     const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const files = Array.from(e.target.files || []);
-        if (files.length === 0 || !pageWidth || !pageHeight) return;
-
-        setUploadErrorMessage(null);
         clearError();
-        setIsUploading(true);
-        const successful: PoolImage[] = [];
-        const failed: { name: string; error: unknown }[] = [];
-
-        try {
-            for (const file of files) {
-                try {
-                    const newImage = await processAndSaveUpload(file, pageWidth, pageHeight);
-                    successful.push(newImage);
-                } catch (error) {
-                    failed.push({ name: file.name, error });
-                }
-            }
-
-            if (successful.length > 0) {
-                onImport(successful);
-            }
-
-            if (failed.length > 0) {
-                const heifUnsupported = failed.filter(f => f.error instanceof HeifUnsupportedError);
-                const others = failed.filter(f => !(f.error instanceof HeifUnsupportedError));
-
-                if (heifUnsupported.length > 0) {
-                    setUploadErrorMessage(
-                        `The following HEIC files are not supported by your browser (e.g. HDR or iOS 18 profiles):\n\n` +
-                        `${heifUnsupported.map(f => f.name).join('\n')}\n\n` +
-                        `Workarounds: Export as JPEG in Preview, use iPhone "Most Compatible", or convert then retry.`
-                    );
-                }
-
-                if (others.length > 0) {
-                    const errorMessages = others.map(f => {
-                        const message = f.error instanceof Error ? f.error.message : 'Unknown error';
-                        return `${f.name}: ${message}`;
-                    });
-                    setUploadErrorMessage(
-                        `Failed to upload some files:\n\n${errorMessages.join('\n')}\n\n` +
-                        `This can happen with very large or corrupted files. Retry after reducing file size.`
-                    );
-                }
-            }
-        } catch (error) {
-            console.error('Critical upload failure:', error);
-            setUploadErrorMessage('An unexpected upload error occurred. Please retry.');
-        } finally {
-            setIsUploading(false);
-            if (fileInputRef.current) fileInputRef.current.value = '';
-        }
+        await uploadFiles(Array.from(e.target.files || []));
+        if (fileInputRef.current) fileInputRef.current.value = '';
     };
 
     const isLoading = isImporting || isUploading;
@@ -206,7 +157,7 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
                                 type="button"
                                 className="btn btn-ghost btn-sm"
                                 onClick={() => {
-                                    setUploadErrorMessage(null);
+                                    clearUploadError();
                                     clearError();
                                 }}
                             >
