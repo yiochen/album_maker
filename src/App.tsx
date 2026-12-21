@@ -16,6 +16,7 @@ const App: React.FC = () => {
   return (
     <BrowserRouter>
       <Routes>
+        {/* Every route needs a matching rewrite in netlify.toml, or reloading it returns a 404. */}
         <Route path="/edit" element={<AlbumEditor />} />
         <Route path="/export" element={<ExportPage />} />
         <Route path="/" element={<Navigate to="/edit" replace />} />

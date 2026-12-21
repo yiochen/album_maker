@@ -4,3 +4,15 @@
 
 [functions]
   directory = "netlify/functions"
+
+# Client-side routes from src/App.tsx, so they can be reloaded or opened directly.
+# Listed one by one: a catch-all would answer missing scripts and images with HTML.
+[[redirects]]
+  from = "/edit"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/export"
+  to = "/index.html"
+  status = 200
