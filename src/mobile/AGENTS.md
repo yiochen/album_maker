@@ -19,6 +19,7 @@ The phone layout: its own screens and components on top of the same stores, comm
 - **Do** keep the current spread in the URL and mirror it to `uiStore.currentSpreadIndex`, so Android's Back button works.
 - **Do** make touch targets at least 44 CSS px, and inputs at least 16px so Chrome does not zoom the page.
 - Fabric only draws here (`SpreadCanvas` uses a `StaticCanvas`). Touches go through `useCanvasGestures`, never through Fabric's own events.
+- `useCanvasGestures` cancels `touchmove` on the stage. Without that, Chrome drops the click of a tap made right after a quick swipe.
 - `ElementTargets` puts an invisible box over every drawn element. Use `target.closest('[data-element-id]')` for hit testing.
 - A layout change keeps photos in order and keeps written text (`layoutPageWithPhotos`). Say so in a toast with Undo when photos are dropped.
 - A sheet can open under a finger that is still down. `BottomSheet` ignores the click from that press.

@@ -69,7 +69,6 @@ test.describe('Mobile spread view', () => {
   });
 
   test('a tap right after a quick swipe is not lost', async ({ mobilePage: page }) => {
-    await openSpread(page, 0);
     await swipeStage(page, 'left');
     await page.getByTestId('mobile-tool-layout').tap();
     await expect(page.getByTestId('mobile-layout-sheet')).toBeVisible();
