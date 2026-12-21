@@ -33,13 +33,25 @@ interface ActiveTouch {
  * Turns pointer events on the canvas area into gestures. The element needs `touch-action: none`,
  * otherwise the browser scrolls or zooms the page and cancels the touch.
  */
-export const useCanvasGestures = (handlers: CanvasGestureHandlers) => {
+export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGestureHandlers) => {
     const handlersRef = useRef(handlers);
     const touchRef = useRef<ActiveTouch | null>(null);
 
     useEffect(() => {
         handlersRef.current = handlers;
     }, [handlers]);
+
+    useEffect(() => {
+        if (!stage) return;
+        // Even with `touch-action: none`, a quick swipe makes Chrome start a fling, and the next tap
+        // anywhere only stops that fling: no click is sent. React's touch listeners are passive, so
+        // this has to be a native one.
+        const preventFling = (e: TouchEvent) => {
+            if (e.cancelable) e.preventDefault();
+        };
+        stage.addEventListener('touchmove', preventFling, { passive: false });
+        return () => stage.removeEventListener('touchmove', preventFling);
+    }, [stage]);
 
     const toUpdate = (e: React.PointerEvent, touch: ActiveTouch): DragUpdate => ({
         x: e.clientX,

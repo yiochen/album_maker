@@ -38,14 +38,14 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
     onElementTap,
     onAddPhotos,
 }) => {
-    const { ref, size } = useElementSize();
+    const { ref, element: stage, size } = useElementSize();
     const [swipeOffset, setSwipeOffset] = useState<number | null>(null);
     const currentSpread = spreads[position.spreadIndex];
     const isPageBlank = !currentSpread?.elements.some((element) => (
         isElementOnSide(element, position.side) || SIDES.every((side) => !isElementOnSide(element, side))
     ));
 
-    const gestures = useCanvasGestures({
+    const gestures = useCanvasGestures(stage, {
         onTap: ({ target }) => {
             if (target.closest('[data-add-photos]')) {
                 onAddPhotos();

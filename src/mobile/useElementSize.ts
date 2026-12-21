@@ -15,5 +15,5 @@ export const useElementSize = () => {
         return () => observer.disconnect();
     }, [element]);
 
-    return { ref, size };
+    return { ref, element, size };
 };
