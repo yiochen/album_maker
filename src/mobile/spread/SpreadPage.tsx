@@ -144,6 +144,7 @@ export const SpreadPage: React.FC = () => {
                 crop={crop}
                 onCropExit={exitCrop}
                 onAddPhotos={() => setSheet({ kind: 'photos' })}
+                onElementsChange={editing.setElements}
             />
             {crop && <CropBar crop={crop} onDone={exitCrop} />}
             {!crop && sheet?.kind !== 'layout' && (

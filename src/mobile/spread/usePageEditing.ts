@@ -9,7 +9,7 @@ import {
     type PageSide,
 } from '../../services/templateLayout';
 import { useUndo, useUpdateSpread } from '../../states/albumStore';
-import { isImageElement, type AlbumSettings, type PoolImage, type Spread, type TemplateDefinition } from '../../types';
+import { isImageElement, type AlbumSettings, type PageElement, type PoolImage, type Spread, type TemplateDefinition } from '../../types';
 import { showToast } from '../toastStore';
 
 /** Whole-page edits for the focused page. Each one is a single undo step. */
@@ -53,7 +53,11 @@ export const usePageEditing = (spread: Spread | undefined, settings: AlbumSettin
         if (spread) updateSpread(spread.id, { elements: mirrorPageLayout(spread.elements, side) });
     }, [side, spread, updateSpread]);
 
-    return { page, previewLayout, applyLayout, fillEmpty, mirror };
+    const setElements = useCallback((elements: PageElement[]) => {
+        if (spread) updateSpread(spread.id, { elements });
+    }, [spread, updateSpread]);
+
+    return { page, previewLayout, applyLayout, fillEmpty, mirror, setElements };
 };
 
 export type PageEditing = ReturnType<typeof usePageEditing>;

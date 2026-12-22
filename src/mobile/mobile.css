@@ -337,6 +337,80 @@ html.mobile-layout body {
   font-size: 12px;
 }
 
+/* Lines between photos that can be dragged */
+.m-gutter,
+.m-gutter-grip {
+  position: absolute;
+  z-index: 2;
+}
+
+.m-gutter.axis-x {
+  width: 26px;
+  margin-left: -13px;
+}
+
+.m-gutter.axis-y {
+  height: 26px;
+  margin-top: -13px;
+}
+
+/* The touch area of the grip. The visible part is drawn inside it. */
+.m-gutter-grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+}
+
+.m-gutter-grip.axis-x {
+  width: 44px;
+  height: 56px;
+}
+
+.m-gutter-grip.axis-y {
+  width: 56px;
+  height: 44px;
+}
+
+.m-gutter-grip::before {
+  content: '';
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(30 41 59 / 0.16), 0 1px 4px rgb(30 41 59 / 0.3);
+  transition: transform 0.12s;
+}
+
+.m-gutter-grip.axis-x::before {
+  width: 6px;
+  height: 32px;
+}
+
+.m-gutter-grip.axis-y::before {
+  width: 32px;
+  height: 6px;
+}
+
+.m-gutter-grip.moving::before {
+  background: var(--m-accent);
+  transform: scale(1.25);
+}
+
+.m-gutter-label {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--m-ink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.m-gutter-label.at-snap {
+  background: var(--m-accent);
+}
+
 /* Crop mode */
 .m-crop {
   position: absolute;
@@ -444,7 +518,7 @@ html.mobile-layout body {
   transition: transform 0.2s var(--m-ease);
 }
 
-.m-sheet.dragging {
+.m-sheet.pulled {
   transition: none;
 }
 
