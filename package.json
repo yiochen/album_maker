@@ -13,7 +13,7 @@
     "pw:open": "playwright test --ui",
     "pw:run": "playwright test",
     "pw:run:update": "playwright test --update-snapshots",
-    "test:e2e": "start-server-and-test \"npm run generate-schema && npm run dev:vite\" http://localhost:5173 pw:run",
+    "test:e2e": "start-server-and-test \"npm run generate-schema && VITE_GOOGLE_CLIENT_ID=e2e npm run dev:vite\" http://localhost:5173 pw:run",
     "clean-port": "kill -9 $(lsof -t -i:5173)"
   },
   "dependencies": {

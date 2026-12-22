@@ -23,12 +23,13 @@ The phone layout: its own screens and components on top of the same stores, comm
 - Two and three finger taps undo and redo (`useHistoryTaps`). A pinch only starts once the fingers have clearly moved, so that these taps change nothing else.
 - The page can be zoomed (`useViewZoom`). Sizes that must stay the same on screen inside the strip are multiplied by the CSS variable `--m-unscale`.
 - Anything that opens over the page uses `useCloseOnBack`, so Android's Back closes it instead of leaving the spread.
+- A page cannot switch off Android's edge swipe, which is the system's Back. `BackGuard` makes the first one on the spread view only show a hint, since page swipes often start near the edge.
 - During a drag or pinch, change a local draft and save it once in `onGestureEnd`. That makes the gesture one undo step. Text editing works the same way: `useTextDraft` saves once when the sheet closes, or when the app goes to the background.
 - Do not let anything change the stage's height while fingers are on it. The page would move under them.
 - `ElementTargets` puts an invisible box over every drawn element. Use `target.closest('[data-element-id]')` for hit testing.
 - A layout change keeps photos in order and keeps written text (`layoutPageWithPhotos`). Say so in a toast with Undo when photos are dropped.
 - Text lines are broken by `textLayoutMeasurementService`, the same layout as on desktop. Never store text runs that it has not measured.
-- The app shrinks to `visualViewport` while the keyboard is open (`useVisibleArea`). Buttons next to a text field need `preventDefault` on `mousedown`, or tapping them closes the keyboard.
+- The app shrinks to `visualViewport` while the keyboard is open (`useVisibleArea`). Styling buttons in the text sheet take the focus on purpose, so the keyboard closes and stays closed. Do not chain `.focus()` in their commands.
 - Delete elements by saving the remaining ones with `setElements`. Undoing `deleteElement` puts the element on top of all others.
 - A sheet can open under a finger that is still down. `BottomSheet` ignores the click from that press.
 - New top-level routes need a rewrite in `netlify.toml`. Anything under `/m/` is already covered.

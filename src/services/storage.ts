@@ -54,6 +54,9 @@ export const createNewSpread = (): Spread => {
     };
 };
 
+/** Albums deleted since the app started. Auto-save may still hold a copy of one and must not bring it back. */
+const deletedAlbumIds = new Set<string>();
+
 // Album operations using IndexedDB
 export const albumStorage = {
     // Get all albums (metadata only)
@@ -84,6 +87,7 @@ export const albumStorage = {
 
     // Save an album
     async saveAlbum(album: Album): Promise<void> {
+        if (deletedAlbumIds.has(album.id)) return;
         await albumDB.save({
             id: album.id,
             name: album.name,
@@ -94,7 +98,13 @@ export const albumStorage = {
 
     // Delete an album
     async deleteAlbum(id: string): Promise<void> {
-        await albumDB.delete(id);
+        deletedAlbumIds.add(id);
+        try {
+            await albumDB.delete(id);
+        } catch (error) {
+            deletedAlbumIds.delete(id);
+            throw error;
+        }
     },
 
     // Get current album ID

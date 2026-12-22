@@ -6,6 +6,7 @@ import { isElementOnSide } from '../../services/templateLayout';
 import { isImageElement, isTextElement, type PageElement } from '../../types';
 import { useAddElement, useAlbumSettings, useAlbumSpreads, useUpdateSpread } from '../../states/albumStore';
 import { useSelectedPageSide, useSetCurrentSpreadIndex, useSetSelectedPageSide } from '../../states/uiStore';
+import { BackGuard } from '../BackGuard';
 import { HistoryButtons } from '../components/HistoryButtons';
 import { WholeSpreadIcon } from '../components/icons';
 import { showToast } from '../toastStore';
@@ -250,6 +251,7 @@ export const SpreadPage: React.FC = () => {
                 )}
                 onLockedTap={text.isOpen ? text.finish : undefined}
             />
+            {!crop && !sheet && !text.isOpen && <BackGuard />}
             {crop && <CropBar crop={crop} onDone={exitCrop} />}
             {!crop && !text.isOpen && (!sheet || sheet.kind === 'photos') && (
                 <SpreadToolbar

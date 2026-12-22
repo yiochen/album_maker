@@ -83,6 +83,13 @@ html.mobile-layout body {
   font-size: 16px; /* Chrome zooms the page into smaller inputs. */
 }
 
+.m-header .album-list-item-delete {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -6px -6px -6px 0;
+}
+
 .m-header .album-selector-toggle {
   min-width: 44px;
   min-height: 44px;
@@ -879,6 +886,25 @@ html.mobile-layout body {
   color: #b91c1c;
 }
 
+.m-next-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--m-accent-soft);
+  font-size: 14px;
+}
+
+.m-next-step span {
+  flex: 1;
+}
+
+.m-app .m-next-step .m-button {
+  flex: none;
+}
+
 .m-hint {
   margin: 8px 6px 0;
   font-size: 13px;
@@ -952,6 +978,10 @@ html.mobile-layout body {
 .m-text-field .ProseMirror span {
   font-size: inherit !important;
   color: inherit !important;
+}
+
+.m-kept-selection {
+  background: #b9d0fb;
 }
 
 .m-text-tools {

@@ -1,6 +1,6 @@
 import type { Page } from 'playwright/test';
 import {
-  addText, centerOf, elementLocator, expect, getElements, makePage, pinch, swipeStage, tapElement, test, touchDrag,
+  addText, centerOf, elementLocator, expect, getElements, makePage, openSpread, pinch, swipeStage, tapElement, test, touchDrag,
   waitUntilStill, withTouch, type Point,
 } from './fixtures';
 
@@ -112,5 +112,15 @@ test.describe('Mobile gestures', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('mobile-crop')).toHaveCount(0);
     await expect(page.getByTestId('mobile-spread-view')).toBeVisible();
+  });
+
+  test('Back on a page asks once before leaving', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    // Playwright cannot swipe from the edge. Both go through the same CloseWatcher.
+    await page.keyboard.press('Escape');
+    await expect(toast(page)).toContainText('Go back again');
+    await expect(page.getByTestId('mobile-spread-view')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('mobile-storyboard')).toBeVisible();
   });
 });

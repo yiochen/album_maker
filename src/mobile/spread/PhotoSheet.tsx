@@ -40,7 +40,12 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     const usedImageKeys = useUsedImageKeys();
     const addToPool = useAddToPool();
     const { uploadFiles, isUploading, errorMessage: uploadError } = useImageUpload(addToPool);
-    const { importImages, isLoading: isImporting, errorMessage: importError } = useImageImport(addToPool);
+    const {
+        importImages,
+        isLoading: isImporting,
+        errorMessage: importError,
+        signedInSourceId,
+    } = useImageImport(addToPool);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [pickedIds, setPickedIds] = useState<string[]>([]);
     const [showUnusedOnly, setShowUnusedOnly] = useState(false);
@@ -181,6 +186,19 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
                     data-testid="mobile-file-input"
                 />
             </div>
+            {signedInSourceId && (
+                <div className="m-next-step" role="status">
+                    <span>You're signed in to Google Photos.</span>
+                    <button
+                        type="button"
+                        className="m-button"
+                        onClick={() => void importImages(signedInSourceId)}
+                        data-testid="mobile-choose-photos"
+                    >
+                        Choose photos
+                    </button>
+                </div>
+            )}
             {isBusy && <p className="m-hint" role="status">Adding photos…</p>}
             {errorMessage && <p className="m-error" role="alert">{errorMessage}</p>}
             {visible.length === 0 && !isBusy && (

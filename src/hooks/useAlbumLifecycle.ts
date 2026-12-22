@@ -26,19 +26,22 @@ export const useAlbumLifecycle = () => {
     }, [setCurrentSpreadIndex, setSelectedElementId]);
 
     /**
-     * Loads and switches to an existing album by ID.
+     * Loads and switches to an existing album by ID. Resolves to whether it could be opened.
      */
     const handleSelectAlbum = useCallback(
-        async (id: string) => {
-            const newAlbum = await albumStorage.loadAlbum(id);
-            if (newAlbum) {
-                if (!newAlbum.settings) {
-                    newAlbum.settings = { ...APP_CONFIG.DEFAULT_ALBUM_SETTINGS };
-                }
-                await albumStorage.setCurrentAlbumId(id);
-                setAlbum(newAlbum);
-                resetUIState();
+        async (id: string): Promise<boolean> => {
+            const newAlbum = await albumStorage.loadAlbum(id).catch((error) => {
+                console.error('Failed to load album:', error);
+                return null;
+            });
+            if (!newAlbum) return false;
+            if (!newAlbum.settings) {
+                newAlbum.settings = { ...APP_CONFIG.DEFAULT_ALBUM_SETTINGS };
             }
+            await albumStorage.setCurrentAlbumId(id);
+            setAlbum(newAlbum);
+            resetUIState();
+            return true;
         },
         [setAlbum, resetUIState]
     );
@@ -57,10 +60,19 @@ export const useAlbumLifecycle = () => {
         [setAlbum, resetUIState]
     );
 
+    /** Opens the most recently changed album other than `id`, or a new one when there is none. */
+    const openAnotherAlbum = useCallback(async (id: string) => {
+        for (const candidate of await albumStorage.getAllAlbums()) {
+            if (candidate.id !== id && await handleSelectAlbum(candidate.id)) return;
+        }
+        await handleCreateAlbum(createNewAlbum().name);
+    }, [handleSelectAlbum, handleCreateAlbum]);
+
     /**
-     * Deletes an album by ID.
+     * Deletes an album by ID. Deleting the open album opens another one first.
      */
     const handleDeleteAlbum = useCallback(async (id: string) => {
+        if (useAlbumStore.getState().album?.id === id) await openAnotherAlbum(id);
         await albumStorage.deleteAlbum(id);
 
         // Clear thumbnail cache for this album
@@ -77,7 +89,7 @@ export const useAlbumLifecycle = () => {
         } catch (e) {
             console.warn('Failed to clean up album cache:', e);
         }
-    }, []);
+    }, [openAnotherAlbum]);
 
     /**
      * Imports an album archive (or an old JSON export) and switches to it.

@@ -1354,6 +1354,15 @@ body {
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
+.image-pool-next-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+}
+
 .image-pool-content {
   flex: 1;
   overflow-y: auto;
@@ -1972,6 +1981,17 @@ body {
 }
 
 .album-list-item:hover .album-list-item-delete {
+  opacity: 1;
+}
+
+/* Touch screens have no hover to reveal it. */
+@media (hover: none) {
+  .album-list-item-delete {
+    opacity: 1;
+  }
+}
+
+.album-list-item-delete:focus-visible {
   opacity: 1;
 }
 
