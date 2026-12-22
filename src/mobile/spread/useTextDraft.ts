@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getTextLayoutMeasurementService } from '../../services/textLayoutMeasurementService';
 import { useAddElement, useUpdateElement } from '../../states/albumStore';
 import type { AlbumSettings, NormalizedRect, TextContent, TextPageElement } from '../../types';
-import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
+import { fitText, isBlank } from '../textFit';
 
 interface Draft {
     spreadId: string;
@@ -11,15 +10,6 @@ interface Draft {
     saved: TextPageElement | null;
     /** Box height to go back to when the text gets shorter again. */
     initialBox: NormalizedRect;
-}
-
-const isBlank = (element: TextPageElement) => element.content.runs.every((run) => run.text.trim() === '');
-
-/** Makes the box as tall as its text, and moves it up when that would run off the page. */
-function growBox(box: NormalizedRect, height: number): NormalizedRect {
-    const overflow = Math.max(0, box.y1 + height - 1);
-    const y1 = box.y2 <= 1 ? Math.max(0, box.y1 - overflow) : box.y1;
-    return { ...box, y1, y2: y1 + height };
 }
 
 /**
@@ -50,21 +40,12 @@ export const useTextDraft = (
             while (needsMeasureRef.current && draftRef.current && settings) {
                 needsMeasureRef.current = false;
                 const { element, initialBox } = draftRef.current;
-                const { maxWidth, maxHeight } = calculateCanvasMaxDimensions(settings.pageWidth, settings.pageHeight);
-                const measured = await getTextLayoutMeasurementService().measureGrowingBox({
-                    content: element.content,
-                    boxWidthPx: (initialBox.x2 - initialBox.x1) * maxWidth,
-                    boxHeightPx: (initialBox.y2 - initialBox.y1) * maxHeight,
-                });
+                const fitted = await fitText(element, initialBox, settings);
                 // Typed on, saved or closed in the meantime.
                 if (needsMeasureRef.current || draftRef.current?.element !== element) continue;
                 change({
                     ...draftRef.current,
-                    element: {
-                        ...element,
-                        box: growBox(initialBox, measured.heightPx / maxHeight),
-                        content: { ...element.content, runs: measured.runs },
-                    },
+                    element: fitted,
                 });
             }
         };

@@ -1,5 +1,14 @@
 import { Command } from './Command';
-import { Album, AlbumSettings } from '../types';
+import { Album, AlbumSettings, PageElement, Spread } from '../types';
+
+/** Elements by ID. */
+type ElementMap = ReadonlyMap<string, PageElement>;
+
+const replaceElements = (spread: Spread, replacements: ElementMap): Spread => (
+    spread.elements.some(({ id }) => replacements.has(id))
+        ? { ...spread, elements: spread.elements.map((element) => replacements.get(element.id) ?? element) }
+        : spread
+);
 
 export class SetAlbumNameCommand implements Command<Album> {
     readonly type = 'SET_NAME';
@@ -34,7 +43,10 @@ export class SetSettingsCommand implements Command<Album> {
 
     constructor(
         public readonly updates: Partial<AlbumSettings>,
-        public readonly oldValues: Partial<AlbumSettings>
+        public readonly oldValues: Partial<AlbumSettings>,
+        /** Elements that have to change along with the settings, such as text refitted to a new page size. */
+        private readonly newElements: ElementMap = new Map(),
+        private readonly oldElements: ElementMap = new Map()
     ) { }
 
     execute(state: Album): Album {
@@ -53,7 +65,7 @@ export class SetSettingsCommand implements Command<Album> {
                     if (!this.oldSpreadVersionIds.has(s.id)) {
                         this.oldSpreadVersionIds.set(s.id, s.versionId);
                     }
-                    return { ...s, versionId: this.newSpreadVersionIds.get(s.id)! };
+                    return { ...replaceElements(s, this.newElements), versionId: this.newSpreadVersionIds.get(s.id)! };
                 }
                 return s;
             }),
@@ -68,7 +80,7 @@ export class SetSettingsCommand implements Command<Album> {
             spreads: state.spreads.map(s => {
                 const oldVersionId = this.oldSpreadVersionIds.get(s.id);
                 if (oldVersionId) {
-                    return { ...s, versionId: oldVersionId };
+                    return { ...replaceElements(s, this.oldElements), versionId: oldVersionId };
                 }
                 return s;
             }),
