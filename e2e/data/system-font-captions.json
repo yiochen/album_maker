@@ -1,0 +1,394 @@
+[
+ {
+  "id": "Arial",
+  "type": "text",
+  "rotation": 0,
+  "box": {
+   "x1": 0.05,
+   "y1": 0.05,
+   "x2": 0.45,
+   "y2": 0.3
+  },
+  "content": {
+   "runs": [
+    {
+     "text": "We drove along the coast all afternoon, ",
+     "x": 0,
+     "baselineY": 14.8
+    },
+    {
+     "text": "stopping wherever the ",
+     "x": 282.504,
+     "baselineY": 14.8,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": "light was good.",
+     "x": 0,
+     "baselineY": 33.995,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": " By evening the children were asl",
+     "x": 116.426,
+     "baselineY": 33.995,
+     "style": {
+      "fontStyle": "italic"
+     }
+    },
+    {
+     "text": "eep & the sea ",
+     "x": 351.188,
+     "baselineY": 33.995
+    },
+    {
+     "text": "had turned to silver.",
+     "x": 0,
+     "baselineY": 53.191
+    }
+   ],
+   "defaultStyle": {
+    "fontFamily": "Arial, sans-serif",
+    "fontSize": 16,
+    "fontWeight": "normal",
+    "fontStyle": "normal",
+    "fill": "#000000",
+    "underline": false
+   },
+   "textAlign": "left",
+   "lineHeight": 1.2
+  }
+ },
+ {
+  "id": "Helvetica",
+  "type": "text",
+  "rotation": 0,
+  "box": {
+   "x1": 0.55,
+   "y1": 0.05,
+   "x2": 0.95,
+   "y2": 0.3
+  },
+  "content": {
+   "runs": [
+    {
+     "text": "We drove along the coast all afternoon, ",
+     "x": 0,
+     "baselineY": 14.8
+    },
+    {
+     "text": "stopping wherever the ",
+     "x": 282.516,
+     "baselineY": 14.8,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": "light was good.",
+     "x": 0,
+     "baselineY": 33.995,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": " By evening the children were asl",
+     "x": 116.426,
+     "baselineY": 33.995,
+     "style": {
+      "fontStyle": "italic"
+     }
+    },
+    {
+     "text": "eep & the sea ",
+     "x": 351.188,
+     "baselineY": 33.995
+    },
+    {
+     "text": "had turned to silver.",
+     "x": 0,
+     "baselineY": 53.191
+    }
+   ],
+   "defaultStyle": {
+    "fontFamily": "Helvetica, Arial, sans-serif",
+    "fontSize": 16,
+    "fontWeight": "normal",
+    "fontStyle": "normal",
+    "fill": "#000000",
+    "underline": false
+   },
+   "textAlign": "left",
+   "lineHeight": 1.2
+  }
+ },
+ {
+  "id": "Georgia",
+  "type": "text",
+  "rotation": 0,
+  "box": {
+   "x1": 0.05,
+   "y1": 0.35,
+   "x2": 0.45,
+   "y2": 0.6
+  },
+  "content": {
+   "runs": [
+    {
+     "text": "We drove along the coast all afternoon, ",
+     "x": 0,
+     "baselineY": 15.55
+    },
+    {
+     "text": "stopping wherever ",
+     "x": 278.965,
+     "baselineY": 15.55,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": "the light was good.",
+     "x": 0,
+     "baselineY": 34.745,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": " By evening the children were asl",
+     "x": 153.152,
+     "baselineY": 34.745,
+     "style": {
+      "fontStyle": "italic"
+     }
+    },
+    {
+     "text": "eep & the ",
+     "x": 389.695,
+     "baselineY": 34.745
+    },
+    {
+     "text": "sea had turned to silver.",
+     "x": 0,
+     "baselineY": 53.941
+    }
+   ],
+   "defaultStyle": {
+    "fontFamily": "Georgia, serif",
+    "fontSize": 16,
+    "fontWeight": "normal",
+    "fontStyle": "normal",
+    "fill": "#000000",
+    "underline": false
+   },
+   "textAlign": "left",
+   "lineHeight": 1.2
+  }
+ },
+ {
+  "id": "Times New Roman",
+  "type": "text",
+  "rotation": 0,
+  "box": {
+   "x1": 0.55,
+   "y1": 0.35,
+   "x2": 0.95,
+   "y2": 0.6
+  },
+  "content": {
+   "runs": [
+    {
+     "text": "We drove along the coast all afternoon, ",
+     "x": 0,
+     "baselineY": 14.8
+    },
+    {
+     "text": "stopping wherever the light ",
+     "x": 254.578,
+     "baselineY": 14.8,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": "was good.",
+     "x": 0,
+     "baselineY": 33.995,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": " By evening the children were asl",
+     "x": 66.68,
+     "baselineY": 33.995,
+     "style": {
+      "fontStyle": "italic"
+     }
+    },
+    {
+     "text": "eep & the sea had turned to ",
+     "x": 278.73,
+     "baselineY": 33.995
+    },
+    {
+     "text": "silver.",
+     "x": 0,
+     "baselineY": 53.191
+    }
+   ],
+   "defaultStyle": {
+    "fontFamily": "Times New Roman, serif",
+    "fontSize": 16,
+    "fontWeight": "normal",
+    "fontStyle": "normal",
+    "fill": "#000000",
+    "underline": false
+   },
+   "textAlign": "left",
+   "lineHeight": 1.2
+  }
+ },
+ {
+  "id": "Courier New",
+  "type": "text",
+  "rotation": 0,
+  "box": {
+   "x1": 0.05,
+   "y1": 0.65,
+   "x2": 0.45,
+   "y2": 0.8999999999999999
+  },
+  "content": {
+   "runs": [
+    {
+     "text": "We drove along the coast all afternoon, ",
+     "x": 0,
+     "baselineY": 14.8
+    },
+    {
+     "text": "stopping ",
+     "x": 384.012,
+     "baselineY": 14.8,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": "wherever the light was good.",
+     "x": 0,
+     "baselineY": 33.995,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": " By evening the ",
+     "x": 268.805,
+     "baselineY": 33.995,
+     "style": {
+      "fontStyle": "italic"
+     }
+    },
+    {
+     "text": "children were asl",
+     "x": 0,
+     "baselineY": 53.191,
+     "style": {
+      "fontStyle": "italic"
+     }
+    },
+    {
+     "text": "eep & the sea had turned to ",
+     "x": 163.207,
+     "baselineY": 53.191
+    },
+    {
+     "text": "silver.",
+     "x": 0,
+     "baselineY": 72.386
+    }
+   ],
+   "defaultStyle": {
+    "fontFamily": "Courier New, monospace",
+    "fontSize": 16,
+    "fontWeight": "normal",
+    "fontStyle": "normal",
+    "fill": "#000000",
+    "underline": false
+   },
+   "textAlign": "left",
+   "lineHeight": 1.2
+  }
+ },
+ {
+  "id": "Inter",
+  "type": "text",
+  "rotation": 0,
+  "box": {
+   "x1": 0.55,
+   "y1": 0.65,
+   "x2": 0.95,
+   "y2": 0.8999999999999999
+  },
+  "content": {
+   "runs": [
+    {
+     "text": "We drove along the coast all afternoon, ",
+     "x": 0,
+     "baselineY": 15.55
+    },
+    {
+     "text": "stopping wherever ",
+     "x": 300.352,
+     "baselineY": 15.55,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": "the light was good.",
+     "x": 0,
+     "baselineY": 34.745,
+     "style": {
+      "fontWeight": "bold"
+     }
+    },
+    {
+     "text": " By evening the children were asl",
+     "x": 148.324,
+     "baselineY": 34.745,
+     "style": {
+      "fontStyle": "italic"
+     }
+    },
+    {
+     "text": "eep & ",
+     "x": 397.605,
+     "baselineY": 34.745
+    },
+    {
+     "text": "the sea had turned to silver.",
+     "x": 0,
+     "baselineY": 53.941
+    }
+   ],
+   "defaultStyle": {
+    "fontFamily": "Inter, sans-serif",
+    "fontSize": 16,
+    "fontWeight": "normal",
+    "fontStyle": "normal",
+    "fill": "#000000",
+    "underline": false
+   },
+   "textAlign": "left",
+   "lineHeight": 1.2
+  }
+ }
+]

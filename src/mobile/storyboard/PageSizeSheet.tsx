@@ -3,7 +3,7 @@ import { NumberInput } from '../../components/common/NumberInput';
 import { useSetSettings, useUndo } from '../../states/albumStore';
 import { isTextElement, type AlbumSettings, type PageElement, type Unit } from '../../types';
 import { BottomSheet } from '../components/BottomSheet';
-import { fitText, isBlank } from '../textFit';
+import { fitText, isBlank } from '../../services/textFit';
 import { showToast } from '../toastStore';
 
 interface PageSize {

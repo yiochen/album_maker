@@ -7,6 +7,7 @@ import {
     type PageElement,
     type TextPageElement,
 } from '../../types';
+import { DEFAULT_FONT } from '../../utils/fonts';
 
 /** How far a duplicate sits below the original, as a share of the page height. */
 const DUPLICATE_OFFSET = 0.08;
@@ -102,7 +103,7 @@ export function createTextElement(side: PageSide): TextPageElement {
         content: {
             runs: [{ text: '' }],
             defaultStyle: {
-                fontFamily: 'Inter, sans-serif',
+                fontFamily: DEFAULT_FONT.cssValue,
                 fontSize: 24,
                 fontWeight: 'normal',
                 fontStyle: 'normal',

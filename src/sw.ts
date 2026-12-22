@@ -3,10 +3,11 @@
 /**
  * Service Worker for Album App
  *
- * Handles three route types:
+ * Handles four route types:
  * 1. /__local__/assets/<assetId>/<size> — Image bytes for an Asset ID
  * 2. /__local__/spreadThumbnails/<albumId>/<spreadId>/<versionId> — Rendered spread thumbnails
  * 3. lh3.googleusercontent.com/* — Cache-first strategy for Google Photos images
+ * 4. /fonts/<version>/... — Cache-first, so text keeps its font offline
  */
 
 declare const self: ServiceWorkerGlobalScope;
@@ -17,11 +18,13 @@ import { pickAssetBlob } from './db/assetTypes';
 import { readAlbumJson, readAssetBlobs } from './db/rawReader';
 import { isAssetPath, parseAssetPath, parseDummyAssetId } from './utils/assets';
 import type { AssetSize } from './utils/assets';
-import { ASSET_ROUTE_READY_QUERY, SPREAD_THUMBNAIL_CACHE } from './swMessages';
+import { FONT_FAMILIES, FONT_PATH_PREFIX, FONT_VERSION, INTERFACE_FACES, getFamilyFaces, getWebFontUrl } from './utils/fonts';
+import { ASSET_ROUTE_READY_QUERY, CACHE_FONTS_MESSAGE, SPREAD_THUMBNAIL_CACHE } from './swMessages';
 
 const GOOGLE_PHOTOS_CACHE = 'google-photos-v1';
+const FONT_CACHE = `fonts-${FONT_VERSION}`;
 /** Caches from older renderers, whose thumbnails may look wrong. */
-const OUTDATED_CACHES = ['spread-thumbnails-v1'];
+const OUTDATED_CACHES = ['spread-thumbnails-v1', 'spread-thumbnails-v2'];
 const THUMBNAIL_PPI = APP_CONFIG.THUMBNAIL_PPI;
 
 // ─── Install & Activate ──────────────────────────────────────────────
@@ -42,6 +45,10 @@ self.addEventListener('activate', (event) => {
 // Lets the page confirm that this version of the worker controls it before it requests assets
 // (see registerSW.ts). Claiming here also covers pages opened with a hard reload.
 self.addEventListener('message', (event) => {
+    if (event.data === CACHE_FONTS_MESSAGE) {
+        event.waitUntil(cacheAllFonts());
+        return;
+    }
     if (event.data !== ASSET_ROUTE_READY_QUERY) return;
     const [port] = event.ports;
     event.waitUntil(self.clients.claim().then(() => port?.postMessage(true)));
@@ -70,6 +77,11 @@ async function resolveRequest(request: Request): Promise<Response> {
     // Route 3: Spread Thumbnails (Virtual)
     if (url.pathname.startsWith('/__local__/spreadThumbnails/')) {
         return handleSpreadThumbnail(url);
+    }
+
+    // Route 4: Fonts
+    if (url.origin === self.location.origin && url.pathname.startsWith(FONT_PATH_PREFIX)) {
+        return handleFont(url);
     }
 
     // Default: Fallback to network
@@ -192,6 +204,29 @@ async function handleGooglePhotos(request: Request): Promise<Response> {
         return response;
     } catch {
         return new Response('Network error', { status: 503 });
+    }
+}
+
+// ─── Fonts Route ─────────────────────────────────────────────────────
+
+/** Font files never change under the same URL, so a cached one is always right. */
+async function handleFont(url: URL): Promise<Response> {
+    const cache = await caches.open(FONT_CACHE);
+    const cached = await cache.match(url.href);
+    if (cached) return cached;
+    const response = await fetch(url.href);
+    if (response.ok) await cache.put(url.href, response.clone());
+    return response;
+}
+
+async function cacheAllFonts(): Promise<void> {
+    // One at a time, to leave the connection to whatever the user is doing.
+    for (const face of [...FONT_FAMILIES.flatMap(getFamilyFaces), ...INTERFACE_FACES]) {
+        try {
+            await handleFont(new URL(getWebFontUrl(face), self.location.origin));
+        } catch (error) {
+            console.warn(`Font ${face.file} is not available offline yet:`, error);
+        }
     }
 }
 

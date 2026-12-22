@@ -15,6 +15,7 @@ import { useAddElement, useUpdateElement, useDeleteElement, useAlbumSettings, us
 import { useSetSelectedElementId, useSetSelectedPageId, useSetEditingTextElementId } from '../states/uiStore';
 import { calculateThumbnailSize } from '../utils/imageUtils';
 import { APP_CONFIG } from '../config';
+import { DEFAULT_FONT } from '../utils/fonts';
 import type { ShapePreset } from '../utils/shapePresets';
 import { normalizeShapeContent } from '../utils/shapeUtils';
 
@@ -232,7 +233,7 @@ export const useElementActions = () => {
             };
 
             const defaultStyle: TextContent['defaultStyle'] = {
-                fontFamily: 'Inter, sans-serif',
+                fontFamily: DEFAULT_FONT.cssValue,
                 fontSize: 24, // 24pt
                 fontWeight: 'normal',
                 fontStyle: 'normal',

@@ -1,4 +1,4 @@
-import { getTextLayoutMeasurementService } from '../services/textLayoutMeasurementService';
+import { getTextLayoutMeasurementService } from './textLayoutMeasurementService';
 import type { AlbumSettings, NormalizedRect, TextPageElement } from '../types';
 import { calculateCanvasMaxDimensions } from '../utils/imageUtils';
 

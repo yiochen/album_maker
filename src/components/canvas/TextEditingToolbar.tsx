@@ -10,7 +10,8 @@ import React, { useCallback, useState, useEffect, useRef, useLayoutEffect } from
 import type { Editor } from '@tiptap/react';
 import type { TextContent } from '../../types';
 import { useTiptapEditor } from '../../states/editorInfraStore';
-import { FONT_OPTIONS } from '../../utils/textFonts';
+import { FONT_FAMILIES, resolveFontFamily } from '../../utils/fonts';
+import type { FontFamily } from '../../utils/fonts';
 
 /** Height of the toolbar + gap above the text element. */
 const TOOLBAR_HEIGHT = 36;
@@ -101,6 +102,8 @@ interface TextEditingToolbarProps {
     position: TextToolbarPosition;
     /** Default font size in pt (for display). */
     defaultFontSizePt: number;
+    /** Font of text without its own font. */
+    defaultFontFamily: string;
     /** Callback to update textAlign (stored on TextContent, not in Tiptap). */
     onTextAlignChange: (align: TextAlign) => void;
     /** Current text alignment. */
@@ -125,6 +128,7 @@ function getEditorFontSizePt(editor: Editor | null, defaultSizePt: number): numb
 export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
     position,
     defaultFontSizePt,
+    defaultFontFamily,
     onTextAlignChange,
     textAlign,
     onVerticalAlignChange,
@@ -197,9 +201,11 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
         return () => window.removeEventListener('resize', updateLeft);
     }, [position.left, isFontMenuOpen, fontSizePt, activeFontFamily]);
 
-    const handleFontChange = useCallback((fontFamily: string) => {
+    const handleFontChange = useCallback((font: FontFamily) => {
         if (!editor) return;
-        editor.chain().focus().setFontFamily(fontFamily).run();
+        const chain = editor.chain().focus().setFontFamily(font.cssValue);
+        if (!font.hasItalic) chain.unsetItalic();
+        chain.run();
         setIsFontMenuOpen(false);
     }, [editor]);
 
@@ -217,8 +223,7 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
     const isBold = editor?.isActive('bold') ?? false;
     const isItalic = editor?.isActive('italic') ?? false;
     const isUnderline = editor?.isActive('underline') ?? false;
-    const fontLabel = FONT_OPTIONS.find(opt => opt.value === activeFontFamily)?.label
-        ?? (activeFontFamily ? activeFontFamily.split(',')[0] : FONT_OPTIONS[0].label);
+    const activeFont = resolveFontFamily(activeFontFamily || defaultFontFamily);
     const fillColor = editor?.getAttributes('textStyle').color || '#000000';
 
     if (!editor) return null;
@@ -245,18 +250,18 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
                     title="Font"
                     data-testid="text-font-trigger"
                 >
-                    <span className="text-toolbar-font-label">{fontLabel}</span>
+                    <span className="text-toolbar-font-label">{activeFont.label}</span>
                     <span className="text-toolbar-font-caret">{isFontMenuOpen ? '▾' : '▴'}</span>
                 </button>
                 {isFontMenuOpen && (
                     <div className="text-toolbar-font-menu" data-testid="text-font-menu">
-                        {FONT_OPTIONS.map((font) => (
+                        {FONT_FAMILIES.map((font) => (
                             <button
-                                key={font.value}
-                                className={`text-toolbar-font-option ${font.value === activeFontFamily ? 'active' : ''}`}
-                                style={{ fontFamily: font.value }}
-                                onClick={() => handleFontChange(font.value)}
-                                data-testid={`text-font-option-${font.label.toLowerCase().replace(/\s+/g, '-')}`}
+                                key={font.id}
+                                className={`text-toolbar-font-option ${font === activeFont ? 'active' : ''}`}
+                                style={{ fontFamily: font.cssValue }}
+                                onClick={() => handleFontChange(font)}
+                                data-testid={`text-font-option-${font.id}`}
                             >
                                 {font.label}
                             </button>
@@ -278,7 +283,9 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
             <button
                 className={`text-toolbar-btn ${isItalic ? 'active' : ''}`}
                 onClick={() => editor.chain().focus().toggleItalic().run()}
-                title="Italic"
+                title={activeFont.hasItalic ? 'Italic' : `${activeFont.label} has no italic style`}
+                aria-label="Italic"
+                disabled={!activeFont.hasItalic}
                 data-testid="text-italic-btn"
             >
                 <em>I</em>

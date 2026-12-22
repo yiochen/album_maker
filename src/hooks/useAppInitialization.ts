@@ -11,7 +11,8 @@ import { initializeSources } from '../sources';
 import { useAlbumStore } from '../states/albumStore';
 import { deleteLegacyDatabases } from '../db';
 import { migrateToAssets } from '../services/assetMigration';
-import { waitForAssetRoute } from '../registerSW';
+import { migrateStoredFonts } from '../services/fontMigration';
+import { cacheFontsForOffline, waitForAssetRoute } from '../registerSW';
 
 const SOURCE_INIT_TIMEOUT_MS = 8000;
 const STORAGE_LOAD_TIMEOUT_MS = 8000;
@@ -32,7 +33,7 @@ const withTimeout = <T>(promise: Promise<T>, timeoutMs: number, errorMessage: st
  * 1. Waits for a service worker that can serve assets.
  * 2. Initializes external photo sources.
  * 3. Checks for legacy data in localStorage and moves it to IndexedDB.
- * 4. Migrates albums and uploads from before Asset IDs.
+ * 4. Migrates albums and uploads from before Asset IDs, and albums from before bundled fonts.
  * 5. Loads the most recent album from IndexedDB (or creates a new one).
  *
  * On failure it opens a new album and leaves stored data untouched, so the next start can retry.
@@ -81,6 +82,7 @@ export const useAppInitialization = () => {
 
         // No timeout: hashing a large library can take a while and must not be cut short.
         await migrateToAssets();
+        await migrateStoredFonts();
 
         setAlbum(await withTimeout(
           albumStorage.loadCurrentAlbum(),
@@ -94,6 +96,7 @@ export const useAppInitialization = () => {
         setAlbum(createNewAlbum());
       } finally {
         setIsLoading(false);
+        cacheFontsForOffline();
       }
     };
 

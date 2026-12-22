@@ -1,5 +1,6 @@
 import * as fabric from 'fabric';
 import { APP_CONFIG } from '../config';
+import { DEFAULT_FONT } from '../utils/fonts';
 import type { ImageContent, ImagePageElement } from '../types';
 import { applyCoverTransform } from '../utils/imageUtils';
 import { computeNormalizedBoxFromObjectGeometry } from '../utils/boxLayout';
@@ -124,7 +125,7 @@ export class CanvasImageElement extends fabric.Group {
             top: 0,
             fontSize: 11,
             fontWeight: 'bold',
-            fontFamily: 'Inter, sans-serif',
+            fontFamily: DEFAULT_FONT.cssValue,
             lineHeight: 1,
             fill: '#ffffff',
             selectable: false,

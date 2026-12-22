@@ -54,7 +54,7 @@ test.describe('Mobile text', () => {
     await expect(field(page)).toBeFocused();
     await page.keyboard.type(' world');
     await page.getByTestId('mobile-text-bold').tap();
-    await page.getByTestId('mobile-text-font-georgia').tap();
+    await page.getByTestId('mobile-text-font-gelasio').tap();
     await page.getByTestId('mobile-text-align-right').tap();
     // Styling must not bring the keyboard back.
     await expect(field(page)).not.toBeFocused();
@@ -63,7 +63,7 @@ test.describe('Mobile text', () => {
 
     await page.getByTestId('mobile-action-edit').tap();
     await expect(page.getByTestId('mobile-text-bold')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('mobile-text-font-georgia')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('mobile-text-font-gelasio')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('mobile-text-align-right')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('mobile-text-sheet-close').tap();
 
@@ -115,6 +115,31 @@ test.describe('Mobile text', () => {
     await page.getByTestId('mobile-text-sheet-close').tap();
     await expect(page.getByTestId('mobile-pill')).toBeVisible();
     await expect.poll(async () => (await elementLocator(page, id).boundingBox())!.height).toBeGreaterThan(before * 1.8);
+  });
+
+  test('offers the bundled fonts and turns italic off for those without it', async ({ mobilePage: page }) => {
+    const external: string[] = [];
+    page.context().on('request', (request) => {
+      if (/fonts\.(googleapis|gstatic)\.com/.test(request.url())) external.push(request.url());
+    });
+    await page.reload();
+    await openSpread(page, 0);
+    const id = await addText(page, 'Fonts');
+    await tapElement(page, id);
+    await expect(page.locator('[data-testid^="mobile-text-font-"]')).toHaveText([
+      'Inter', 'Arimo', 'Tinos', 'Cousine', 'Gelasio', 'Playfair Display', 'Lora', 'Dancing Script', 'Caveat',
+    ]);
+    await page.getByTestId('mobile-text-italic').tap();
+    await expect(field(page).locator('em')).toHaveText('Fonts');
+    await page.getByTestId('mobile-text-font-dancing-script').tap();
+    await expect(field(page).locator('em')).toHaveCount(0);
+    await expect(page.getByTestId('mobile-text-italic')).toBeDisabled();
+    await expect(page.getByTestId('mobile-text-bold')).toBeEnabled();
+    await page.getByTestId('mobile-text-font-caveat').tap();
+    await expect(page.getByTestId('mobile-text-italic')).toBeDisabled();
+    await page.getByTestId('mobile-text-font-lora').tap();
+    await expect(page.getByTestId('mobile-text-italic')).toBeEnabled();
+    expect(external).toEqual([]);
   });
 
   test('drags, duplicates and deletes text', async ({ mobilePage: page }) => {

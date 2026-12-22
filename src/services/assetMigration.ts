@@ -6,7 +6,7 @@
  * start. An upload whose bytes can't be read stays in `uploadedImages`, and the album refers to it
  * by a `legacy-` ID that the service worker can still serve.
  */
-import { assetDB, db } from '../db';
+import { albumDB, assetDB, db } from '../db';
 import type { LegacyUploadedImageRecord } from '../db';
 import { computeAssetId, dummyAssetId, legacyAssetId, parseLegacyAssetId } from '../utils/assets';
 
@@ -154,12 +154,7 @@ async function runMigration(): Promise<void> {
     for (const { record, album } of albumRecords) {
         const migrated = await migrateAlbumDocument(album);
         if (!migrated.changed) continue;
-        const data = JSON.stringify(migrated.album);
-        // Written directly so lastModified, and with it the album order, stays the same.
-        await db.transaction('rw', db.albums, async () => {
-            const current = await db.albums.get(record.id);
-            if (current?.data === record.data) await db.albums.put({ ...current, data });
-        });
+        await albumDB.replaceData(record, JSON.stringify(migrated.album));
     }
 }
 

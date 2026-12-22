@@ -28,6 +28,12 @@ The application uses two specialized renderers that share a common visual logic:
 - Also controls zoom-compensated image UI controls (pan control and low-res badge sizing).
 - **Offscreen Renderer (`offscreenCanvasRenderer.ts`)**: Pure headless renderer for **Web Workers (Export)**. Uses native 2D Canvas API for maximum speed and compatibility. Text elements are rendered using layout coordinates (`x`, `baselineY`) pre-computed by Fabric.js — no text wrapping or measurement is done here.
 
+### Fonts (`fonts.ts`, `fontLoader.ts`)
+`fonts.ts` is the only place that knows the fonts: labels, CSS values, styles, files, and the system fonts they replace. It has no browser dependencies, so Node can use it with the TTF files in `fonts/`. `fontLoader.ts` loads the WOFF2 files in the page, workers and the service worker.
+- **Loading rule**: call `loadFonts(getTextFaces(content))` before measuring, drawing or exporting text. Browsers silently use another font until then.
+- Set the canvas `font` with `getCanvasFont`. It never asks for a style the font lacks, which the browser would fake.
+- `fonts/README.md` says how to add or update a font.
+
 ### Text Style Utilities (`textStyleUtils.ts`)
 Converts between our `TextRun[]` data model and Fabric.js's per-character style format.
 - **`runsToFabricStyles`**: TextRun[] → Fabric format (for React→Fabric sync).

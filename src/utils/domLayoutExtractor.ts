@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 import type { TextRun, TextStyle } from '../types';
+import { resolveFontFamily } from './fonts';
 
 /**
  * Extracts text runs with exact `x` and `baselineY` coordinates
@@ -99,7 +100,9 @@ export function extractLayoutFromDOM(
                     const xPt = pxToPt(charLeftPx);
                     const effectiveFontSizePt = style.fontSize ?? defaultStyle.fontSize;
                     const effectiveFontSizePx = (effectiveFontSizePt * 96) / 72;
-                    const estimatedDescentPx = Math.max(2, effectiveFontSizePx * 0.2);
+                    const { descentEm } = resolveFontFamily(style.fontFamily ?? defaultStyle.fontFamily);
+                    // The glyph boxes are in zoomed pixels, so this has to be too.
+                    const estimatedDescentPx = Math.max(2, effectiveFontSizePx * descentEm) * (canvasZoom / 100);
                     const baselineYPt = pxToPt(charBottomPx - estimatedDescentPx);
 
                     const lastRun = runs[runs.length - 1];

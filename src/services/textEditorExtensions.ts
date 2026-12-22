@@ -4,6 +4,27 @@ import { TextStyle } from '@tiptap/extension-text-style';
 import Color from '@tiptap/extension-color';
 import FontFamily from '@tiptap/extension-font-family';
 import { FontSize } from '../extensions/tiptapFontSize';
+import { resolveFontFamily } from '../utils/fonts';
+
+/** Pasted text can come with any font. Only the app's own fonts look the same everywhere. */
+const BundledFontFamily = FontFamily.extend({
+    addGlobalAttributes() {
+        return [{
+            types: this.options.types,
+            attributes: {
+                fontFamily: {
+                    default: null,
+                    parseHTML: (element: HTMLElement) => (
+                        element.style.fontFamily ? resolveFontFamily(element.style.fontFamily).cssValue : null
+                    ),
+                    renderHTML: (attributes: Record<string, string | null>) => (
+                        attributes.fontFamily ? { style: `font-family: ${attributes.fontFamily}` } : {}
+                    ),
+                },
+            },
+        }];
+    },
+});
 
 export function createTextEditorExtensions() {
     return [
@@ -20,7 +41,7 @@ export function createTextEditorExtensions() {
         Underline,
         TextStyle,
         Color,
-        FontFamily,
+        BundledFontFamily,
         FontSize,
     ];
 }
