@@ -20,6 +20,9 @@ The phone layout: its own screens and components on top of the same stores, comm
 - **Do** make touch targets at least 44 CSS px, and inputs at least 16px so Chrome does not zoom the page.
 - Fabric only draws here (`SpreadCanvas` uses a `StaticCanvas`). Touches go through `useCanvasGestures`, never through Fabric's own events.
 - `useCanvasGestures` cancels `touchmove` on the stage. Without that, Chrome drops the click of a tap made right after a quick swipe.
+- Two and three finger taps undo and redo (`useHistoryTaps`). A pinch only starts once the fingers have clearly moved, so that these taps change nothing else.
+- The page can be zoomed (`useViewZoom`). Sizes that must stay the same on screen inside the strip are multiplied by the CSS variable `--m-unscale`.
+- Anything that opens over the page uses `useCloseOnBack`, so Android's Back closes it instead of leaving the spread.
 - During a drag or pinch, change a local draft and save it once in `onGestureEnd`. That makes the gesture one undo step. Text editing works the same way: `useTextDraft` saves once when the sheet closes, or when the app goes to the background.
 - Do not let anything change the stage's height while fingers are on it. The page would move under them.
 - `ElementTargets` puts an invisible box over every drawn element. Use `target.closest('[data-element-id]')` for hit testing.

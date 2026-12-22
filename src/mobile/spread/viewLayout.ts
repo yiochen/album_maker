@@ -70,6 +70,37 @@ export function computeStripTransform(
     return { x: x - spreadLeft, y: (viewHeight - pageHeight) / 2, scale: 1 };
 }
 
+/** Zoom on top of the fitted view. A point at `p` in the fitted view shows at `offset + p * scale`. */
+export interface ViewZoom {
+    scale: number;
+    x: number;
+    y: number;
+}
+
+export const NO_ZOOM: ViewZoom = { scale: 1, x: 0, y: 0 };
+const MAX_VIEW_ZOOM = 3;
+
+/** Keeps the zoomed view inside the stage, so the page cannot get lost. */
+export function moveViewZoom(zoom: ViewZoom, dx: number, dy: number, viewWidth: number, viewHeight: number): ViewZoom {
+    const clamp = (value: number, size: number) => Math.min(0, Math.max(size * (1 - zoom.scale), value));
+    return { scale: zoom.scale, x: clamp(zoom.x + dx, viewWidth), y: clamp(zoom.y + dy, viewHeight) };
+}
+
+/** Zooms by `factor` and puts what was at `from` on the stage at `to`. */
+export function pinchViewZoom(
+    zoom: ViewZoom,
+    factor: number,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    viewWidth: number,
+    viewHeight: number,
+): ViewZoom {
+    const scale = Math.min(MAX_VIEW_ZOOM, Math.max(1, zoom.scale * factor));
+    const ratio = scale / zoom.scale;
+    const pinched = { scale, x: to.x - (from.x - zoom.x) * ratio, y: to.y - (from.y - zoom.y) * ratio };
+    return moveViewZoom(pinched, 0, 0, viewWidth, viewHeight);
+}
+
 /** The page (or spread, when showing whole spreads) one step before or after. Null at either end. */
 export function stepPosition(
     position: PagePosition,

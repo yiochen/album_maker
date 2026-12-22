@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useCloseOnBack } from '../useCloseOnBack';
 
 const DISMISS_DISTANCE_PX = 70;
 
@@ -20,7 +21,7 @@ interface BottomSheetProps {
     testId: string;
 }
 
-/** Panel that slides up from the bottom. Tap outside, drag the handle down, or press Escape to close it. */
+/** Panel that slides up from the bottom. Tap outside, drag the handle down, or go Back to close it. */
 export const BottomSheet: React.FC<BottomSheetProps> = ({
     title,
     subtitle,
@@ -35,13 +36,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     const pressStartedHereRef = useRef(false);
     const [dragOffset, setDragOffset] = useState(0);
 
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [onClose]);
+    useCloseOnBack(onClose);
 
     const endDrag = (shouldDismiss: boolean) => {
         dragStartRef.current = null;

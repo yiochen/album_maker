@@ -1,5 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { DOUBLE_TAP_DISTANCE_PX, DOUBLE_TAP_MS, LONG_PRESS_MS, TAP_SLOP_PX } from './constants';
+import {
+    DOUBLE_TAP_DISTANCE_PX,
+    DOUBLE_TAP_MS,
+    LONG_PRESS_MS,
+    MULTI_TAP_MS,
+    MULTI_TAP_SLOP_PX,
+    TAP_SLOP_PX,
+} from './constants';
 
 export interface GesturePoint {
     /** Viewport position in CSS px. */
@@ -39,6 +46,8 @@ export interface CanvasGestureHandlers {
     onPinchMove?: (update: PinchUpdate) => void;
     /** All fingers are up after at least one drag or pinch. */
     onGestureEnd?: () => void;
+    /** Two or more fingers tapped at the same time. */
+    onMultiTap?: (fingerCount: number) => void;
 }
 
 interface Finger {
@@ -46,6 +55,22 @@ interface Finger {
     x: number;
     y: number;
 }
+
+/** Distance between two fingers, and their midpoint. */
+interface Pinch {
+    gap: number;
+    x: number;
+    y: number;
+}
+
+const measurePinch = (fingers: Map<number, Finger>): Pinch => {
+    const [first, second] = [...fingers.values()];
+    return {
+        gap: Math.hypot(first.x - second.x, first.y - second.y),
+        x: (first.x + second.x) / 2,
+        y: (first.y + second.y) / 2,
+    };
+};
 
 /**
  * Turns pointer events on the canvas area into gestures. The element needs `touch-action: none`,
@@ -57,8 +82,14 @@ export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGes
     /** The finger that taps and drags. Null while pinching. */
     const activeIdRef = useRef<number | null>(null);
     const isDraggingRef = useRef(false);
-    /** Whether anything but a tap happened since the first finger touched down. */
+    /** Whether a drag or pinch happened since the first finger touched down. */
     const didMoveRef = useRef(false);
+    /** The pinch as last reported, or as it was when the second finger landed. Null without two fingers. */
+    const pinchRef = useRef<Pinch | null>(null);
+    /** False until the fingers have clearly moved, because two fingers can also tap. */
+    const isPinchingRef = useRef(false);
+    /** The fingers of the current touch, from the first one landing to the last one lifting. */
+    const touchRef = useRef({ startTime: 0, maxFingers: 0 });
     const lastTapRef = useRef<{ x: number; y: number; time: number } | null>(null);
     const longPressTimerRef = useRef<number | undefined>(undefined);
 
@@ -114,18 +145,28 @@ export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGes
         if (activeIdRef.current === e.pointerId) {
             activeIdRef.current = null;
             if (isDraggingRef.current) endDrag(finger, cancelled);
-            else if (!cancelled && !didMoveRef.current) tap(finger.start, e.timeStamp);
+            else if (!cancelled && !didMoveRef.current && touchRef.current.maxFingers === 1) {
+                tap(finger.start, e.timeStamp);
+            }
         }
-        if (fingers.size === 1) {
+        if (fingers.size === 1 && isPinchingRef.current) {
             const [[id, remaining]] = fingers;
             remaining.start = { ...remaining.start, x: remaining.x, y: remaining.y };
             activeIdRef.current = id;
             isDraggingRef.current = true;
             handlersRef.current.onDragStart?.(remaining.start);
         }
-        if (fingers.size === 0 && didMoveRef.current) {
+        pinchRef.current = fingers.size === 2 ? measurePinch(fingers) : null;
+        isPinchingRef.current = false;
+        if (cancelled) touchRef.current.startTime = -Infinity;
+        if (fingers.size > 0) return;
+
+        const { startTime, maxFingers } = touchRef.current;
+        if (didMoveRef.current) {
             didMoveRef.current = false;
             handlersRef.current.onGestureEnd?.();
+        } else if (maxFingers > 1 && e.timeStamp - startTime < MULTI_TAP_MS) {
+            handlersRef.current.onMultiTap?.(maxFingers);
         }
     };
 
@@ -138,11 +179,14 @@ export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGes
                 fingers.clear();
                 isDraggingRef.current = false;
                 didMoveRef.current = false;
+                isPinchingRef.current = false;
+                touchRef.current = { startTime: e.timeStamp, maxFingers: 0 };
             }
             window.clearTimeout(longPressTimerRef.current);
             e.currentTarget.setPointerCapture(e.pointerId);
             const point = { x: e.clientX, y: e.clientY };
             fingers.set(e.pointerId, { ...point, start: { ...point, target: e.target as Element } });
+            touchRef.current.maxFingers = Math.max(touchRef.current.maxFingers, fingers.size);
 
             if (fingers.size === 1) {
                 activeIdRef.current = e.pointerId;
@@ -156,7 +200,8 @@ export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGes
             }
             const active = activeIdRef.current === null ? undefined : fingers.get(activeIdRef.current);
             activeIdRef.current = null;
-            didMoveRef.current = true;
+            pinchRef.current = fingers.size === 2 ? measurePinch(fingers) : null;
+            isPinchingRef.current = false;
             if (active) endDrag(active, true);
         },
         onPointerMove: (e: React.PointerEvent) => {
@@ -164,20 +209,23 @@ export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGes
             const finger = fingers.get(e.pointerId);
             if (!finger) return;
 
-            if (fingers.size === 2) {
-                const other = [...fingers.values()].find((candidate) => candidate !== finger)!;
-                const before = Math.hypot(finger.x - other.x, finger.y - other.y);
-                const dx = (e.clientX - finger.x) / 2;
-                const dy = (e.clientY - finger.y) / 2;
+            if (fingers.size > 1) {
                 finger.x = e.clientX;
                 finger.y = e.clientY;
-                const after = Math.hypot(finger.x - other.x, finger.y - other.y);
+                const travel = Math.hypot(finger.x - finger.start.x, finger.y - finger.start.y);
+                if (!isPinchingRef.current && travel <= MULTI_TAP_SLOP_PX) return;
+                didMoveRef.current = true;
+                const before = pinchRef.current;
+                if (!before) return;
+                isPinchingRef.current = true;
+                const after = measurePinch(fingers);
+                pinchRef.current = after;
                 handlersRef.current.onPinchMove?.({
-                    scaleBy: before > 0 ? after / before : 1,
-                    dx,
-                    dy,
-                    x: (finger.x + other.x) / 2,
-                    y: (finger.y + other.y) / 2,
+                    scaleBy: before.gap > 0 ? after.gap / before.gap : 1,
+                    dx: after.x - before.x,
+                    dy: after.y - before.y,
+                    x: after.x,
+                    y: after.y,
                 });
                 return;
             }

@@ -7,10 +7,15 @@ import { ArrowLeftIcon } from './icons/ArrowLeftIcon';
 import { TokenHighlightInput } from './TokenHighlightInput';
 import { ExportSelectionGrid } from './ExportSelectionGrid';
 import { APP_CONFIG } from '../config';
+import { useIsMobileLayout } from '../hooks/useLayoutMode';
 import { ExportWorkerRequest, ExportWorkerResponse } from '../workers/exportProcessor';
+
+/** Workers on phones. One full spread at print resolution takes tens of MB, and Chrome closes tabs that use too much. */
+const MOBILE_WORKER_COUNT = 1;
 
 export const ExportPage: React.FC = () => {
     const navigate = useNavigate();
+    const isMobile = useIsMobileLayout();
     const album = useAlbum();
 
     // Form state
@@ -94,12 +99,16 @@ export const ExportPage: React.FC = () => {
             let finishedCount = 0;
 
             // Use a worker pool based on CPU cores (max 4 to stay safe)
-            const workerCount = Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 4));
+            const workerCount = isMobile
+                ? MOBILE_WORKER_COUNT
+                : Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 4));
+            const failedFiles: string[] = [];
             const queue = [...selectedArray];
 
             const runWorker = (): Promise<void> => {
                 return new Promise((resolve) => {
-                    const worker = new Worker(new URL('../workers/exportProcessor.ts', import.meta.url), { type: 'module' });
+                    const createWorker = () => new Worker(new URL('../workers/exportProcessor.ts', import.meta.url), { type: 'module' });
+                    let worker = createWorker();
 
                     const processNext = () => {
                         const id = queue.shift();
@@ -112,19 +121,32 @@ export const ExportPage: React.FC = () => {
                         const [spreadId, side] = id.split(':');
                         const spreadIdx = album.spreads.findIndex(s => s.id === spreadId);
                         const spread = album.spreads[spreadIdx];
+                        const filename = getFilename(id, spreadIdx, format === 'jpeg' ? 'jpeg' : 'png');
 
-                        worker.onmessage = (e: MessageEvent<ExportWorkerResponse>) => {
-                            const { blob, error } = e.data;
-                            if (error) {
-                                console.error(`Error exporting ${id}:`, error);
-                            } else if (blob) {
-                                const filename = getFilename(id, spreadIdx, format === 'jpeg' ? 'jpeg' : 'png');
-                                zip.file(filename, blob);
-                            }
-
+                        const finishFile = () => {
                             finishedCount++;
                             setProgress(Math.round((finishedCount / total) * 100));
                             processNext();
+                        };
+
+                        // The worker itself broke, for example because it ran out of memory.
+                        worker.onerror = (e) => {
+                            console.error(`Export worker failed on ${id}:`, e.message);
+                            failedFiles.push(filename);
+                            worker.terminate();
+                            worker = createWorker();
+                            finishFile();
+                        };
+
+                        worker.onmessage = (e: MessageEvent<ExportWorkerResponse>) => {
+                            const { blob, error } = e.data;
+                            if (blob) {
+                                zip.file(filename, blob);
+                            } else {
+                                console.error(`Error exporting ${id}:`, error);
+                                failedFiles.push(filename);
+                            }
+                            finishFile();
                         };
 
                         worker.postMessage({
@@ -145,10 +167,15 @@ export const ExportPage: React.FC = () => {
             // Launch workers in parallel
             await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
 
+            if (failedFiles.length === total) throw new Error('No page could be exported');
+
             // Generate Final ZIP
             setProgress(99); // Finalizing
             const content = await zip.generateAsync({ type: 'blob' });
             saveAs(content, `${zipName}.zip`);
+            if (failedFiles.length > 0) {
+                setErrorMessage(`The ZIP is incomplete. These files could not be created: ${failedFiles.sort().join(', ')}. Retry, or export fewer pages at a time.`);
+            }
 
         } catch (err) {
             console.error('Export failed:', err);

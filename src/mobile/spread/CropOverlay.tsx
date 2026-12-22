@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { CroppedImage } from '../components/CroppedImage';
 import { useCanvasGestures } from '../gestures/useCanvasGestures';
+import { useCloseOnBack } from '../useCloseOnBack';
+import { useHistoryTaps } from '../useHistoryTaps';
 import type { CropEditing } from './useCrop';
 
 interface CropOverlayProps {
@@ -21,15 +23,10 @@ export const CropOverlay: React.FC<CropOverlayProps> = ({ crop, spreadOrigin, di
     const frameRef = useRef<HTMLDivElement>(null);
     const lastDragRef = useRef({ dx: 0, dy: 0 });
     const { element, inner, outer } = crop;
+    const handleHistoryTap = useHistoryTaps();
     const rotation = element.rotation ?? 0;
 
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onExit();
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [onExit]);
+    useCloseOnBack(onExit);
 
     /** Screen distance to canvas px along the frame's own, possibly rotated, axes. */
     const toFrameAxes = (dx: number, dy: number) => {
@@ -65,6 +62,7 @@ export const CropOverlay: React.FC<CropOverlayProps> = ({ crop, spreadOrigin, di
             crop.zoomBy(scaleBy, { x: inner.width / 2 + fromMiddle.x, y: inner.height / 2 + fromMiddle.y });
         },
         onGestureEnd: crop.commit,
+        onMultiTap: handleHistoryTap,
     });
 
     const inset = (inner.left - outer.left) * displayScale;
