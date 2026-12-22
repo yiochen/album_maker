@@ -2,15 +2,20 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeftIcon } from '../../components/icons/ArrowLeftIcon';
 import { useElementActions } from '../../hooks/useElementActions';
+import { isElementOnSide } from '../../services/templateLayout';
 import { isImageElement, type PageElement } from '../../types';
 import { useAlbumSettings, useAlbumSpreads } from '../../states/albumStore';
 import { useSelectedPageSide, useSetCurrentSpreadIndex, useSetSelectedPageSide } from '../../states/uiStore';
 import { HistoryButtons } from '../components/HistoryButtons';
 import { WholeSpreadIcon } from '../components/icons';
+import { showToast } from '../toastStore';
+import { CropBar } from './CropBar';
+import { canCrop } from './cropMath';
 import { LayoutSheet } from './LayoutSheet';
 import { PhotoSheet } from './PhotoSheet';
 import { SpreadStrip } from './SpreadStrip';
 import { SpreadToolbar } from './SpreadToolbar';
+import { useCrop } from './useCrop';
 import { usePageEditing } from './usePageEditing';
 import type { PagePosition } from './viewLayout';
 
@@ -37,6 +42,11 @@ export const SpreadPage: React.FC = () => {
     ));
     const { handleImageDrop } = useElementActions();
 
+    // The browser keeps this state across reloads, so it has to be used up.
+    useEffect(() => {
+        if (location.state) navigate(location.pathname, { replace: true, state: null });
+    }, [location, navigate]);
+
     const spreadIndex = spreads.findIndex((spread) => spread.id === spreadId);
 
     useEffect(() => {
@@ -51,6 +61,12 @@ export const SpreadPage: React.FC = () => {
 
     const spread = spreads.at(spreadIndex);
     const editing = usePageEditing(spreadIndex === -1 ? undefined : spread, settings, side);
+    const [cropElementId, setCropElementId] = useState<string | null>(null);
+    const cropElement = spread?.elements.filter(isImageElement)
+        .find((element) => element.id === cropElementId && canCrop(element.content));
+    // Undo can take the photo away.
+    if (cropElementId && !cropElement) setCropElementId(null);
+    const crop = useCrop(spread?.id, cropElement, settings);
     const closeSheet = useCallback(() => setSheet(null), []);
 
     const handleElementTap = (element: PageElement) => {
@@ -59,10 +75,28 @@ export const SpreadPage: React.FC = () => {
         }
     };
 
+    const handleElementDoubleTap = (element: PageElement) => {
+        if (!isImageElement(element) || element.content.isPlaceholder) return;
+        if (!canCrop(element.content)) {
+            showToast("This photo's size is unknown, so it can't be cropped");
+            return;
+        }
+        // A photo across the fold needs the whole spread in view.
+        setIsWholeSpread(!isElementOnSide(element, 'left') && !isElementOnSide(element, 'right'));
+        setCropElementId(element.id);
+    };
+    const exitCrop = () => {
+        crop?.commit();
+        setCropElementId(null);
+    };
+
     // Undo can remove the spread being shown, for example after duplicating it.
     if (spreadIndex === -1 || !spread || !settings) return <Navigate to="/m" replace />;
 
     const pageNumber = spreadIndex * 2 + (side === 'left' ? 1 : 2);
+    let subtitle = `${side === 'left' ? 'Left' : 'Right'} page · p${pageNumber}`;
+    if (crop) subtitle = 'Drag to move, pinch to zoom';
+    else if (isWholeSpread) subtitle = `Pages ${spreadIndex * 2 + 1}–${spreadIndex * 2 + 2}`;
     const targetFrame = sheet?.kind === 'photos'
         ? spread.elements.filter(isImageElement).find((element) => element.id === sheet.targetFrameId)
         : undefined;
@@ -82,22 +116,22 @@ export const SpreadPage: React.FC = () => {
                 <div className="m-header-title">
                     <strong data-testid="mobile-spread-title">Spread {spreadIndex + 1} of {spreads.length}</strong>
                     <span data-testid="mobile-page-title">
-                        {isWholeSpread
-                            ? `Pages ${spreadIndex * 2 + 1}–${spreadIndex * 2 + 2}`
-                            : `${side === 'left' ? 'Left' : 'Right'} page · p${pageNumber}`}
+                        {subtitle}
                     </span>
                 </div>
                 <HistoryButtons />
-                <button
-                    type="button"
-                    className={`m-icon-button${isWholeSpread ? ' active' : ''}`}
-                    onClick={() => setIsWholeSpread(!isWholeSpread)}
-                    aria-label="Show whole spread"
-                    aria-pressed={isWholeSpread}
-                    data-testid="mobile-whole-spread"
-                >
-                    <WholeSpreadIcon />
-                </button>
+                {!crop && (
+                    <button
+                        type="button"
+                        className={`m-icon-button${isWholeSpread ? ' active' : ''}`}
+                        onClick={() => setIsWholeSpread(!isWholeSpread)}
+                        aria-label="Show whole spread"
+                        aria-pressed={isWholeSpread}
+                        data-testid="mobile-whole-spread"
+                    >
+                        <WholeSpreadIcon />
+                    </button>
+                )}
             </header>
             <SpreadStrip
                 spreads={spreads}
@@ -106,9 +140,13 @@ export const SpreadPage: React.FC = () => {
                 isWholeSpread={isWholeSpread}
                 onPositionChange={handlePositionChange}
                 onElementTap={handleElementTap}
+                onElementDoubleTap={handleElementDoubleTap}
+                crop={crop}
+                onCropExit={exitCrop}
                 onAddPhotos={() => setSheet({ kind: 'photos' })}
             />
-            {sheet?.kind !== 'layout' && (
+            {crop && <CropBar crop={crop} onDone={exitCrop} />}
+            {!crop && sheet?.kind !== 'layout' && (
                 <SpreadToolbar
                     onPhotos={() => setSheet({ kind: 'photos' })}
                     onLayout={() => setSheet({ kind: 'layout' })}
@@ -123,7 +161,10 @@ export const SpreadPage: React.FC = () => {
                     targetFrame={targetFrame}
                     onPlace={(image) => {
                         // The position only matters for photos placed outside a frame.
-                        if (targetFrame) handleImageDrop(spread.id, image, { x: 0, y: 0 }, targetFrame.id);
+                        if (targetFrame) {
+                            handleImageDrop(spread.id, image, { x: 0, y: 0 }, targetFrame.id);
+                            showToast('Photo placed. Double-tap it to crop');
+                        }
                         closeSheet();
                     }}
                     onClose={closeSheet}

@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { isElementOnSide, type PageSide } from '../../services/templateLayout';
 import type { AlbumSettings, PageElement, Spread } from '../../types';
+import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
 import { useCanvasGestures } from '../gestures/useCanvasGestures';
 import { useElementSize } from '../useElementSize';
+import { CropOverlay } from './CropOverlay';
 import { ElementTargets } from './ElementTargets';
 import { SpreadCanvas } from './SpreadCanvas';
+import type { CropEditing } from './useCrop';
 import {
     computeStripLayout,
     computeStripTransform,
@@ -24,6 +27,10 @@ interface SpreadStripProps {
     isWholeSpread: boolean;
     onPositionChange: (position: PagePosition) => void;
     onElementTap: (element: PageElement) => void;
+    onElementDoubleTap: (element: PageElement) => void;
+    /** While set, the photo is edited on top of the page and the page itself is locked. */
+    crop: CropEditing | null;
+    onCropExit: () => void;
     /** The prompt shown on a page with nothing on it. */
     onAddPhotos: () => void;
 }
@@ -36,6 +43,9 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
     isWholeSpread,
     onPositionChange,
     onElementTap,
+    onElementDoubleTap,
+    crop,
+    onCropExit,
     onAddPhotos,
 }) => {
     const { ref, element: stage, size } = useElementSize();
@@ -45,19 +55,27 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
         isElementOnSide(element, position.side) || SIDES.every((side) => !isElementOnSide(element, side))
     ));
 
+    const findElement = (target: Element) => {
+        const elementId = target.closest<HTMLElement>('[data-element-id]')?.dataset.elementId;
+        return currentSpread?.elements.find(({ id }) => id === elementId);
+    };
+
     const gestures = useCanvasGestures(stage, {
         onTap: ({ target }) => {
             if (target.closest('[data-add-photos]')) {
                 onAddPhotos();
                 return;
             }
-            const elementId = target.closest<HTMLElement>('[data-element-id]')?.dataset.elementId;
-            const element = currentSpread?.elements.find(({ id }) => id === elementId);
+            const element = findElement(target);
             const side = element
                 ? SIDES.find((candidate) => isElementOnSide(element, candidate))
                 : target.closest<HTMLElement>('[data-page-side]')?.dataset.pageSide as PageSide | undefined;
             if (side && side !== position.side) onPositionChange({ ...position, side });
             if (element) onElementTap(element);
+        },
+        onDoubleTap: ({ target }) => {
+            const element = findElement(target);
+            if (element) onElementDoubleTap(element);
         },
         onDragMove: ({ dx }) => {
             const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
@@ -71,10 +89,17 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
         },
     });
 
-    const renderStrip = () => {
+    const getView = () => {
         if (!size || size.width === 0 || size.height === 0) return null;
         const layout = computeStripLayout(size.width, size.height, settings.pageWidth / settings.pageHeight);
         const transform = computeStripTransform(layout, size.width, size.height, position, isWholeSpread);
+        return { layout, transform };
+    };
+    const view = getView();
+
+    const renderStrip = () => {
+        if (!view) return null;
+        const { layout, transform } = view;
         const spreadWidth = layout.pageWidth * 2;
 
         return (
@@ -131,8 +156,24 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
     };
 
     return (
-        <div ref={ref} className="m-stage" data-testid="mobile-stage" {...gestures}>
-            {renderStrip()}
+        <div className="m-stage-area">
+            <div ref={ref} className="m-stage" data-testid="mobile-stage" {...gestures}>
+                {renderStrip()}
+            </div>
+            {crop && view && (
+                <CropOverlay
+                    crop={crop}
+                    spreadOrigin={{
+                        x: view.transform.x + position.spreadIndex * view.layout.spreadStride * view.transform.scale,
+                        y: view.transform.y,
+                    }}
+                    displayScale={
+                        (view.layout.pageWidth * 2 * view.transform.scale)
+                        / calculateCanvasMaxDimensions(settings.pageWidth, settings.pageHeight).maxWidth
+                    }
+                    onExit={onCropExit}
+                />
+            )}
         </div>
     );
 };

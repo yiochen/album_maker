@@ -1,4 +1,4 @@
-import { expect, longPress, openSpread, test } from './fixtures';
+import { expect, longPress, openSpread, reloadAfterSave, test } from './fixtures';
 import type { Page } from 'playwright/test';
 
 const cards = (page: Page) => page.getByTestId('mobile-spread-card');
@@ -69,7 +69,7 @@ test.describe('Mobile storyboard', () => {
     await page.getByTestId('mobile-new-spread').tap();
     await expect(cards(page)).toHaveCount(before + 1);
     const ids = await spreadIds(page);
-    await page.reload();
+    await reloadAfterSave(page, ids.at(-1)!);
     await expect.poll(() => spreadIds(page)).toEqual(ids);
   });
 

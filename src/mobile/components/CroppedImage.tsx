@@ -34,6 +34,8 @@ export const CroppedImage: React.FC<CroppedImageProps> = ({ content, frameWidth,
             style={{
                 position: 'absolute',
                 maxWidth: 'none',
+                // Never stretch, even if the file's shape differs from the recorded size.
+                objectFit: 'cover',
                 width,
                 height,
                 left: cover.left + (cover.width - width) / 2,

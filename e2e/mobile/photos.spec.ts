@@ -1,4 +1,4 @@
-import { expect, getAssetIds, getElements, elementLocator, importTestPhotos, makePage, swipeStage, test } from './fixtures';
+import { expect, getAssetIds, getElements, elementLocator, importTestPhotos, makePage, reloadAfterSave, swipeStage, test } from './fixtures';
 
 test.describe('Mobile photos and layouts', () => {
   test('makes a page from picked photos in picking order', async ({ mobilePage: page }) => {
@@ -93,7 +93,8 @@ test.describe('Mobile photos and layouts', () => {
     await expect(page.getByTestId('mobile-photo-sheet')).toHaveCount(0);
     await expect.poll(() => getAssetIds(page)).toEqual([undefined, 'dummy-EF4444-3840x2160']);
 
-    await page.reload();
+    // The pool holds this ID too, so look for the filled frame.
+    await reloadAfterSave(page, '"assetId":"dummy-EF4444-3840x2160","originalWidth"');
     await expect.poll(() => getAssetIds(page)).toEqual([undefined, 'dummy-EF4444-3840x2160']);
   });
 
@@ -145,6 +146,13 @@ test.describe('Mobile photos and layouts', () => {
     await page.getByTestId('mobile-make-page').tap();
     await page.getByTestId('mobile-suggestion-one-image-full-bleed').tap();
     await expect.poll(async () => (await getAssetIds(page))[0]).toMatch(/^sha256-/);
+  });
+
+  test('a reload does not reopen the photo sheet', async ({ mobilePage: page }) => {
+    await makePage(page, [0], 'one-image-full-bleed');
+    await reloadAfterSave(page, '"elements":[{');
+    await expect(page.getByTestId('mobile-element')).toHaveCount(1);
+    await expect(page.getByTestId('mobile-photo-sheet')).toHaveCount(0);
   });
 
   test('a blank page offers to add photos', async ({ mobilePage: page }) => {

@@ -120,3 +120,41 @@ export const getAssetIds = async (page: Page) => (await getElements(page, 'image
 export function elementLocator(page: Page, elementId: string): Locator {
   return page.locator(`[data-testid="mobile-element"][data-element-id="${elementId}"]`);
 }
+
+/** Two fingers moving along a horizontal line around `center`, from one distance apart to another. */
+export async function pinch(page: Page, center: Point, fromGap: number, toGap: number, steps = 8): Promise<void> {
+  const fingers = (gap: number) => [
+    { x: center.x - gap / 2, y: center.y },
+    { x: center.x + gap / 2, y: center.y },
+  ];
+  await withTouch(page, async (touch) => {
+    await touch.start(fingers(fromGap));
+    for (let step = 1; step <= steps; step++) {
+      await touch.move(fingers(fromGap + ((toGap - fromGap) * step) / steps));
+    }
+    await touch.end();
+  });
+}
+
+export async function doubleTap(page: Page, locator: Locator): Promise<void> {
+  const { x, y } = await centerOf(locator);
+  await page.touchscreen.tap(x, y);
+  await page.touchscreen.tap(x, y);
+}
+
+/** Reloads once the stored album contains `expected`, because saving to IndexedDB takes a moment. */
+export async function reloadAfterSave(page: Page, expected: string): Promise<void> {
+  await expect.poll(() => page.evaluate(() => new Promise<string>((resolve, reject) => {
+    const open = indexedDB.open('AlbumEditorDB-v1');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const request = open.result.transaction('albums').objectStore('albums').getAll();
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        open.result.close();
+        resolve(JSON.stringify(request.result.map((row: { data: string }) => JSON.parse(row.data))));
+      };
+    };
+  }))).toContain(expected);
+  await page.reload();
+}
