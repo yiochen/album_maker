@@ -13,7 +13,6 @@ import { fitText } from './textFit';
 
 type JsonObject = Record<string, unknown>;
 
-const FONT_LOAD_TIMEOUT_MS = 8000;
 const PT_PER_PX = 72 / 96;
 
 const isObject = (value: unknown): value is JsonObject => (
@@ -67,11 +66,7 @@ function hasFittingRuns(content: TextContent, boxWidthPt: number, ctx: Offscreen
 async function refitText(element: TextPageElement, settings: Album['settings']): Promise<TextPageElement> {
     const ctx = new OffscreenCanvas(1, 1).getContext('2d');
     if (!ctx) return element;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error('Loading the font timed out')), FONT_LOAD_TIMEOUT_MS);
-    });
-    await Promise.race([loadFonts(getTextFaces(element.content)), timeout]).finally(() => clearTimeout(timeoutId));
+    await loadFonts(getTextFaces(element.content));
 
     const { maxWidth } = calculateCanvasMaxDimensions(settings.pageWidth, settings.pageHeight);
     const boxWidthPt = (element.box.x2 - element.box.x1) * maxWidth * PT_PER_PX;

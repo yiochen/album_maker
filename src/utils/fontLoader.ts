@@ -7,6 +7,9 @@
 import { DEFAULT_FONT, FONT_FAMILIES, INTERFACE_FACES, getFamilyFaces, getWebFontUrl, resolveFontFace } from './fonts';
 import type { FontFaceFile } from './fonts';
 
+/** Callers wait for fonts while they lay out or save text, so a stalled connection must not block them forever. */
+const LOAD_TIMEOUT_MS = 15_000;
+
 export type FontFetcher = (url: string) => Promise<Response>;
 
 /** TypeScript leaves out that a FontFaceSet can be changed. */
@@ -62,12 +65,20 @@ async function loadFace(face: FontFaceFile, fetcher?: FontFetcher): Promise<void
     }
 }
 
+function withTimeout(promise: Promise<void>, face: FontFaceFile): Promise<void> {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error(`Loading font ${face.file} timed out`)), LOAD_TIMEOUT_MS);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
+}
+
 export const areFontsLoaded = (faces: FontFaceFile[]): boolean => (
     faces.every((face) => registered.get(face.file)?.status === 'loaded')
 );
 
 /**
- * Resolves once all faces can be used. Rejects if one can't be loaded, for example when offline.
+ * Resolves once all faces can be used. Rejects if one can't be loaded, for example when offline or too slow.
  * @param fetcher Needed in the service worker, whose own requests bypass its font cache.
  */
 export async function loadFonts(faces: FontFaceFile[], fetcher?: FontFetcher): Promise<void> {
@@ -75,7 +86,7 @@ export async function loadFonts(faces: FontFaceFile[], fetcher?: FontFetcher): P
         if (areFontsLoaded([face])) return undefined;
         let promise = loading.get(face.file);
         if (!promise) {
-            promise = loadFace(face, fetcher).finally(() => loading.delete(face.file));
+            promise = withTimeout(loadFace(face, fetcher), face).finally(() => loading.delete(face.file));
             loading.set(face.file, promise);
         }
         return promise;
