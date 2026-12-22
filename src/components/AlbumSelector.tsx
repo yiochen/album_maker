@@ -16,11 +16,11 @@ interface AlbumSelectorProps {
     /** Callback fired when the album name is changed. */
     onAlbumNameChange: (name: string) => void;
     /** Callback fired when an album is selected. */
-    onSelectAlbum: (id: string) => void;
+    onSelectAlbum: (id: string) => Promise<unknown>;
     /** Callback fired when a new album is created. */
-    onCreateAlbum: (name: string) => void;
-    /** Callback fired when an album is deleted. */
-    onDeleteAlbum: (id: string) => void;
+    onCreateAlbum: (name: string) => Promise<void>;
+    /** Deletes an album. Deleting the open one switches to another. */
+    onDeleteAlbum: (id: string) => Promise<void>;
     /** Imports an album file. Resolves to the number of photos that could not be restored. */
     onImportAlbum: (file: File) => Promise<number>;
     /** Downloads the current album with its photos. Resolves to the number of photos left out. */
@@ -64,22 +64,27 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
     }, []);
 
     // Handle create
-    const handleCreate = () => {
+    const handleCreate = async () => {
         if (newAlbumName.trim()) {
-            onCreateAlbum(newAlbumName.trim());
             setNewAlbumName('');
             setIsCreating(false);
-            loadAlbums();
+            await onCreateAlbum(newAlbumName.trim());
+            await loadAlbums();
         }
     };
 
     // Handle delete
-    const handleDelete = async (id: string, e: React.MouseEvent) => {
+    const handleDelete = async (id: string, name: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (confirm('Delete this album? This cannot be undone.')) {
-            onDeleteAlbum(id);
-            loadAlbums();
+        if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
+        setTransferMessage(null);
+        try {
+            await onDeleteAlbum(id);
+        } catch (error) {
+            console.error('Failed to delete album:', error);
+            setTransferMessage('The album could not be deleted. Please retry.');
         }
+        await loadAlbums();
     };
 
     const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -118,6 +123,9 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
             setTransfer(null);
         }
     };
+
+    // The list is only read again after some actions, and the open album can be renamed any time.
+    const getName = (album: AlbumMetadata) => (album.id === currentAlbumId ? albumName : album.name);
 
     // Format date
     const formatDate = (timestamp: number) => {
@@ -201,26 +209,28 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
                                 <div
                                     key={album.id}
                                     className={`album-list-item ${album.id === currentAlbumId ? 'active' : ''}`}
+                                    data-testid="album-list-item"
                                     onClick={() => {
                                         onSelectAlbum(album.id);
                                         setIsOpen(false);
                                     }}
                                 >
                                     <div className="album-list-item-info">
-                                        <span className="album-list-item-name">{album.name}</span>
+                                        <span className="album-list-item-name">{getName(album)}</span>
                                         <span className="album-list-item-date">
                                             {formatDate(album.lastModified)}
                                         </span>
                                     </div>
-                                    {album.id !== currentAlbumId && (
-                                        <button
-                                            className="album-list-item-delete"
-                                            onClick={(e) => handleDelete(album.id, e)}
-                                            title="Delete album"
-                                        >
-                                            <TrashIcon width="14" height="14" />
-                                        </button>
-                                    )}
+                                    <button
+                                        type="button"
+                                        className="album-list-item-delete"
+                                        onClick={(e) => handleDelete(album.id, getName(album), e)}
+                                        title="Delete album"
+                                        aria-label={`Delete ${getName(album)}`}
+                                        data-testid="delete-album-button"
+                                    >
+                                        <TrashIcon width="14" height="14" />
+                                    </button>
                                 </div>
                             ))
                         )}

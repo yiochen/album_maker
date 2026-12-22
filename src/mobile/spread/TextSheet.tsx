@@ -8,6 +8,7 @@ import { textContentToTiptapDoc, tiptapDocToTextRuns } from '../../utils/tiptapS
 import { BottomSheet } from '../components/BottomSheet';
 import { AlignIcon } from '../components/icons';
 import { Swatches } from '../components/Swatches';
+import { KeptSelection } from './keptSelection';
 
 const TEXT_COLORS = ['#000000', '#ffffff', '#8a6d3b', '#b4442f', '#2f5d8a', '#4d6b4a'];
 const MIN_FONT_SIZE_PT = 8;
@@ -22,15 +23,13 @@ interface TextSheetProps {
 
 const hasSelection = (editor: Editor) => !editor.state.selection.empty;
 
-/** Keeps the keyboard open: a press on a button would take the focus from the text. */
-const keepFocus = (e: React.MouseEvent) => e.preventDefault();
-
 /**
  * Text field with formatting. Formatting applies to the selected words, or to all text when nothing
- * is selected, because selecting is fiddly on a phone.
+ * is selected, because selecting is fiddly on a phone. The buttons take the focus, which closes the
+ * keyboard and leaves more room for the page. The editor remembers the selection without it.
  */
 export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose }) => {
-    const [extensions] = useState(createTextEditorExtensions);
+    const [extensions] = useState(() => [...createTextEditorExtensions(), KeptSelection]);
     const [initialDoc] = useState(() => textContentToTiptapDoc(content));
     const { defaultStyle } = content;
 
@@ -102,7 +101,7 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
     return (
         <BottomSheet title="Text" subtitle="Select words to style only those" onClose={onClose} isDocked testId="mobile-text-sheet">
             <EditorContent editor={editor} className="m-text-field" />
-            <div className="m-text-tools" onMouseDown={keepFocus}>
+            <div className="m-text-tools">
                 <button
                     type="button"
                     className={`m-chip${format.isBold ? ' active' : ''}`}
@@ -153,7 +152,7 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
                 />
                 <output>{fontSize} pt</output>
             </label>
-            <div className="m-chips" onMouseDown={keepFocus}>
+            <div className="m-chips">
                 {FONT_OPTIONS.map((font) => (
                     <button
                         key={font.value}
@@ -172,7 +171,7 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
                     </button>
                 ))}
             </div>
-            <div onMouseDown={keepFocus}>
+            <div>
                 <Swatches
                     label="Text color"
                     colors={TEXT_COLORS}

@@ -56,7 +56,7 @@ export interface PhotoSource {
     // Check if currently authenticated
     isAuthenticated(): boolean;
 
-    // Connect/authenticate to the source
+    // Connect/authenticate to the source. May open one window, so call it directly from a tap.
     connect(): Promise<void>;
 
     // Disconnect/sign out from the source
@@ -65,6 +65,22 @@ export interface PhotoSource {
     // Fetch images from the source
     fetchImages(options?: FetchImagesOptions): Promise<FetchImagesResult>;
 }
+
+// Source where the user picks photos in a window of the provider before they can be fetched
+export interface PickerSource extends PhotoSource {
+    /**
+     * Opens that window. Browsers allow one new window per tap, so this needs a tap of its own:
+     * never call it after `connect()` in the same handler.
+     */
+    openPicker(): Promise<void>;
+}
+
+export const isPickerSource = (source: PhotoSource): source is PickerSource => (
+    'openPicker' in source && typeof (source as PickerSource).openPicker === 'function'
+);
+
+/** A failure whose message can be shown to the user as it is. */
+export class SourceUserError extends Error {}
 
 // Source with initialization
 export interface InitializableSource extends PhotoSource {

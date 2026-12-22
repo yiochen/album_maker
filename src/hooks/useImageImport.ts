@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { PoolImage } from '../types';
 import type { SourceImage } from '../sources';
-import { getSource } from '../sources';
+import { getSource, isPickerSource, SourceUserError } from '../sources';
 import { usePageWidth, usePageHeight } from '../states/albumStore';
 import {
     calculateThumbnailSize,
@@ -11,6 +11,8 @@ import {
 export const useImageImport = (onImport: (images: PoolImage[]) => void) => {
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    /** A source that is signed in and waits for a tap to open its photo picker. */
+    const [signedInSourceId, setSignedInSourceId] = useState<string | null>(null);
     const pageWidth = usePageWidth();
     const pageHeight = usePageHeight();
 
@@ -19,18 +21,29 @@ export const useImageImport = (onImport: (images: PoolImage[]) => void) => {
         if (!activeSource || !pageWidth || !pageHeight) return false;
         setErrorMessage(null);
 
-        // Check if auth required
-        if (activeSource.requiresAuth && !activeSource.isAuthenticated()) {
-            try {
-                await activeSource.connect();
-            } catch (error) {
-                console.error('Failed to connect to source:', error);
-                setErrorMessage(`Could not connect to ${activeSource.name}. Check your sign-in state and retry.`);
-                return false;
-            }
+        const needsSignIn = activeSource.requiresAuth && !activeSource.isAuthenticated();
+        setSignedInSourceId(null);
+        setIsLoading(true);
+        try {
+            // No `await` may come before these: they open a window, which has to follow the tap directly.
+            if (needsSignIn) await activeSource.connect();
+            else if (isPickerSource(activeSource)) await activeSource.openPicker();
+        } catch (error) {
+            console.error('Failed to connect to source:', error);
+            setErrorMessage(error instanceof SourceUserError
+                ? error.message
+                : `Could not connect to ${activeSource.name}. Check your sign-in state and retry.`);
+            setIsLoading(false);
+            return false;
         }
 
-        setIsLoading(true);
+        // Signing in used up this tap, so the picker has to wait for the next one.
+        if (needsSignIn && isPickerSource(activeSource)) {
+            setSignedInSourceId(activeSourceId);
+            setIsLoading(false);
+            return false;
+        }
+
         try {
             // Calculate canvas max dimensions based on album settings
             const { maxWidth, maxHeight } = calculateCanvasMaxDimensions(
@@ -82,5 +95,5 @@ export const useImageImport = (onImport: (images: PoolImage[]) => void) => {
 
     const clearError = useCallback(() => setErrorMessage(null), []);
 
-    return { importImages, isLoading, errorMessage, clearError };
+    return { importImages, isLoading, errorMessage, clearError, signedInSourceId };
 };

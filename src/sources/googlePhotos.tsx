@@ -1,5 +1,6 @@
 import React from 'react';
-import type { PhotoSource, SourceImage, FetchImagesResult, FetchImagesOptions, InitializableSource } from './types';
+import { SourceUserError } from './types';
+import type { SourceImage, FetchImagesResult, FetchImagesOptions, InitializableSource, PickerSource } from './types';
 import type { PoolImage } from '../types';
 import { GooglePhotosIcon } from '../components/icons/GooglePhotosIcon';
 import type {
@@ -19,6 +20,9 @@ const DEFAULT_POLL_INTERVAL_MS = 2000;
 const MAX_MEDIA_ITEMS = 50;
 const DEFAULT_THUMBNAIL_MAX_WIDTH = 512;
 const DEFAULT_THUMBNAIL_MAX_HEIGHT = 512;
+const DEFAULT_TOKEN_LIFETIME_S = 3600;
+/** Sign in again this long before the token runs out, so it lasts while photos are picked. */
+const TOKEN_EXPIRY_MARGIN_MS = 5 * 60 * 1000;
 
 declare const google: {
     accounts: {
@@ -28,6 +32,7 @@ declare const google: {
                 scope: string;
                 ux_mode: 'popup';
                 callback: (response: CodeResponse) => void;
+                error_callback: (error: PopupError) => void;
             }) => CodeClient;
             revoke: (token: string, callback: () => void) => void;
         };
@@ -39,6 +44,11 @@ interface CodeResponse {
     error?: string;
 }
 
+/** The sign-in window did not open, or was closed before finishing. */
+interface PopupError {
+    type: string;
+}
+
 interface CodeClient {
     callback: (response: CodeResponse) => void;
     requestCode: () => void;
@@ -46,6 +56,8 @@ interface CodeClient {
 
 interface TokenExchangeResponse {
     access_token?: string;
+    /** Seconds. */
+    expires_in?: number;
     error?: string;
     error_description?: string;
 }
@@ -75,6 +87,8 @@ interface PickedMediaItem {
 }
 
 let accessToken: string | null = null;
+let accessTokenExpiresAt = 0;
+let onSignInPopupError: ((error: PopupError) => void) | null = null;
 let codeClient: CodeClient | null = null;
 let pendingPickerSession: PickerSessionResponse | null = null;
 
@@ -93,7 +107,7 @@ const parseDurationMs = (value: string | undefined): number | null => {
 
 const wait = (ms: number): Promise<void> => new Promise(resolve => window.setTimeout(resolve, ms));
 
-class GooglePhotosSource implements PhotoSource, InitializableSource {
+class GooglePhotosSource implements InitializableSource, PickerSource {
     readonly id = 'google-photos';
     readonly name = 'Google Photos';
     readonly icon = <GooglePhotosIcon width="20" height="20" />;
@@ -131,7 +145,7 @@ class GooglePhotosSource implements PhotoSource, InitializableSource {
     }
 
     isAuthenticated(): boolean {
-        return accessToken !== null;
+        return accessToken !== null && Date.now() < accessTokenExpiresAt - TOKEN_EXPIRY_MARGIN_MS;
     }
 
     async initialize(): Promise<void> {
@@ -157,10 +171,16 @@ class GooglePhotosSource implements PhotoSource, InitializableSource {
                     scope: SCOPES,
                     ux_mode: 'popup',
                     callback: () => { },
+                    error_callback: (error) => onSignInPopupError?.(error),
                 });
                 this.initialized = true;
                 resolve();
             };
+
+            if (typeof google !== 'undefined' && google.accounts?.oauth2) {
+                finishInitialization();
+                return;
+            }
 
             let script = document.getElementById(GSI_SCRIPT_ID) as HTMLScriptElement | null;
             if (!script) {
@@ -170,11 +190,6 @@ class GooglePhotosSource implements PhotoSource, InitializableSource {
                 script.async = true;
                 script.defer = true;
                 document.head.appendChild(script);
-            }
-
-            if (typeof google !== 'undefined' && google.accounts?.oauth2) {
-                finishInitialization();
-                return;
             }
 
             const onLoad = (): void => {
@@ -202,23 +217,24 @@ class GooglePhotosSource implements PhotoSource, InitializableSource {
             await this.initialize();
         }
 
-        // Open popup immediately in the user-gesture call stack so the
-        // browser doesn't block it. We'll navigate it to the picker URL
-        // once the async setup completes.
+        await this.authorize();
+    }
+
+    async openPicker(): Promise<void> {
+        // Has to happen before anything asynchronous, or the browser blocks it. The address is
+        // filled in once the session exists.
         const pickerWindow = window.open('about:blank', 'google-photos-picker', 'popup,width=1280,height=900');
         if (!pickerWindow) {
-            throw new Error('Google Photos picker popup was blocked');
+            throw new SourceUserError('Your browser blocked the Google Photos window. Allow pop-ups for this site and retry.');
         }
 
         try {
-            await this.authorize();
-            pendingPickerSession = await this.createPickerSession();
-
-            if (!pendingPickerSession.id || !pendingPickerSession.pickerUri) {
+            const session = await this.createPickerSession();
+            if (!session.id || !session.pickerUri) {
                 throw new Error('Google Photos picker did not return a valid session');
             }
-
-            pickerWindow.location.href = `${pendingPickerSession.pickerUri}/autoclose`;
+            pendingPickerSession = session;
+            pickerWindow.location.href = `${session.pickerUri}/autoclose`;
         } catch (error) {
             pickerWindow.close();
             pendingPickerSession = null;
@@ -267,6 +283,15 @@ class GooglePhotosSource implements PhotoSource, InitializableSource {
         }
 
         await new Promise<void>((resolve, reject) => {
+            onSignInPopupError = ({ type }) => {
+                if (type === 'popup_failed_to_open') {
+                    reject(new SourceUserError('Your browser blocked the Google sign-in window. Allow pop-ups for this site and retry.'));
+                } else if (type === 'popup_closed') {
+                    reject(new SourceUserError('Google sign-in was closed before it finished.'));
+                } else {
+                    reject(new Error(`Google sign-in failed: ${type}`));
+                }
+            };
             codeClient!.callback = async (response: CodeResponse) => {
                 if (response.error) {
                     reject(new Error(response.error));
@@ -301,6 +326,7 @@ class GooglePhotosSource implements PhotoSource, InitializableSource {
                     }
 
                     accessToken = tokenData.access_token;
+                    accessTokenExpiresAt = Date.now() + (tokenData.expires_in ?? DEFAULT_TOKEN_LIFETIME_S) * 1000;
                     resolve();
                 } catch (error) {
                     reject(error instanceof Error ? error : new Error('Token exchange failed'));
@@ -318,6 +344,10 @@ class GooglePhotosSource implements PhotoSource, InitializableSource {
             body: JSON.stringify({}),
         });
 
+        if (response.status === 401) {
+            accessToken = null;
+            throw new SourceUserError('Your Google sign-in has expired. Retry to sign in again.');
+        }
         if (!response.ok) {
             throw new Error(`Failed to create Google Photos picker session: ${response.status}`);
         }

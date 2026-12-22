@@ -56,7 +56,8 @@ test.describe('Mobile text', () => {
     await page.getByTestId('mobile-text-bold').tap();
     await page.getByTestId('mobile-text-font-georgia').tap();
     await page.getByTestId('mobile-text-align-right').tap();
-    await expect(field(page)).toBeFocused();
+    // Styling must not bring the keyboard back.
+    await expect(field(page)).not.toBeFocused();
     await page.getByTestId('mobile-stage-lock').tap({ position: { x: 20, y: 20 } });
     await expect(elementLocator(page, id)).toHaveAttribute('aria-label', 'Hello world');
 
@@ -84,9 +85,25 @@ test.describe('Mobile text', () => {
     }).toPass();
     await page.getByTestId('mobile-text-bold').tap();
     await expect(field(page).locator('strong')).toHaveText('bold');
+    // The words stay selected for the next style, although the field lost the focus.
+    await expect(field(page)).not.toBeFocused();
+    await page.getByTestId('mobile-text-italic').tap();
+    await expect(field(page).locator('em')).toHaveText('bold');
+    await expect(field(page).locator('.m-kept-selection')).toHaveText('bold');
     await page.getByTestId('mobile-text-sheet-close').tap();
     await page.getByTestId('mobile-action-edit').tap();
     await expect(field(page).locator('strong')).toHaveText('bold');
+  });
+
+  test('a style chosen before typing applies to the new text', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    await page.getByTestId('mobile-tool-text').tap();
+    await expect(field(page)).toBeFocused();
+    await page.getByTestId('mobile-text-bold').tap();
+    await expect(field(page)).not.toBeFocused();
+    await field(page).tap();
+    await page.keyboard.type('Title');
+    await expect(field(page).locator('strong')).toHaveText('Title');
   });
 
   test('the size slider makes text larger', async ({ mobilePage: page }) => {

@@ -42,7 +42,13 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
     const fileInputRef = React.useRef<HTMLInputElement>(null);
 
     const sources = getAllSources();
-    const { importImages, isLoading: isImporting, errorMessage: importErrorMessage, clearError } = useImageImport(onImport);
+    const {
+        importImages,
+        isLoading: isImporting,
+        errorMessage: importErrorMessage,
+        clearError,
+        signedInSourceId,
+    } = useImageImport(onImport);
     const {
         uploadFiles,
         isUploading,
@@ -134,6 +140,19 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
             </div>
 
             <div className="image-pool-content">
+                {signedInSourceId && (
+                    <div className="image-pool-next-step" role="status">
+                        <span>You're signed in to Google Photos.</span>
+                        <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => importImages(signedInSourceId)}
+                            data-testid="choose-photos-button"
+                        >
+                            Choose photos
+                        </button>
+                    </div>
+                )}
                 {errorMessage && (
                     <div className="inline-error-banner" role="alert" data-testid="image-pool-error">
                         <span className="inline-error-banner-text">{errorMessage}</span>
