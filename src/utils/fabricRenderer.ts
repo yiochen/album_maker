@@ -8,6 +8,8 @@ import { APP_CONFIG } from '../config';
 import { FabricRenderOptions } from './rendererTypes';
 import { getImageUrlForPpi } from './imageSourceSelection';
 import { getPageBackground } from './pageBackground';
+import { getTextFaces } from './fonts';
+import { areFontsLoaded, loadFonts } from './fontLoader';
 
 const ACCENT_COLOR = '#6366f1';
 
@@ -292,6 +294,21 @@ export async function renderSpread(
                 canvasEl.applyLayout(canvas.width, canvas.height);
             }
         }
+    });
+
+    // Text stays hidden until its font has loaded. If that fails, for example offline, it is shown in
+    // the browser's fallback font rather than not at all.
+    spread.elements.filter(isTextElement).forEach((element) => {
+        const text = objectsById.get(element.id);
+        if (!(text instanceof CanvasTextElement)) return;
+        const faces = getTextFaces(element.content);
+        text.isWaitingForFont = !areFontsLoaded(faces);
+        if (!text.isWaitingForFont) return;
+        loadPromises.push(loadFonts(faces)
+            .catch((error) => console.error('Failed to load a font:', error))
+            .then(() => {
+                text.isWaitingForFont = false;
+            }));
     });
 
     // 3. Remove orphaned objects

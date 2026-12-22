@@ -3,6 +3,8 @@ import type { TextContent, TextRun } from '../types';
 import { textContentToTiptapDoc } from '../utils/tiptapSerializer';
 import { buildTextRunsFromEditorDOM } from './textSnapshot';
 import { createTextEditorExtensions } from './textEditorExtensions';
+import { getTextFaces } from '../utils/fonts';
+import { loadFonts } from '../utils/fontLoader';
 
 interface MeasureTextRunsOptions {
     content: TextContent;
@@ -84,6 +86,13 @@ class TextLayoutMeasurementService {
     private async measure(options: MeasureTextRunsOptions, canGrow: boolean): Promise<MeasuredText> {
         this.ensureInitialized();
         if (!this.editor || !this.hostEl) return { runs: options.content.runs, heightPx: options.boxHeightPx };
+
+        try {
+            await loadFonts(getTextFaces(options.content));
+        } catch (error) {
+            // Runs without a layout would be worse than one that is slightly off.
+            console.error('Laying out text without its font:', error);
+        }
 
         const doc = textContentToTiptapDoc(options.content);
         const verticalAlign = options.content.placeholderVerticalAlign ?? 'top';

@@ -28,7 +28,7 @@ The phone layout: its own screens and components on top of the same stores, comm
 - Do not let anything change the stage's height while fingers are on it. The page would move under them.
 - `ElementTargets` puts an invisible box over every drawn element. Use `target.closest('[data-element-id]')` for hit testing.
 - A layout change keeps photos in order and keeps written text (`layoutPageWithPhotos`). Say so in a toast with Undo when photos are dropped.
-- Text has a fixed size in points, so it needs `fitText` (`textFit.ts`) whenever its box or the page changes size.
+- Text has a fixed size in points, so it needs `fitText` (`services/textFit.ts`) whenever its box or the page changes size.
 - Text lines are broken by `textLayoutMeasurementService`, the same layout as on desktop. Never store text runs that it has not measured.
 - The app shrinks to `visualViewport` while the keyboard is open (`useVisibleArea`). Styling buttons in the text sheet take the focus on purpose, so the keyboard closes and stays closed. Do not chain `.focus()` in their commands.
 - Delete elements by saving the remaining ones with `setElements`. Undoing `deleteElement` puts the element on top of all others.

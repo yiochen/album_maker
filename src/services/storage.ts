@@ -5,6 +5,7 @@ import Ajv from 'ajv';
 import type { ValidateFunction } from 'ajv';
 import albumSchema from '../schemas/albumSchema.json';
 import { migrateAlbumDocument } from './assetMigration';
+import { migrateAlbumFonts } from './fontMigration';
 
 let validateAlbum: ValidateFunction<unknown>;
 try {
@@ -17,10 +18,11 @@ try {
 
 /**
  * Turn parsed JSON from any version of the app into a valid Album.
- * Migrates image URLs to Asset IDs first, then validates against the generated schema.
+ * Migrates image URLs to Asset IDs and system fonts to bundled ones first, then validates against the generated schema.
  */
 export const parseAlbumDocument = async (data: unknown): Promise<Album> => {
-    const { album } = await migrateAlbumDocument(data);
+    const { album: linked } = await migrateAlbumDocument(data);
+    const { album } = await migrateAlbumFonts(linked);
     if (!validateAlbum(album)) {
         console.error('Schema validation failed:', validateAlbum.errors);
         throw new Error('Schema validation failed');

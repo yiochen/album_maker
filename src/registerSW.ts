@@ -8,9 +8,10 @@
  * - /__local__/assets/* → image bytes for an Asset ID
  * - /__local__/spreadThumbnails/* → rendered spread thumbnails
  * - lh3.googleusercontent.com/* → cache-first for Google Photos images
+ * - /fonts/* → cache-first for the app's fonts
  */
 
-import { ASSET_ROUTE_READY_QUERY } from './swMessages';
+import { ASSET_ROUTE_READY_QUERY, CACHE_FONTS_MESSAGE } from './swMessages';
 
 const QUERY_TIMEOUT_MS = 1500;
 const POLL_INTERVAL_MS = 100;
@@ -71,4 +72,12 @@ export async function waitForAssetRoute(timeoutMs = 15000): Promise<void> {
         await delay(POLL_INTERVAL_MS);
     }
     console.warn('Service worker is not serving assets; images may not load until the page is reloaded.');
+}
+
+/** Asks the worker to store the fonts no text has used yet. Does nothing when the user wants to save data. */
+export function cacheFontsForOffline(delayMs = 5000): void {
+    if (!('serviceWorker' in navigator)) return;
+    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+    if (connection?.saveData) return;
+    setTimeout(() => navigator.serviceWorker.controller?.postMessage(CACHE_FONTS_MESSAGE), delayMs);
 }

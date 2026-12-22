@@ -3,7 +3,8 @@ import type { ChainedCommands, Editor } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { createTextEditorExtensions } from '../../services/textEditorExtensions';
 import type { TextContent } from '../../types';
-import { FONT_OPTIONS } from '../../utils/textFonts';
+import { FONT_FAMILIES, resolveFontFamily } from '../../utils/fonts';
+import type { FontFamily } from '../../utils/fonts';
 import { textContentToTiptapDoc, tiptapDocToTextRuns } from '../../utils/tiptapSerializer';
 import { BottomSheet } from '../components/BottomSheet';
 import { AlignIcon } from '../components/icons';
@@ -95,7 +96,16 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
         report(editor, { ...defaultStyle, ...style });
     };
 
-    const fontFamily = format.fontFamily ?? defaultStyle.fontFamily;
+    const setFont = (font: FontFamily) => {
+        if (!font.hasItalic) toText((chain) => chain.unsetItalic());
+        setStyle(
+            { fontFamily: font.cssValue },
+            (chain) => chain.setFontFamily(font.cssValue),
+            (chain) => chain.unsetFontFamily(),
+        );
+    };
+
+    const activeFont = resolveFontFamily(format.fontFamily ?? defaultStyle.fontFamily);
     const fontSize = Math.round(format.fontSize ?? defaultStyle.fontSize);
 
     return (
@@ -117,6 +127,7 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
                     className={`m-chip${format.isItalic ? ' active' : ''}`}
                     aria-label="Italic"
                     aria-pressed={format.isItalic}
+                    disabled={!activeFont.hasItalic}
                     onClick={() => toText((chain) => (format.isItalic ? chain.unsetItalic() : chain.setItalic()))}
                     data-testid="mobile-text-italic"
                 >
@@ -153,19 +164,15 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
                 <output>{fontSize} pt</output>
             </label>
             <div className="m-chips">
-                {FONT_OPTIONS.map((font) => (
+                {FONT_FAMILIES.map((font) => (
                     <button
-                        key={font.value}
+                        key={font.id}
                         type="button"
-                        className={`m-chip${font.value === fontFamily ? ' active' : ''}`}
-                        style={{ fontFamily: font.value }}
-                        aria-pressed={font.value === fontFamily}
-                        onClick={() => setStyle(
-                            { fontFamily: font.value },
-                            (chain) => chain.setFontFamily(font.value),
-                            (chain) => chain.unsetFontFamily(),
-                        )}
-                        data-testid={`mobile-text-font-${font.label.toLowerCase().replace(/\s+/g, '-')}`}
+                        className={`m-chip${font === activeFont ? ' active' : ''}`}
+                        style={{ fontFamily: font.cssValue }}
+                        aria-pressed={font === activeFont}
+                        onClick={() => setFont(font)}
+                        data-testid={`mobile-text-font-${font.id}`}
                     >
                         {font.label}
                     </button>

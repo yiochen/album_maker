@@ -14,6 +14,8 @@ Contains pure business logic and external integrations, such as export generatio
 - **Asset Migration (`assetMigration.ts`)**:
   - Runs at startup. Moves old uploads into the `assets` table and rewrites image URLs in albums to Asset IDs. Safe to run repeatedly.
   - A reference it cannot resolve becomes a `legacy-` ID and is retried on the next start. Its blob is never deleted.
+- **Font Migration (`fontMigration.ts`)**:
+  - Runs at startup and for every album that is read. Replaces system fonts with the bundled ones that have the same metrics, and lays out only text whose lines no longer fit.
 - **Album Archive (`albumArchive.ts`)**:
   - Exports an album as a zip (`manifest.json`, `album.json`, `assets/<id>/...`) and imports zips or older JSON-only files.
 - **Asset Usage (`assetUsage.ts`)**:
@@ -26,6 +28,7 @@ Contains pure business logic and external integrations, such as export generatio
   - `textEditorLayout.ts`: Overlay/editor sizing math.
   - `textLayoutMeasurementService.ts`: DOM measurement host for text layout.
   - `textSnapshot.ts`: Serialize editor DOM to runs/snapshots.
+  - `textFit.ts`: Lays out a text element for a page size, in a box that grows with the text.
 
 ## Rules of Engagement
 - **Do** keep services stateless where possible.

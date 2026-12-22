@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAddElement, useUpdateElement } from '../../states/albumStore';
 import type { AlbumSettings, NormalizedRect, TextContent, TextPageElement } from '../../types';
-import { fitText, isBlank } from '../textFit';
+import { fitText, isBlank } from '../../services/textFit';
 
 interface Draft {
     spreadId: string;

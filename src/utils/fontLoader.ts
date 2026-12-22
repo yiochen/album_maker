@@ -1,0 +1,83 @@
+/**
+ * Loads the files of the font registry in the page, in workers and in the service worker.
+ *
+ * Text must never be measured or drawn before its font is loaded: browsers use another font until
+ * then, with other widths.
+ */
+import { DEFAULT_FONT, FONT_FAMILIES, INTERFACE_FACES, getFamilyFaces, getWebFontUrl, resolveFontFace } from './fonts';
+import type { FontFaceFile } from './fonts';
+
+export type FontFetcher = (url: string) => Promise<Response>;
+
+/** TypeScript leaves out that a FontFaceSet can be changed. */
+type FontSet = FontFaceSet & Set<FontFace>;
+
+/** Pages keep their fonts on the document, workers on the global scope. */
+const getFontSet = (): FontSet => {
+    const scope = globalThis as unknown as { document?: { fonts: FontSet }; fonts?: FontSet };
+    const fonts = scope.document?.fonts ?? scope.fonts;
+    if (!fonts) throw new Error('This browser cannot load fonts');
+    return fonts;
+};
+
+const registered = new Map<string, FontFace>();
+const loading = new Map<string, Promise<void>>();
+
+function register(face: FontFaceFile, source: string | ArrayBuffer): FontFace {
+    const previous = registered.get(face.file);
+    if (previous) getFontSet().delete(previous);
+    const fontFace = new FontFace(face.family, source, {
+        weight: String(face.cssWeight),
+        style: face.fontStyle,
+        display: 'swap',
+    });
+    getFontSet().add(fontFace);
+    registered.set(face.file, fontFace);
+    return fontFace;
+}
+
+const cssSource = (face: FontFaceFile) => `url(${getWebFontUrl(face)}) format("woff2")`;
+
+/** Makes all fonts known to the page. The browser downloads a file only once some text uses it. */
+export function registerPageFonts(): void {
+    for (const face of [...FONT_FAMILIES.flatMap(getFamilyFaces), ...INTERFACE_FACES]) {
+        if (!registered.has(face.file)) register(face, cssSource(face));
+    }
+    // The interface and labels drawn on the canvas use these right away.
+    const { cssValue: fontFamily } = DEFAULT_FONT;
+    loadFonts([resolveFontFace({ fontFamily }), resolveFontFace({ fontFamily, fontWeight: 'bold' })])
+        .catch((error) => console.error('Failed to load the interface font:', error));
+}
+
+async function loadFace(face: FontFaceFile, fetcher?: FontFetcher): Promise<void> {
+    if (fetcher) {
+        const response = await fetcher(getWebFontUrl(face));
+        if (!response.ok) throw new Error(`Failed to fetch font ${face.file} (${response.status})`);
+        await register(face, await response.arrayBuffer()).load();
+    } else {
+        let fontFace = registered.get(face.file);
+        // A face that failed once never tries again, so replace it.
+        if (!fontFace || fontFace.status === 'error') fontFace = register(face, cssSource(face));
+        await fontFace.load();
+    }
+}
+
+export const areFontsLoaded = (faces: FontFaceFile[]): boolean => (
+    faces.every((face) => registered.get(face.file)?.status === 'loaded')
+);
+
+/**
+ * Resolves once all faces can be used. Rejects if one can't be loaded, for example when offline.
+ * @param fetcher Needed in the service worker, whose own requests bypass its font cache.
+ */
+export async function loadFonts(faces: FontFaceFile[], fetcher?: FontFetcher): Promise<void> {
+    await Promise.all(faces.map((face) => {
+        if (areFontsLoaded([face])) return undefined;
+        let promise = loading.get(face.file);
+        if (!promise) {
+            promise = loadFace(face, fetcher).finally(() => loading.delete(face.file));
+            loading.set(face.file, promise);
+        }
+        return promise;
+    }));
+}

@@ -1,4 +1,5 @@
 import type { TextRun, TextStyle } from '../types';
+import { getCanvasFont } from './fonts';
 
 /**
  * Shifts run baselineY values downward so the top of rendered glyph bounds
@@ -22,7 +23,7 @@ export function normalizeRunsTopOverflow(
 
         const style = { ...defaultStyle, ...run.style };
         const fontSizePx = (style.fontSize * 96) / 72;
-        ctx.font = `${style.fontStyle || 'normal'} ${style.fontWeight || 'normal'} ${fontSizePx}px ${style.fontFamily}`;
+        ctx.font = getCanvasFont(style, fontSizePx);
 
         const metrics = ctx.measureText(run.text);
         const ascentPx = metrics.actualBoundingBoxAscent || fontSizePx * 0.8;

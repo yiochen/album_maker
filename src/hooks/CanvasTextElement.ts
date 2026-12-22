@@ -4,11 +4,14 @@ import { computeNormalizedBoxFromObjectGeometry } from '../utils/boxLayout';
 import { getObjectPositionForFrame, normalizeRotation } from '../utils/rotatedBounds';
 import { resolveElementShadow } from '../utils/shadowPresets';
 import { applyElementShadowToContext } from '../utils/shadowRendering';
+import { getCanvasFont } from '../utils/fonts';
 
 export class CanvasTextElement extends fabric.FabricObject {
     public pageElement: PageElement;
     public ppi: number;
     public data?: { id: string };
+    /** Set while the font files are loading. Nothing is drawn, because it would be in another font. */
+    public isWaitingForFont = false;
 
     constructor(
         element: PageElement,
@@ -101,13 +104,14 @@ export class CanvasTextElement extends fabric.FabricObject {
      */
     _render(ctx: CanvasRenderingContext2D) {
         const content = this.pageElement.content as TextContent;
-        if (!content || !content.runs) return;
+        if (!content || !content.runs || this.isWaitingForFont) return;
 
         const pxPerPt = this.ppi / 72;
         const w = this.width || 0;
         const h = this.height || 0;
 
         ctx.save();
+        ctx.textRendering = 'geometricPrecision';
         // Fabric transforms ctx so 0,0 is the center. 
         // We translate to top-left to use box-relative run coordinates.
         ctx.translate(-w / 2, -h / 2);
@@ -126,7 +130,7 @@ export class CanvasTextElement extends fabric.FabricObject {
             const fontSizePx = style.fontSize * pxPerPt;
             const paddingPx = 8 * pxPerPt;
 
-            ctx.font = `${style.fontStyle || 'normal'} ${style.fontWeight || 'normal'} ${fontSizePx}px ${style.fontFamily}`;
+            ctx.font = getCanvasFont(style, fontSizePx);
             ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
             ctx.textBaseline = 'alphabetic';
             const metrics = ctx.measureText(content.placeholderText);
@@ -162,7 +166,7 @@ export class CanvasTextElement extends fabric.FabricObject {
                 const style = { ...content.defaultStyle, ...run.style };
                 const fontSizePx = style.fontSize * pxPerPt;
 
-                ctx.font = `${style.fontStyle || 'normal'} ${style.fontWeight || 'normal'} ${fontSizePx}px ${style.fontFamily}`;
+                ctx.font = getCanvasFont(style, fontSizePx);
                 ctx.fillStyle = shadowMask ? '#000000' : style.fill;
 
                 const x = (run.x ?? 0) * pxPerPt;

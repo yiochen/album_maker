@@ -14,6 +14,7 @@ import type {
   Alignment,
 } from '../types';
 import { isImageElement, isTextElement } from '../types';
+import { resolveFontFamily } from '../utils/fonts';
 
 interface LayoutRect {
   x: number;
@@ -226,7 +227,7 @@ function templateContentToElement(
     content: {
       runs: [{ text: '' }],
       defaultStyle: {
-        fontFamily: content.style?.fontFamily ?? 'Inter, sans-serif',
+        fontFamily: resolveFontFamily(content.style?.fontFamily).cssValue,
         fontSize: toPt(content.style),
         fontWeight: content.style?.fontWeight ?? 'normal',
         fontStyle: content.style?.fontStyle ?? 'normal',

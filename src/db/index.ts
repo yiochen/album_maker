@@ -76,6 +76,17 @@ export const albumDB = {
         });
     },
 
+    /**
+     * Replace an album's JSON with a migrated version, unless it was saved again in the meantime.
+     * `lastModified`, and with it the album order, stays the same.
+     */
+    async replaceData(record: AlbumRecord, data: string): Promise<void> {
+        await db.transaction('rw', db.albums, async () => {
+            const current = await db.albums.get(record.id);
+            if (current?.data === record.data) await db.albums.put({ ...current, data });
+        });
+    },
+
     async delete(id: string): Promise<void> {
         await db.albums.delete(id);
     },

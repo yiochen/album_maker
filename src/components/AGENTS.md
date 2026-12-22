@@ -16,6 +16,7 @@ Contains all React UI components for the application, including the main Canvas,
   - Delegates interaction logic to `useCanvasInteraction`.
   - Uses `APP_CONFIG` for global configuration (PPI, sizes, etc.).
   - For text elements, Fabric is selection/display only; text editing and resizing are handled by the Tiptap overlay. Do not re-enable Fabric text transform handles as the primary UX.
+  - The font picker lists `FONT_FAMILIES` from `utils/fonts.ts`. Bold and Italic are off when the font has no such style, and picking a font drops a style it lacks.
   - Uses `useCanvasViewportLayout` for zoomed viewport sizing/centering and scrolling behavior.
   - Registers drop target metadata via `DndDropContext` for accurate drag/drop hit testing.
 

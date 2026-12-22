@@ -58,6 +58,10 @@ The fundamental design unit is a **Spread** (two pages side by side). Elements a
 - Stored IDs are `sha256-<hash of the original bytes>`, so they are the same on every device.
 - `src/utils/assets.ts` owns the ID formats, and `assetUrl(id, size)` is the only way to turn an ID into a URL.
 
+### Fonts
+- All text uses the fonts bundled with the app, so it has the same line breaks on every device and in exports. Nothing is loaded from Google.
+- `src/utils/fonts.ts` is the registry. Load a font before measuring or drawing text with it.
+
 ### Image Quality Guardrail
 - Image content includes optional `originalWidth`/`originalHeight`.
 - `CanvasImageElement` computes effective print PPI and shows a **Low Res** pill when below 300 PPI.
@@ -88,7 +92,7 @@ src/
 Compiled separately by the Vite plugin. Handles:
 - `/__local__/assets/<assetId>/<thumb|preview|full>`: image bytes from IndexedDB, or generated for dummy colors. A remote source for assets missing on this device would be added here.
 - `/__local__/spreadThumbnails/...`: rendered spread thumbnails.
-- Cache-first behavior for `lh3.googleusercontent.com` URLs.
+- Cache-first behavior for `lh3.googleusercontent.com` URLs and for `/fonts/`.
 
 Registered via `src/registerSW.ts` with `skipWaiting()` + `clients.claim()`. Startup calls `waitForAssetRoute()` because an older worker can still control the page right after a deploy.
 

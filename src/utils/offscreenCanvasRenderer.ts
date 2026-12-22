@@ -1,5 +1,5 @@
 import { DEFAULT_PAGE_BACKGROUND, getPageBackground } from './pageBackground';
-import { Spread, AlbumSettings, TextContent, ImagePageElement, ShapeContent } from '../types';
+import { Spread, AlbumSettings, TextContent, ImagePageElement, ShapeContent, isTextElement } from '../types';
 import { calculateGaplessRect, applyCoverTransform } from './imageUtils';
 import { computeInsetRect, getImageBorder, ptToPx } from './propertyUtils';
 import { OffscreenRenderOptions } from './rendererTypes';
@@ -9,6 +9,8 @@ import { getCanvasFillRule, getShapeBorder, normalizeShapeContent, traceShapeSub
 import { getRectCenter } from './rotatedBounds';
 import { resolveElementShadow } from './shadowPresets';
 import { applyElementShadowToContext, renderRectElementShadow } from './shadowRendering';
+import { getCanvasFont, getTextFaces } from './fonts';
+import { loadFonts } from './fontLoader';
 
 /**
  * Helper to load an image as an ImageBitmap in a worker environment.
@@ -72,13 +74,6 @@ async function loadImageBitmapsBounded(
 }
 
 /**
- * Build a CSS font string from style properties and a font size in px.
- */
-function buildFontString(fontStyle: string, fontWeight: string, fontSizePx: number, fontFamily: string): string {
-    return `${fontStyle} ${fontWeight} ${fontSizePx}px ${fontFamily}`;
-}
-
-/**
  * Render a text element onto the canvas context.
  *
  * Uses pre-computed layout coordinates (x, baselineY in pt) from Fabric.js,
@@ -97,6 +92,7 @@ function renderTextElement(
     const pxPerPt = ppi / 72;
 
     ctx.save();
+    ctx.textRendering = 'geometricPrecision';
 
     const drawRuns = (shadowMask: boolean) => {
         ctx.textBaseline = 'alphabetic';
@@ -106,12 +102,7 @@ function renderTextElement(
             const style = { ...content.defaultStyle, ...run.style };
             const fontSizePx = style.fontSize * pxPerPt;
 
-            ctx.font = buildFontString(
-                style.fontStyle ?? 'normal',
-                style.fontWeight ?? 'normal',
-                fontSizePx,
-                style.fontFamily,
-            );
+            ctx.font = getCanvasFont(style, fontSizePx);
             ctx.fillStyle = shadowMask ? '#000000' : style.fill;
 
             const x = boxLeft + (run.x ?? 0) * pxPerPt;
@@ -271,6 +262,9 @@ export async function renderSpread(
         ctx.fillStyle = background;
         ctx.fillRect(0, 0, spreadWidthPx, pageHeightPx);
     }
+
+    const faces = spread.elements.flatMap((element) => (isTextElement(element) ? getTextFaces(element.content) : []));
+    await loadFonts(faces, options.customFetch);
 
     const preloadedBitmaps = await loadImageBitmapsBounded(
         spread.elements,

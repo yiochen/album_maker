@@ -22,6 +22,9 @@ import {
     getTextEditorLayoutMetrics,
 } from '../../services/textEditorLayout';
 import { getRectCenter } from '../../utils/rotatedBounds';
+import { getFamilyFaces, getTextFaces, resolveFontFamily } from '../../utils/fonts';
+import { areFontsLoaded, loadFonts } from '../../utils/fontLoader';
+import { tiptapDocToTextRuns } from '../../utils/tiptapSerializer';
 import { isTextElement } from '../../types';
 import type { TextContent, PageElement } from '../../types';
 
@@ -79,6 +82,7 @@ export const TiptapTextEditor: React.FC<TiptapTextEditorProps> = ({
     const sessionSpreadIdRef = useRef<string | null>(null);
     const sessionGroupIdRef = useRef(crypto.randomUUID());
     const didManualCloseCommitRef = useRef(false);
+    const isMountedRef = useRef(true);
     const lastCloseRequestNonceRef = useRef(closeRequestNonce);
 
     useEffect(() => {
@@ -168,14 +172,35 @@ export const TiptapTextEditor: React.FC<TiptapTextEditorProps> = ({
     }, [buildSnapshot]);
 
     const commitAfterStableLayout = useCallback(() => {
-        window.requestAnimationFrame(() => {
+        const commit = () => window.requestAnimationFrame(() => {
             window.requestAnimationFrame(() => {
+                if (!isMountedRef.current) return;
                 commitFinalSnapshot();
                 didManualCloseCommitRef.current = true;
                 onRequestCloseCommitted?.();
             });
         });
-    }, [commitFinalSnapshot, onRequestCloseCommitted]);
+        const current = elementRef.current;
+        if (!editor || !current || !isTextElement(current)) {
+            commit();
+            return;
+        }
+        const { defaultStyle } = current.content;
+        // A font picked just before closing may still be on its way, and the lines depend on it.
+        const faces = getTextFaces({ defaultStyle, runs: tiptapDocToTextRuns(editor.getJSON(), defaultStyle) });
+        if (areFontsLoaded(faces)) commit();
+        else void loadFonts(faces).catch((error) => console.error('Failed to load a font:', error)).then(commit);
+    }, [commitFinalSnapshot, editor, onRequestCloseCommitted]);
+
+    // The editor can offer any style of the fonts in use, so have all of them ready.
+    useEffect(() => {
+        const current = elementRef.current;
+        if (!current || !isTextElement(current)) return;
+        const { defaultStyle, runs } = current.content;
+        const fonts = new Set([defaultStyle, ...runs.map((run) => ({ ...defaultStyle, ...run.style }))]
+            .map((style) => resolveFontFamily(style.fontFamily)));
+        loadFonts([...fonts].flatMap(getFamilyFaces)).catch((error) => console.error('Failed to load a font:', error));
+    }, [elementId]);
 
     // Parent-requested close/commit handshake (used by transition hook).
     useEffect(() => {
@@ -183,6 +208,13 @@ export const TiptapTextEditor: React.FC<TiptapTextEditorProps> = ({
         lastCloseRequestNonceRef.current = closeRequestNonce;
         commitAfterStableLayout();
     }, [closeRequestNonce, commitAfterStableLayout]);
+
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
     // Final commit on close/unmount (single history entry).
     useEffect(() => {
