@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page } from 'playwright/test';
+import { DOUBLE_TAP_MS } from '../../src/mobile/gestures/constants';
 
 /** The app on a phone, open on the storyboard. */
 export const test = base.extend<{ mobilePage: Page }>({
@@ -20,6 +21,16 @@ export async function centerOf(locator: Locator): Promise<Point> {
   const box = await locator.boundingBox();
   if (!box) throw new Error('Element has no box to touch.');
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Waits for slides and page moves to end, so that measured positions can be touched. */
+export async function waitUntilStill(locator: Locator): Promise<void> {
+  let last = '';
+  await expect.poll(async () => {
+    const previous = last;
+    last = JSON.stringify(await locator.boundingBox());
+    return last === previous;
+  }, { intervals: [80] }).toBe(true);
 }
 
 /** Drives real touch input through CDP. One array entry per finger. */
@@ -157,4 +168,33 @@ export async function reloadAfterSave(page: Page, expected: string): Promise<voi
     };
   }))).toContain(expected);
   await page.reload();
+}
+
+/** Taps once, late enough after earlier taps to not count as a double tap. */
+export async function tapElement(page: Page, elementId: string): Promise<void> {
+  await page.waitForTimeout(DOUBLE_TAP_MS + 20);
+  await waitUntilStill(elementLocator(page, elementId));
+  const { x, y } = await centerOf(elementLocator(page, elementId));
+  await page.touchscreen.tap(x, y);
+}
+
+/** Adds text to the open page and closes the text sheet. */
+export async function addText(page: Page, text: string): Promise<string> {
+  await page.getByTestId('mobile-tool-text').tap();
+  await expect(page.getByTestId('mobile-text-field')).toBeFocused();
+  await page.keyboard.type(text);
+  await page.getByTestId('mobile-text-sheet-close').tap();
+  await expect(page.getByTestId('mobile-pill')).toBeVisible();
+  const [added] = (await getElements(page, 'text')).slice(-1);
+  await waitUntilStill(elementLocator(page, added.id));
+  return added.id;
+}
+
+/** Color of the open spread's canvas at a spot given as a share of its size. */
+export async function readCanvasColor(page: Page, x: number, y: number): Promise<number[]> {
+  return page.getByTestId('mobile-current-spread').locator('canvas').evaluate((node, spot) => {
+    const canvas = node as HTMLCanvasElement;
+    const pixel = canvas.getContext('2d')!.getImageData(canvas.width * spot.x, canvas.height * spot.y, 1, 1);
+    return [...pixel.data.slice(0, 3)];
+  }, { x, y });
 }

@@ -3,6 +3,10 @@ import { isImageElement, isTextElement, type PageElement, type Spread } from '..
 
 interface ElementTargetsProps {
     spread: Spread;
+    selectedId: string | null;
+    /** The photo being dragged, and the frame it would land in. */
+    liftedId?: string;
+    dropTargetId?: string | null;
 }
 
 const describe = (element: PageElement): string => {
@@ -15,18 +19,25 @@ const describe = (element: PageElement): string => {
  * Invisible boxes over the drawn elements, in the same stacking order. The browser does the hit
  * testing, rotation included, and screen readers get something to find.
  */
-export const ElementTargets: React.FC<ElementTargetsProps> = ({ spread }) => (
+export const ElementTargets: React.FC<ElementTargetsProps> = ({ spread, selectedId, liftedId, dropTargetId }) => (
     <>
         {spread.elements.map((element) => {
             const { x1, y1, x2, y2 } = element.box;
+            const isSelected = element.id === selectedId;
+            const state = [
+                isSelected && ' chosen',
+                element.id === liftedId && ' lifted',
+                element.id === dropTargetId && ' drop-target',
+            ].filter(Boolean).join('');
             return (
                 <div
                     key={element.id}
-                    className="m-element"
+                    className={`m-element${state}`}
                     role="img"
                     aria-label={describe(element)}
                     data-element-id={element.id}
                     data-element-type={element.type}
+                    data-selected={isSelected}
                     data-empty={isImageElement(element) && !!element.content.isPlaceholder}
                     data-asset-id={isImageElement(element) ? element.content.assetId ?? undefined : undefined}
                     data-testid="mobile-element"

@@ -1,6 +1,4 @@
 import { useMemo, useRef, useState } from 'react';
-import { APP_CONFIG } from '../../config';
-import { computeEffectivePrintPpi } from '../../hooks/canvasImage/quality';
 import { useUpdateElement } from '../../states/albumStore';
 import type { AlbumSettings, ImagePageElement } from '../../types';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
@@ -11,6 +9,7 @@ import {
 } from '../../utils/orientationMatrix';
 import { borderPtToCanvasPx, computeInsetRect, getImageBorder } from '../../utils/propertyUtils';
 import { panCrop, zoomCrop, type CropFrame } from './cropMath';
+import { isLowResPhoto } from './photoQuality';
 
 /**
  * Editing state of one photo's crop. Moves and zooms only change a draft until `commit`, so each
@@ -61,23 +60,13 @@ export const useCrop = (
         updateElement(spreadId, element.id, { content: { ...content, contentTransform } });
     };
 
-    const ppi = computeEffectivePrintPpi({
-        sourceWidth: content.originalWidth,
-        sourceHeight: content.originalHeight,
-        frameWidthPx: outer.width,
-        frameHeightPx: outer.height,
-        zoom: crop.zoom,
-        orientation: crop.orientation,
-        screenPpi: APP_CONFIG.SCREEN_PPI,
-    });
-
     return {
         element,
         crop,
         outer,
         inner,
         borderColor: border.color,
-        isLowRes: ppi !== null && ppi < APP_CONFIG.PPI,
+        isLowRes: isLowResPhoto(element, settings, crop),
         panBy: (dx: number, dy: number) => change(panCrop(draftRef.current ?? saved, frame, dx, dy)),
         /** `anchor` is measured from the frame's top left. The default is the middle. */
         zoomTo: (zoom: number, anchor?: { x: number; y: number }) => (

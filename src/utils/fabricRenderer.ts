@@ -7,6 +7,7 @@ import { CustomFabricObject, ExtendedFabricObject } from '../hooks/fabricTypes';
 import { APP_CONFIG } from '../config';
 import { FabricRenderOptions } from './rendererTypes';
 import { getImageUrlForPpi } from './imageSourceSelection';
+import { getPageBackground } from './pageBackground';
 
 const ACCENT_COLOR = '#6366f1';
 
@@ -34,6 +35,9 @@ const SHARED_SELECTION_STYLE: Partial<fabric.FabricObjectProps> = {
     borderColor: ACCENT_COLOR,
     transparentCorners: false,
 };
+
+/** What each canvas shows when its spread has no background of its own. */
+const plainBackgrounds = new WeakMap<fabric.StaticCanvas, fabric.StaticCanvas['backgroundColor']>();
 
 /**
  * Calculates UI sizes (corners, borders, seam) compensated for zoom.
@@ -86,6 +90,9 @@ export async function renderSpread(
         canvas.selectionBorderColor = ACCENT_COLOR;
         canvas.selectionLineWidth = uiSizes.selectionLineWidth;
     }
+
+    if (!plainBackgrounds.has(canvas)) plainBackgrounds.set(canvas, canvas.backgroundColor);
+    canvas.backgroundColor = getPageBackground(spread) ?? plainBackgrounds.get(canvas)!;
 
     const currentObjects = canvas.getObjects() as CustomFabricObject[];
     const objectsById = new Map<string, CustomFabricObject>();

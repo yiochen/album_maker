@@ -3,7 +3,7 @@ import type { Gutter, GutterMove } from './gutters';
 
 interface GutterGripsProps {
     gutters: Gutter[];
-    drag: { gutter: Gutter; move: GutterMove } | null;
+    drag: { gutter: Gutter; move: GutterMove | null } | null;
 }
 
 const percent = (value: number) => `${value * 100}%`;
@@ -12,7 +12,7 @@ const percent = (value: number) => `${value * 100}%`;
 export const GutterGrips: React.FC<GutterGripsProps> = ({ gutters, drag }) => {
     // While one line moves, the others would show where photos used to meet.
     const shown = drag ? [drag.gutter] : gutters;
-    const across = ({ position }: Gutter) => percent(position + (drag?.move.offset ?? 0));
+    const across = ({ position }: Gutter) => percent(position + (drag?.move?.offset ?? 0));
 
     return (
         <>
@@ -44,7 +44,7 @@ export const GutterGrips: React.FC<GutterGripsProps> = ({ gutters, drag }) => {
                         data-axis={gutter.axis}
                         data-testid="mobile-gutter"
                     >
-                        {drag && (
+                        {drag?.move && (
                             <span
                                 className={`m-gutter-label${drag.move.isSnapped ? ' at-snap' : ''}`}
                                 data-testid="mobile-gutter-label"

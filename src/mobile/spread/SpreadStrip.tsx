@@ -1,15 +1,19 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { isElementOnSide, type PageSide } from '../../services/templateLayout';
 import type { AlbumSettings, PageElement, Spread } from '../../types';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
-import { useCanvasGestures, type GesturePoint } from '../gestures/useCanvasGestures';
+import { CroppedImage } from '../components/CroppedImage';
+import { useCanvasGestures } from '../gestures/useCanvasGestures';
 import { useElementSize } from '../useElementSize';
 import { CropOverlay } from './CropOverlay';
 import { ElementTargets } from './ElementTargets';
 import { GutterGrips } from './GutterGrips';
-import { findGutters, moveGutter, resolveGutterMove, type Gutter, type GutterMove } from './gutters';
+import { isPhoto } from './elementEdits';
+import { findGutters } from './gutters';
 import { SpreadCanvas } from './SpreadCanvas';
+import { StageLock } from './StageLock';
 import type { CropEditing } from './useCrop';
+import { useElementDrag } from './useElementDrag';
 import {
     computeStripLayout,
     computeStripTransform,
@@ -21,6 +25,10 @@ const SWIPE_THRESHOLD_PX = 50;
 /** How much of the finger's travel the strip follows when there is no page to swipe to. */
 const EDGE_RESISTANCE = 0.25;
 const SIDES: PageSide[] = ['left', 'right'];
+/** Size of the photo that follows the finger while swapping. */
+const GHOST_SIZE_PX = 78;
+const PILL_GAP_PX = 10;
+const PILL_HEIGHT_PX = 52;
 
 interface SpreadStripProps {
     spreads: Spread[];
@@ -35,8 +43,16 @@ interface SpreadStripProps {
     onCropExit: () => void;
     /** The prompt shown on a page with nothing on it. */
     onAddPhotos: () => void;
-    /** Called once per finished drag of a gutter. */
+    /** Called once per finished drag. */
     onElementsChange: (elements: PageElement[]) => void;
+    selectedId: string | null;
+    onSelect: (elementId: string) => void;
+    /** A tap next to all elements. */
+    onBackgroundTap: () => void;
+    /** Actions shown next to the selected element. */
+    pill: React.ReactNode;
+    /** While set, the page is locked and a tap anywhere on it calls this. */
+    onLockedTap?: () => void;
 }
 
 /** The album as a row of spreads. Shows one page with its neighbour peeking in, or one whole spread. */
@@ -52,6 +68,11 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
     onCropExit,
     onAddPhotos,
     onElementsChange,
+    selectedId,
+    onSelect,
+    onBackgroundTap,
+    pill,
+    onLockedTap,
 }) => {
     const { ref, element: stage, size } = useElementSize();
     const [swipeOffset, setSwipeOffset] = useState<number | null>(null);
@@ -68,33 +89,23 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
     };
     const view = getView();
 
+    // The grips would lie on top of the text and catch its drags.
+    const isTextSelected = currentSpread?.elements.some(({ id, type }) => id === selectedId && type === 'text');
     const gutters = useMemo(() => (
-        isWholeSpread || crop || !currentSpread ? [] : findGutters(currentSpread.elements, position.side, settings)
-    ), [crop, currentSpread, isWholeSpread, position.side, settings]);
-    const [gutterDrag, setGutterDrag] = useState<{ gutter: Gutter; move: GutterMove } | null>(null);
-    const draggedGutterRef = useRef<Gutter | null>(null);
-    const wasSnappedRef = useRef(false);
-    // The page as it looks during the drag. It is saved when the finger lifts.
-    const shownSpread = useMemo(() => (
-        gutterDrag && currentSpread
-            ? { ...currentSpread, elements: moveGutter(currentSpread.elements, gutterDrag.gutter, gutterDrag.move.offset) }
-            : currentSpread
-    ), [currentSpread, gutterDrag]);
-
-    const moveFor = (gutter: Gutter, { dx, dy }: { dx: number; dy: number }) => {
-        const pageWidth = view?.layout.pageWidth ?? 1;
-        const pageHeight = view?.layout.pageHeight ?? 1;
-        return resolveGutterMove(gutter, gutter.axis === 'x' ? dx / (pageWidth * 2) : dy / pageHeight);
-    };
-
-    const findElement = ({ target, x, y }: GesturePoint) => {
-        // A gutter lies over the edges of its photos, so a tap there is meant for the photo below.
-        const touched = target.closest('[data-gutter-id]')
-            ? document.elementsFromPoint(x, y).find((candidate) => candidate.matches('[data-element-id]'))
-            : target.closest('[data-element-id]');
-        const elementId = (touched as HTMLElement | null | undefined)?.dataset.elementId;
-        return currentSpread?.elements.find(({ id }) => id === elementId);
-    };
+        isWholeSpread || crop || onLockedTap || isTextSelected || !currentSpread ? [] : findGutters(currentSpread.elements, position.side, settings)
+    ), [crop, currentSpread, isTextSelected, isWholeSpread, onLockedTap, position.side, settings]);
+    const elementDrag = useElementDrag({
+        spread: currentSpread,
+        gutters,
+        selectedId,
+        spreadSize: {
+            width: (view?.layout.pageWidth ?? 1) * 2 * (view?.transform.scale ?? 1),
+            height: (view?.layout.pageHeight ?? 1) * (view?.transform.scale ?? 1),
+        },
+        onElementsChange,
+        onSelect,
+    });
+    const { drag, shownSpread, findElement } = elementDrag;
 
     const gestures = useCanvasGestures(stage, {
         onTap: (point) => {
@@ -109,39 +120,25 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                 : target.closest<HTMLElement>('[data-page-side]')?.dataset.pageSide as PageSide | undefined;
             if (side && side !== position.side) onPositionChange({ ...position, side });
             if (element) onElementTap(element);
+            else onBackgroundTap();
         },
         onDoubleTap: (point) => {
             const element = findElement(point);
             if (element) onElementDoubleTap(element);
         },
-        onDragStart: ({ target }) => {
-            const gutterId = target.closest<HTMLElement>('[data-gutter-id]')?.dataset.gutterId;
-            draggedGutterRef.current = gutters.find(({ id }) => id === gutterId) ?? null;
-            wasSnappedRef.current = false;
+        onLongPress: (point) => elementDrag.start(point, true),
+        onDragStart: (point) => {
+            elementDrag.start(point, false);
         },
-        onDragMove: ({ dx, dy }) => {
-            const gutter = draggedGutterRef.current;
-            if (gutter) {
-                const move = moveFor(gutter, { dx, dy });
-                if (move.isSnapped && !wasSnappedRef.current) navigator.vibrate?.(8);
-                wasSnappedRef.current = move.isSnapped;
-                setGutterDrag({ gutter, move });
-                return;
-            }
+        onDragMove: (update) => {
+            if (elementDrag.move(update)) return;
+            const { dx } = update;
             const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
             setSwipeOffset(next ? dx : dx * EDGE_RESISTANCE);
         },
-        onDragEnd: ({ dx, dy }, cancelled) => {
-            const gutter = draggedGutterRef.current;
-            if (gutter) {
-                draggedGutterRef.current = null;
-                setGutterDrag(null);
-                const { offset } = moveFor(gutter, { dx, dy });
-                if (!cancelled && offset !== 0 && currentSpread) {
-                    onElementsChange(moveGutter(currentSpread.elements, gutter, offset));
-                }
-                return;
-            }
+        onDragEnd: (update, cancelled) => {
+            if (elementDrag.end(update, cancelled)) return;
+            const { dx, dy } = update;
             setSwipeOffset(null);
             if (cancelled || Math.abs(dx) < SWIPE_THRESHOLD_PX || Math.abs(dx) < Math.abs(dy)) return;
             const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
@@ -159,8 +156,9 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                 className={`m-strip${swipeOffset !== null ? ' swiping' : ''}`}
                 style={{
                     height: layout.pageHeight,
+                    '--m-unscale': 1 / transform.scale,
                     transform: `translate(${transform.x + (swipeOffset ?? 0)}px, ${transform.y}px) scale(${transform.scale})`,
-                }}
+                } as React.CSSProperties}
             >
                 {spreads.map((spread, index) => {
                     if (Math.abs(index - position.spreadIndex) > 1) return null;
@@ -199,11 +197,48 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                                     </div>
                                 );
                             })}
-                            {isCurrent && shownSpread && <ElementTargets spread={shownSpread} />}
-                            {isCurrent && <GutterGrips gutters={gutters} drag={gutterDrag} />}
+                            {isCurrent && shownSpread && (
+                                <ElementTargets
+                                    spread={shownSpread}
+                                    selectedId={drag?.kind === 'swap' ? null : selectedId}
+                                    liftedId={drag?.kind === 'swap' ? drag.elementId : undefined}
+                                    dropTargetId={drag?.kind === 'swap' ? drag.overId : undefined}
+                                />
+                            )}
+                            {isCurrent && <GutterGrips gutters={gutters} drag={drag?.kind === 'gutter' && drag.move ? drag : null} />}
                         </div>
                     );
                 })}
+            </div>
+        );
+    };
+
+    const renderPill = () => {
+        const element = currentSpread?.elements.find(({ id }) => id === selectedId);
+        if (!pill || !element || !view || !size || drag || swipeOffset !== null) return null;
+        const height = view.layout.pageHeight * view.transform.scale;
+        const top = view.transform.y + element.box.y1 * height;
+        const bottom = view.transform.y + element.box.y2 * height;
+        const above = top - PILL_GAP_PX - PILL_HEIGHT_PX;
+        const below = bottom + PILL_GAP_PX;
+        let pillTop = above;
+        // Without room outside the element, the pill goes over its top edge.
+        if (above < 4) pillTop = below + PILL_HEIGHT_PX < size.height ? below : Math.max(4, top + PILL_GAP_PX);
+        return <div className="m-pill-anchor" style={{ top: pillTop }}>{pill}</div>;
+    };
+
+    const renderGhost = () => {
+        if (drag?.kind !== 'swap' || !stage) return null;
+        const element = currentSpread?.elements.find(({ id }) => id === drag.elementId);
+        if (!isPhoto(element)) return null;
+        const origin = stage.getBoundingClientRect();
+        return (
+            <div
+                className="m-swap-ghost"
+                style={{ left: drag.x - origin.left, top: drag.y - origin.top, width: GHOST_SIZE_PX, height: GHOST_SIZE_PX }}
+                data-testid="mobile-swap-ghost"
+            >
+                <CroppedImage content={element.content} frameWidth={GHOST_SIZE_PX} frameHeight={GHOST_SIZE_PX} size="thumb" />
             </div>
         );
     };
@@ -213,6 +248,9 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
             <div ref={ref} className="m-stage" data-testid="mobile-stage" {...gestures}>
                 {renderStrip()}
             </div>
+            {renderPill()}
+            {renderGhost()}
+            {onLockedTap && <StageLock onTap={onLockedTap} />}
             {crop && view && (
                 <CropOverlay
                     crop={crop}

@@ -1,25 +1,31 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeftIcon } from '../../components/icons/ArrowLeftIcon';
 import { useElementActions } from '../../hooks/useElementActions';
 import { isElementOnSide } from '../../services/templateLayout';
-import { isImageElement, type PageElement } from '../../types';
-import { useAlbumSettings, useAlbumSpreads } from '../../states/albumStore';
+import { isImageElement, isTextElement, type PageElement } from '../../types';
+import { useAddElement, useAlbumSettings, useAlbumSpreads, useUpdateSpread } from '../../states/albumStore';
 import { useSelectedPageSide, useSetCurrentSpreadIndex, useSetSelectedPageSide } from '../../states/uiStore';
 import { HistoryButtons } from '../components/HistoryButtons';
 import { WholeSpreadIcon } from '../components/icons';
 import { showToast } from '../toastStore';
+import { ContextPill, type ElementAction } from './ContextPill';
 import { CropBar } from './CropBar';
 import { canCrop } from './cropMath';
+import { applyPhotoStyle, createTextElement, duplicateElement, isPhoto, removePhoto } from './elementEdits';
 import { LayoutSheet } from './LayoutSheet';
+import { PageStyleSheet } from './PageStyleSheet';
 import { PhotoSheet } from './PhotoSheet';
 import { SpreadStrip } from './SpreadStrip';
 import { SpreadToolbar } from './SpreadToolbar';
+import { StyleSheet } from './StyleSheet';
+import { TextSheet } from './TextSheet';
 import { useCrop } from './useCrop';
 import { usePageEditing } from './usePageEditing';
+import { useTextDraft } from './useTextDraft';
 import type { PagePosition } from './viewLayout';
 
-type OpenSheet = { kind: 'photos'; targetFrameId?: string } | { kind: 'layout' };
+type OpenSheet = { kind: 'photos'; targetFrameId?: string } | { kind: 'layout' } | { kind: 'style' };
 
 /** Router state for opening a spread with its photo sheet already up. */
 export interface SpreadPageState {
@@ -41,6 +47,9 @@ export const SpreadPage: React.FC = () => {
         (location.state as SpreadPageState | null)?.openPhotos ? { kind: 'photos' } : null
     ));
     const { handleImageDrop } = useElementActions();
+    const addElement = useAddElement();
+    const updateSpread = useUpdateSpread();
+    const [selectedId, setSelectedId] = useState<string | null>(null);
 
     // The browser keeps this state across reloads, so it has to be used up.
     useEffect(() => {
@@ -55,6 +64,7 @@ export const SpreadPage: React.FC = () => {
 
     const handlePositionChange = useCallback((next: PagePosition) => {
         setSide(next.side);
+        setSelectedId(null);
         const nextId = spreads[next.spreadIndex]?.id;
         if (nextId && nextId !== spreadId) navigate(`/m/spread/${nextId}`, { replace: true });
     }, [navigate, setSide, spreadId, spreads]);
@@ -69,21 +79,108 @@ export const SpreadPage: React.FC = () => {
     const crop = useCrop(spread?.id, cropElement, settings);
     const closeSheet = useCallback(() => setSheet(null), []);
 
-    const handleElementTap = (element: PageElement) => {
-        if (isImageElement(element) && element.content.isPlaceholder) {
-            setSheet({ kind: 'photos', targetFrameId: element.id });
-        }
+    const removeEmptiedText = useCallback((fromSpreadId: string, elementId: string) => {
+        const from = spreads.find(({ id }) => id === fromSpreadId);
+        // Not `deleteElement`: undoing that puts the element on top of all others.
+        if (from) updateSpread(fromSpreadId, { elements: from.elements.filter(({ id }) => id !== elementId) });
+    }, [spreads, updateSpread]);
+    const text = useTextDraft(settings, removeEmptiedText);
+    const selected = spread?.elements.find(({ id }) => id === selectedId);
+    const isStyling = sheet?.kind === 'style';
+
+    // The page shows text as it is being typed.
+    const { draft } = text;
+    const shownSpreads = useMemo(() => {
+        if (!draft) return spreads;
+        return spreads.map((candidate) => {
+            if (candidate.id !== draft.spreadId) return candidate;
+            const elements = candidate.elements.some(({ id }) => id === draft.element.id)
+                ? candidate.elements.map((element) => (element.id === draft.element.id ? draft.element : element))
+                : [...candidate.elements, draft.element];
+            return { ...candidate, elements };
+        });
+    }, [draft, spreads]);
+
+    const editText = (element: PageElement) => {
+        if (!spread || !isTextElement(element)) return;
+        setSheet(null);
+        setSelectedId(element.id);
+        text.open(spread.id, element);
     };
 
-    const handleElementDoubleTap = (element: PageElement) => {
-        if (!isImageElement(element) || element.content.isPlaceholder) return;
+    const addText = () => {
+        if (!spread) return;
+        const element = createTextElement(side);
+        setSelectedId(element.id);
+        text.open(spread.id, element, true);
+    };
+
+    const startCrop = (element: PageElement) => {
+        if (!isPhoto(element)) return;
         if (!canCrop(element.content)) {
             showToast("This photo's size is unknown, so it can't be cropped");
             return;
         }
+        setSheet(null);
+        setSelectedId(null);
         // A photo across the fold needs the whole spread in view.
         setIsWholeSpread(!isElementOnSide(element, 'left') && !isElementOnSide(element, 'right'));
         setCropElementId(element.id);
+    };
+
+    const handleElementTap = (element: PageElement) => {
+        if (isImageElement(element) && element.content.isPlaceholder) {
+            setSelectedId(null);
+            setSheet({ kind: 'photos', targetFrameId: element.id });
+            return;
+        }
+        const isBlankText = isTextElement(element) && element.content.runs.every((run) => !run.text.trim());
+        if (isBlankText || (isTextElement(element) && element.id === selectedId)) editText(element);
+        // A second tap deselects, because a photo can cover the whole page.
+        else setSelectedId(element.id === selectedId && !isStyling ? null : element.id);
+    };
+
+    const handleElementDoubleTap = (element: PageElement) => {
+        if (isTextElement(element)) editText(element);
+        else startCrop(element);
+    };
+
+    const handleAction = (action: ElementAction) => {
+        if (!spread || !selected) return;
+        switch (action) {
+            case 'crop':
+                startCrop(selected);
+                break;
+            case 'replace':
+                setSheet({ kind: 'photos', targetFrameId: selected.id });
+                break;
+            case 'style':
+                setSheet({ kind: 'style' });
+                break;
+            case 'remove':
+                editing.setElements(removePhoto(spread.elements, selected.id));
+                setSelectedId(null);
+                break;
+            case 'edit':
+                editText(selected);
+                break;
+            case 'duplicate': {
+                const copy = duplicateElement(selected);
+                addElement(spread.id, copy);
+                setSelectedId(copy.id);
+                break;
+            }
+            case 'delete':
+                editing.setElements(spread.elements.filter(({ id }) => id !== selected.id));
+                setSelectedId(null);
+                break;
+        }
+    };
+
+    const applyStyleToPage = () => {
+        if (!spread || !isPhoto(selected)) return;
+        editing.setElements(applyPhotoStyle(spread.elements, side, selected));
+        showToast('Applied to all photos on this page');
     };
     const exitCrop = () => {
         crop?.commit();
@@ -119,7 +216,7 @@ export const SpreadPage: React.FC = () => {
                         {subtitle}
                     </span>
                 </div>
-                <HistoryButtons />
+                {!text.isOpen && <HistoryButtons />}
                 {!crop && (
                     <button
                         type="button"
@@ -134,7 +231,7 @@ export const SpreadPage: React.FC = () => {
                 )}
             </header>
             <SpreadStrip
-                spreads={spreads}
+                spreads={shownSpreads}
                 settings={settings}
                 position={{ spreadIndex, side }}
                 isWholeSpread={isWholeSpread}
@@ -145,12 +242,25 @@ export const SpreadPage: React.FC = () => {
                 onCropExit={exitCrop}
                 onAddPhotos={() => setSheet({ kind: 'photos' })}
                 onElementsChange={editing.setElements}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onBackgroundTap={() => setSelectedId(null)}
+                pill={selected && !sheet && !text.isOpen && !crop && (
+                    <ContextPill element={selected} settings={settings} onAction={handleAction} />
+                )}
+                onLockedTap={text.isOpen ? text.finish : undefined}
             />
             {crop && <CropBar crop={crop} onDone={exitCrop} />}
-            {!crop && sheet?.kind !== 'layout' && (
+            {!crop && !text.isOpen && (!sheet || sheet.kind === 'photos') && (
                 <SpreadToolbar
                     onPhotos={() => setSheet({ kind: 'photos' })}
-                    onLayout={() => setSheet({ kind: 'layout' })}
+                    onLayout={() => {
+                        setSelectedId(null);
+                        setSheet({ kind: 'layout' });
+                    }}
+                    onText={addText}
+                    onStyle={() => setSheet({ kind: 'style' })}
+                    isPhotoSelected={isPhoto(selected)}
                 />
             )}
             {sheet?.kind === 'photos' && (
@@ -171,6 +281,18 @@ export const SpreadPage: React.FC = () => {
                     onClose={closeSheet}
                 />
             )}
+            {text.isOpen && text.draft && (
+                <TextSheet
+                    key={text.draft.element.id}
+                    content={text.draft.element.content}
+                    onChange={text.changeContent}
+                    onClose={text.finish}
+                />
+            )}
+            {isStyling && !crop && isPhoto(selected) && (
+                <StyleSheet spreadId={spread.id} element={selected} onApplyToPage={applyStyleToPage} onClose={closeSheet} />
+            )}
+            {isStyling && !crop && !isPhoto(selected) && <PageStyleSheet spread={spread} onClose={closeSheet} />}
             {sheet?.kind === 'layout' && (
                 <LayoutSheet
                     key={`${spread.id}-${side}`}

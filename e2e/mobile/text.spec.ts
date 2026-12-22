@@ -1,0 +1,139 @@
+import type { Page } from 'playwright/test';
+import {
+  addText, centerOf, elementLocator, expect, getElements, makePage, openSpread, reloadAfterSave, tapElement, test,
+  touchDrag, waitUntilStill,
+} from './fixtures';
+
+const field = (page: Page) => page.getByTestId('mobile-text-field');
+const texts = (page: Page) => getElements(page, 'text');
+
+test.describe('Mobile text', () => {
+  test('adds text to the open page as one undo step', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    const id = await addText(page, 'Summer by the lake');
+    await expect(elementLocator(page, id)).toHaveAttribute('aria-label', 'Summer by the lake');
+    const paper = (await page.getByTestId('mobile-page-left').boundingBox())!;
+    const box = (await elementLocator(page, id).boundingBox())!;
+    expect(box.x).toBeGreaterThan(paper.x);
+    expect(box.x + box.width).toBeLessThan(paper.x + paper.width);
+
+    await page.getByTestId('mobile-undo').tap();
+    await expect.poll(() => texts(page)).toEqual([]);
+    await page.getByTestId('mobile-redo').tap();
+    await reloadAfterSave(page, 'Summer by the lake');
+    await expect(elementLocator(page, id)).toHaveAttribute('aria-label', 'Summer by the lake');
+  });
+
+  test('shows the text on the page while typing, and the box grows with it', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    await page.getByTestId('mobile-tool-text').tap();
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type('One');
+    const draft = page.getByTestId('mobile-element').last();
+    await expect(draft).toHaveAttribute('aria-label', 'One');
+    const before = (await draft.boundingBox())!.height;
+    await page.keyboard.type(' long line that needs more room than a single line of the page can give it');
+    await expect.poll(async () => (await draft.boundingBox())!.height).toBeGreaterThan(before * 1.2);
+  });
+
+  test('text left empty is not added', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    await page.getByTestId('mobile-tool-text').tap();
+    await expect(field(page)).toBeFocused();
+    await page.getByTestId('mobile-stage-lock').tap();
+    await expect(page.getByTestId('mobile-text-sheet')).toHaveCount(0);
+    await expect.poll(() => texts(page)).toEqual([]);
+    await expect(page.getByTestId('mobile-undo')).toBeDisabled();
+  });
+
+  test('a tap on selected text edits it, and one session is one undo step', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    const id = await addText(page, 'Hello');
+    await tapElement(page, id);
+    await expect(field(page)).toHaveText('Hello');
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type(' world');
+    await page.getByTestId('mobile-text-bold').tap();
+    await page.getByTestId('mobile-text-font-georgia').tap();
+    await page.getByTestId('mobile-text-align-right').tap();
+    await expect(field(page)).toBeFocused();
+    await page.getByTestId('mobile-stage-lock').tap({ position: { x: 20, y: 20 } });
+    await expect(elementLocator(page, id)).toHaveAttribute('aria-label', 'Hello world');
+
+    await page.getByTestId('mobile-action-edit').tap();
+    await expect(page.getByTestId('mobile-text-bold')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('mobile-text-font-georgia')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('mobile-text-align-right')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('mobile-text-sheet-close').tap();
+
+    await page.getByTestId('mobile-undo').tap();
+    await expect(elementLocator(page, id)).toHaveAttribute('aria-label', 'Hello');
+  });
+
+  test('styles only the selected words', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    const id = await addText(page, 'plain bold');
+    await tapElement(page, id);
+    await expect(field(page)).toBeFocused();
+    // Opening the field puts the cursor at the end shortly after the focus.
+    await expect(async () => {
+      await page.keyboard.press('End');
+      for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft');
+      await page.waitForTimeout(100);
+      expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('bold');
+    }).toPass();
+    await page.getByTestId('mobile-text-bold').tap();
+    await expect(field(page).locator('strong')).toHaveText('bold');
+    await page.getByTestId('mobile-text-sheet-close').tap();
+    await page.getByTestId('mobile-action-edit').tap();
+    await expect(field(page).locator('strong')).toHaveText('bold');
+  });
+
+  test('the size slider makes text larger', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    const id = await addText(page, 'Big');
+    const before = (await elementLocator(page, id).boundingBox())!.height;
+    await tapElement(page, id);
+    await page.getByTestId('mobile-text-size').fill('72');
+    await page.getByTestId('mobile-text-sheet-close').tap();
+    await expect(page.getByTestId('mobile-pill')).toBeVisible();
+    await expect.poll(async () => (await elementLocator(page, id).boundingBox())!.height).toBeGreaterThan(before * 1.8);
+  });
+
+  test('drags, duplicates and deletes text', async ({ mobilePage: page }) => {
+    // The text lies right on the line between two photos.
+    await makePage(page, [0, 1], 'two-image-full-bleed-vertical');
+    const photo = (await page.getByTestId('mobile-element').first().boundingBox())!;
+    const id = await addText(page, 'Move me');
+    const from = await centerOf(elementLocator(page, id));
+    await touchDrag(page, from, { x: from.x, y: from.y - 100 });
+    await expect.poll(async () => (await centerOf(elementLocator(page, id))).y).toBeCloseTo(from.y - 100, 0);
+    expect((await page.getByTestId('mobile-element').first().boundingBox())!.width).toBeCloseTo(photo.width, 1);
+
+    await page.getByTestId('mobile-action-duplicate').tap();
+    await expect.poll(async () => (await texts(page)).length).toBe(2);
+    await page.getByTestId('mobile-action-delete').tap();
+    await expect.poll(async () => (await texts(page)).map((text) => text.id)).toEqual([id]);
+    await page.getByTestId('mobile-undo').tap();
+    await expect.poll(async () => (await texts(page)).length).toBe(2);
+  });
+
+  test('stays usable above the on-screen keyboard', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    await page.getByTestId('mobile-tool-text').tap();
+    await expect(field(page)).toBeFocused();
+    // What Chrome on Android reports when the keyboard opens: only the visual viewport shrinks.
+    const visibleHeight = 500;
+    await page.evaluate((height) => {
+      Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => height });
+      window.visualViewport!.dispatchEvent(new Event('resize'));
+    }, visibleHeight);
+    await expect.poll(async () => (await page.getByTestId('mobile-app').boundingBox())!.height).toBe(visibleHeight);
+    await waitUntilStill(field(page));
+    const box = (await field(page).boundingBox())!;
+    expect(box.y + box.height).toBeLessThan(visibleHeight);
+    const paper = (await page.getByTestId('mobile-page-left').boundingBox())!;
+    expect(paper.height).toBeGreaterThan(100);
+    expect(paper.y + paper.height).toBeLessThan((await page.getByTestId('mobile-text-sheet').boundingBox())!.y);
+  });
+});

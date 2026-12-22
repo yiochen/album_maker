@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_BACKGROUND, getPageBackground } from './pageBackground';
 import { Spread, AlbumSettings, TextContent, ImagePageElement, ShapeContent } from '../types';
 import { calculateGaplessRect, applyCoverTransform } from './imageUtils';
 import { computeInsetRect, getImageBorder, ptToPx } from './propertyUtils';
@@ -264,9 +265,10 @@ export async function renderSpread(
     // Clear canvas
     ctx.clearRect(0, 0, spreadWidthPx, pageHeightPx);
 
-    // Fill white background for JPEG exports
-    if (options.format === 'jpeg') {
-        ctx.fillStyle = '#ffffff';
+    // JPEG has no transparency, so plain paper has to be painted white
+    const background = getPageBackground(spread) ?? (options.format === 'jpeg' ? DEFAULT_PAGE_BACKGROUND : null);
+    if (background) {
+        ctx.fillStyle = background;
         ctx.fillRect(0, 0, spreadWidthPx, pageHeightPx);
     }
 
