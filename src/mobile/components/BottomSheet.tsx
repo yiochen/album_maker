@@ -63,7 +63,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         >
             {!isDocked && <div className="m-sheet-backdrop" onClick={onClose} data-testid={`${testId}-backdrop`} />}
             <section
-                className={`m-sheet${isDocked ? ' docked' : ''}${dragOffset > 0 ? ' dragging' : ''}`}
+                className={`m-sheet${isDocked ? ' docked' : ''}${dragOffset > 0 ? ' pulled' : ''}`}
                 role="dialog"
                 aria-label={title}
                 data-testid={testId}

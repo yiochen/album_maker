@@ -37,7 +37,7 @@ function toInches(unit: PhysicalUnit): number {
   return unit.unit === 'mm' ? unit.value / 25.4 : unit.value;
 }
 
-function albumLengthToInches(value: number, unit: AlbumSettings['unit']): number {
+export function albumLengthToInches(value: number, unit: AlbumSettings['unit']): number {
   return unit === 'cm' ? value / 2.54 : value;
 }
 

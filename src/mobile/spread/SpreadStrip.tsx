@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { isElementOnSide, type PageSide } from '../../services/templateLayout';
 import type { AlbumSettings, PageElement, Spread } from '../../types';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
-import { useCanvasGestures } from '../gestures/useCanvasGestures';
+import { useCanvasGestures, type GesturePoint } from '../gestures/useCanvasGestures';
 import { useElementSize } from '../useElementSize';
 import { CropOverlay } from './CropOverlay';
 import { ElementTargets } from './ElementTargets';
+import { GutterGrips } from './GutterGrips';
+import { findGutters, moveGutter, resolveGutterMove, type Gutter, type GutterMove } from './gutters';
 import { SpreadCanvas } from './SpreadCanvas';
 import type { CropEditing } from './useCrop';
 import {
@@ -33,6 +35,8 @@ interface SpreadStripProps {
     onCropExit: () => void;
     /** The prompt shown on a page with nothing on it. */
     onAddPhotos: () => void;
+    /** Called once per finished drag of a gutter. */
+    onElementsChange: (elements: PageElement[]) => void;
 }
 
 /** The album as a row of spreads. Shows one page with its neighbour peeking in, or one whole spread. */
@@ -47,6 +51,7 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
     crop,
     onCropExit,
     onAddPhotos,
+    onElementsChange,
 }) => {
     const { ref, element: stage, size } = useElementSize();
     const [swipeOffset, setSwipeOffset] = useState<number | null>(null);
@@ -55,40 +60,6 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
         isElementOnSide(element, position.side) || SIDES.every((side) => !isElementOnSide(element, side))
     ));
 
-    const findElement = (target: Element) => {
-        const elementId = target.closest<HTMLElement>('[data-element-id]')?.dataset.elementId;
-        return currentSpread?.elements.find(({ id }) => id === elementId);
-    };
-
-    const gestures = useCanvasGestures(stage, {
-        onTap: ({ target }) => {
-            if (target.closest('[data-add-photos]')) {
-                onAddPhotos();
-                return;
-            }
-            const element = findElement(target);
-            const side = element
-                ? SIDES.find((candidate) => isElementOnSide(element, candidate))
-                : target.closest<HTMLElement>('[data-page-side]')?.dataset.pageSide as PageSide | undefined;
-            if (side && side !== position.side) onPositionChange({ ...position, side });
-            if (element) onElementTap(element);
-        },
-        onDoubleTap: ({ target }) => {
-            const element = findElement(target);
-            if (element) onElementDoubleTap(element);
-        },
-        onDragMove: ({ dx }) => {
-            const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
-            setSwipeOffset(next ? dx : dx * EDGE_RESISTANCE);
-        },
-        onDragEnd: ({ dx, dy }, cancelled) => {
-            setSwipeOffset(null);
-            if (cancelled || Math.abs(dx) < SWIPE_THRESHOLD_PX || Math.abs(dx) < Math.abs(dy)) return;
-            const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
-            if (next) onPositionChange(next);
-        },
-    });
-
     const getView = () => {
         if (!size || size.width === 0 || size.height === 0) return null;
         const layout = computeStripLayout(size.width, size.height, settings.pageWidth / settings.pageHeight);
@@ -96,6 +67,87 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
         return { layout, transform };
     };
     const view = getView();
+
+    const gutters = useMemo(() => (
+        isWholeSpread || crop || !currentSpread ? [] : findGutters(currentSpread.elements, position.side, settings)
+    ), [crop, currentSpread, isWholeSpread, position.side, settings]);
+    const [gutterDrag, setGutterDrag] = useState<{ gutter: Gutter; move: GutterMove } | null>(null);
+    const draggedGutterRef = useRef<Gutter | null>(null);
+    const wasSnappedRef = useRef(false);
+    // The page as it looks during the drag. It is saved when the finger lifts.
+    const shownSpread = useMemo(() => (
+        gutterDrag && currentSpread
+            ? { ...currentSpread, elements: moveGutter(currentSpread.elements, gutterDrag.gutter, gutterDrag.move.offset) }
+            : currentSpread
+    ), [currentSpread, gutterDrag]);
+
+    const moveFor = (gutter: Gutter, { dx, dy }: { dx: number; dy: number }) => {
+        const pageWidth = view?.layout.pageWidth ?? 1;
+        const pageHeight = view?.layout.pageHeight ?? 1;
+        return resolveGutterMove(gutter, gutter.axis === 'x' ? dx / (pageWidth * 2) : dy / pageHeight);
+    };
+
+    const findElement = ({ target, x, y }: GesturePoint) => {
+        // A gutter lies over the edges of its photos, so a tap there is meant for the photo below.
+        const touched = target.closest('[data-gutter-id]')
+            ? document.elementsFromPoint(x, y).find((candidate) => candidate.matches('[data-element-id]'))
+            : target.closest('[data-element-id]');
+        const elementId = (touched as HTMLElement | null | undefined)?.dataset.elementId;
+        return currentSpread?.elements.find(({ id }) => id === elementId);
+    };
+
+    const gestures = useCanvasGestures(stage, {
+        onTap: (point) => {
+            const { target } = point;
+            if (target.closest('[data-add-photos]')) {
+                onAddPhotos();
+                return;
+            }
+            const element = findElement(point);
+            const side = element
+                ? SIDES.find((candidate) => isElementOnSide(element, candidate))
+                : target.closest<HTMLElement>('[data-page-side]')?.dataset.pageSide as PageSide | undefined;
+            if (side && side !== position.side) onPositionChange({ ...position, side });
+            if (element) onElementTap(element);
+        },
+        onDoubleTap: (point) => {
+            const element = findElement(point);
+            if (element) onElementDoubleTap(element);
+        },
+        onDragStart: ({ target }) => {
+            const gutterId = target.closest<HTMLElement>('[data-gutter-id]')?.dataset.gutterId;
+            draggedGutterRef.current = gutters.find(({ id }) => id === gutterId) ?? null;
+            wasSnappedRef.current = false;
+        },
+        onDragMove: ({ dx, dy }) => {
+            const gutter = draggedGutterRef.current;
+            if (gutter) {
+                const move = moveFor(gutter, { dx, dy });
+                if (move.isSnapped && !wasSnappedRef.current) navigator.vibrate?.(8);
+                wasSnappedRef.current = move.isSnapped;
+                setGutterDrag({ gutter, move });
+                return;
+            }
+            const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
+            setSwipeOffset(next ? dx : dx * EDGE_RESISTANCE);
+        },
+        onDragEnd: ({ dx, dy }, cancelled) => {
+            const gutter = draggedGutterRef.current;
+            if (gutter) {
+                draggedGutterRef.current = null;
+                setGutterDrag(null);
+                const { offset } = moveFor(gutter, { dx, dy });
+                if (!cancelled && offset !== 0 && currentSpread) {
+                    onElementsChange(moveGutter(currentSpread.elements, gutter, offset));
+                }
+                return;
+            }
+            setSwipeOffset(null);
+            if (cancelled || Math.abs(dx) < SWIPE_THRESHOLD_PX || Math.abs(dx) < Math.abs(dy)) return;
+            const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
+            if (next) onPositionChange(next);
+        },
+    });
 
     const renderStrip = () => {
         if (!view) return null;
@@ -121,7 +173,7 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                             aria-hidden={!isCurrent}
                             data-testid={isCurrent ? 'mobile-current-spread' : undefined}
                         >
-                            <SpreadCanvas spread={spread} settings={settings} displayWidth={spreadWidth} />
+                            <SpreadCanvas spread={isCurrent && shownSpread ? shownSpread : spread} settings={settings} displayWidth={spreadWidth} />
                             {SIDES.map((side) => {
                                 const isFocused = isWholeSpread || (isCurrent && side === position.side);
                                 return (
@@ -147,7 +199,8 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                                     </div>
                                 );
                             })}
-                            {isCurrent && <ElementTargets spread={spread} />}
+                            {isCurrent && shownSpread && <ElementTargets spread={shownSpread} />}
+                            {isCurrent && <GutterGrips gutters={gutters} drag={gutterDrag} />}
                         </div>
                     );
                 })}
