@@ -44,6 +44,7 @@ npm run dev
 | `npm run pw:open` | Open Playwright test UI |
 | `npm run pw:run` | Run Playwright tests |
 | `npm run test:e2e` | Start dev server and run Playwright tests |
+| `npm run test:server` | Run the sign-in and sync tests against a local Supabase (needs Docker and the [Supabase CLI](https://supabase.com/docs/guides/cli)) |
 
 ## Netlify Deployment
 

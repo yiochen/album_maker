@@ -1,6 +1,7 @@
 import type { Album, Spread } from '../types';
 import { APP_CONFIG } from '../config';
 import { albumDB, settingsDB } from '../db';
+import type { AlbumBase, AlbumRecord } from '../db';
 import Ajv from 'ajv';
 import type { ValidateFunction } from 'ajv';
 import albumSchema from '../schemas/albumSchema.json';
@@ -59,6 +60,39 @@ export const createNewSpread = (): Spread => {
 /** Albums deleted since the app started. Auto-save may still hold a copy of one and must not bring it back. */
 const deletedAlbumIds = new Set<string>();
 
+/** What this tab last loaded or saved of each album. */
+interface KnownAlbum extends AlbumBase {
+    data: string;
+    /** Where edits go that were made to a version another device has replaced. */
+    conflictCopyId?: string;
+}
+const knownAlbums = new Map<string, KnownAlbum>();
+
+/** Account that new albums are synced to. Null when signed out: they stay on this device. */
+let syncOwnerId: string | null = null;
+export const setSyncOwner = (ownerId: string | null): void => {
+    syncOwnerId = ownerId;
+};
+
+type AlbumChangeListener = (change: { conflictCopyName?: string }) => void;
+const changeListeners = new Set<AlbumChangeListener>();
+
+/** Calls `listener` after every save and delete made in this tab. */
+export const onAlbumsChanged = (listener: AlbumChangeListener): (() => void) => {
+    changeListeners.add(listener);
+    return () => changeListeners.delete(listener);
+};
+const notifyChanged = (change: Parameters<AlbumChangeListener>[0] = {}) => {
+    changeListeners.forEach((listener) => listener(change));
+};
+
+/** The same album under a new ID, to keep a version that another device's version replaces. */
+export const toConflictCopy = (data: string, id: string = crypto.randomUUID()): AlbumRecord => {
+    const album = JSON.parse(data) as Album;
+    const name = `${album.name} (conflict copy)`;
+    return { id, name, data: JSON.stringify({ ...album, id, name }), lastModified: Date.now() };
+};
+
 // Album operations using IndexedDB
 export const albumStorage = {
     // Get all albums (metadata only)
@@ -84,29 +118,57 @@ export const albumStorage = {
             return null;
         }
 
-        return parseAlbumDocument(data);
+        const album = await parseAlbumDocument(data);
+        // Nothing may be awaited between this and returning: from here on, saves count as edits of this version.
+        knownAlbums.set(id, { origin: record.origin, data: JSON.stringify(album) });
+        deletedAlbumIds.delete(id);
+        return album;
     },
 
-    // Save an album
+    /**
+     * Save an album. If another device's version has replaced it since this tab loaded it, changes
+     * go to a conflict copy instead.
+     */
     async saveAlbum(album: Album): Promise<void> {
         if (deletedAlbumIds.has(album.id)) return;
-        await albumDB.save({
-            id: album.id,
-            name: album.name,
-            lastModified: Date.now(),
-            data: JSON.stringify(album),
-        });
+        const data = JSON.stringify(album);
+        const known = knownAlbums.get(album.id);
+        const saved = await albumDB.save({ id: album.id, name: album.name, data }, known, syncOwnerId);
+        if (saved) {
+            const latest = knownAlbums.get(album.id);
+            if (!latest) knownAlbums.set(album.id, { origin: saved.origin, data });
+            else if (latest.origin === saved.origin) latest.data = data;
+            notifyChanged();
+            return;
+        }
+        if (!known || known.data === data) return;
+
+        // Every later edit made to the same old version goes to the same copy.
+        known.conflictCopyId ??= crypto.randomUUID();
+        known.data = data;
+        const copy = toConflictCopy(data, known.conflictCopyId);
+        await albumDB.save(copy, undefined, syncOwnerId);
+        notifyChanged({ conflictCopyName: copy.name });
+    },
+
+    /** Whether this tab's version of an album is still the stored one, apart from its own edits. */
+    async isUpToDate(id: string): Promise<boolean> {
+        const known = knownAlbums.get(id);
+        if (!known || deletedAlbumIds.has(id)) return true;
+        const record = await albumDB.get(id);
+        return !!record && record.origin === known.origin;
     },
 
     // Delete an album
     async deleteAlbum(id: string): Promise<void> {
         deletedAlbumIds.add(id);
         try {
-            await albumDB.delete(id);
+            await albumDB.delete(id, syncOwnerId);
         } catch (error) {
             deletedAlbumIds.delete(id);
             throw error;
         }
+        notifyChanged();
     },
 
     // Get current album ID

@@ -1,0 +1,41 @@
+# Local Supabase for tests (`npm run test:server`) and development. Hosted projects are set up by hand,
+# see docs/server-setup.md: these auth settings are NOT what production uses.
+project_id = "album_maker"
+
+# Ports differ from the Supabase defaults, so that this can run next to another project's stack.
+[api]
+port = 55321
+schemas = ["public"]
+max_rows = 1000
+
+[db]
+port = 55322
+shadow_port = 55320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[studio]
+port = 55323
+
+[inbucket]
+port = 55324
+
+[analytics]
+enabled = false
+
+[auth]
+site_url = "http://localhost:5174"
+additional_redirect_urls = ["http://localhost:5174/**"]
+enable_signup = true
+
+# Tests sign in with a password, because they can't use Google. The database still refuses every
+# account that does not come from Google (see is_allowed).
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+[auth.rate_limit]
+sign_in_sign_ups = 1000
+token_refresh = 1000

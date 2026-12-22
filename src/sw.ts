@@ -21,6 +21,7 @@ import type { AssetSize } from './utils/assets';
 import { FONT_FAMILIES, FONT_PATH_PREFIX, FONT_VERSION, INTERFACE_FACES, getFamilyFaces, getWebFontUrl } from './utils/fonts';
 import { ASSET_ROUTE_READY_QUERY, CACHE_FONTS_MESSAGE, SPREAD_THUMBNAIL_CACHE } from './swMessages';
 
+const GOOGLE_PHOTOS_HOST = 'lh3.googleusercontent.com';
 const GOOGLE_PHOTOS_CACHE = 'google-photos-v1';
 const FONT_CACHE = `fonts-${FONT_VERSION}`;
 /** Caches from older renderers, whose thumbnails may look wrong. */
@@ -70,7 +71,7 @@ async function resolveRequest(request: Request): Promise<Response> {
     }
 
     // Route 2: Google Photos image caching
-    if (url.hostname === 'lh3.googleusercontent.com') {
+    if (url.hostname === GOOGLE_PHOTOS_HOST) {
         return handleGooglePhotos(request);
     }
 
@@ -89,6 +90,9 @@ async function resolveRequest(request: Request): Promise<Response> {
 }
 
 self.addEventListener('fetch', (event) => {
+    // Requests to other servers, such as saving an album, must not depend on this worker staying alive.
+    const { origin, hostname } = new URL(event.request.url);
+    if (origin !== self.location.origin && hostname !== GOOGLE_PHOTOS_HOST) return;
     event.respondWith(resolveRequest(event.request));
 });
 

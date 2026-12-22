@@ -1,0 +1,113 @@
+/**
+ * Moves albums between IndexedDB and the server. IndexedDB is the working copy: the editor only ever
+ * waits for that, and this catches up in the background.
+ *
+ * Every album has a server revision it is based on. If the server has moved on when local changes
+ * are sent, the local version is kept as a conflict copy and the server's version takes its place.
+ */
+import { albumSyncDB, hasUnsyncedChanges } from '../../db';
+import type { AlbumSyncRecord } from '../../db';
+import { parseAlbumDocument, toConflictCopy } from '../storage';
+import * as api from './serverApi';
+import type { RemoteAlbum } from './serverApi';
+
+/** An answer that got lost can make the first attempts start from an outdated revision. */
+const MAX_ATTEMPTS = 3;
+
+export interface SyncResult {
+    /** Names of the albums that were created to keep local changes. */
+    conflictCopies: string[];
+    /** IDs of albums that failed for a reason that waiting does not fix. The others are synced. */
+    failedAlbumIds: string[];
+}
+
+async function toStoredDocument(remote: RemoteAlbum): Promise<{ name: string; data: string }> {
+    const album = await parseAlbumDocument(remote.data);
+    return { name: album.name, data: JSON.stringify(album) };
+}
+
+/** Returns the name of the conflict copy, if it took one. */
+async function pushChanges(ownerId: string, albumId: string): Promise<string | null> {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        const save = await albumSyncDB.startSave(albumId);
+        if (!save) return null;
+        const { sync, data } = save;
+        const { isSaved, current } = await api.saveAlbum(albumId, JSON.parse(data), sync.rev, sync.localVersion);
+        if (isSaved) {
+            await albumSyncDB.confirmSave(albumId, current.rev, sync.localVersion);
+            return null;
+        }
+        // The server has what this device sent before, and only the answer got lost.
+        if (!current.isDeleted && current.version && sync.unconfirmedVersions.includes(current.version)) {
+            await albumSyncDB.confirmSave(albumId, current.rev, current.version);
+            continue;
+        }
+        const remote = current.isDeleted
+            ? null
+            : { ...await toStoredDocument(current), rev: current.rev, lastModified: current.updatedAt };
+        return albumSyncDB.splitConflict(ownerId, albumId, toConflictCopy, remote);
+    }
+    throw new Error(`Album ${albumId} could not be saved in ${MAX_ATTEMPTS} attempts`);
+}
+
+async function pushDeletion({ albumId, rev, unconfirmedVersions }: AlbumSyncRecord): Promise<void> {
+    let result = await api.deleteAlbum(albumId, rev);
+    if (!result.isDeleted && result.version && unconfirmedVersions.includes(result.version)) {
+        result = await api.deleteAlbum(albumId, result.rev);
+    }
+    // If another device has changed the album since, it comes back with the next pull instead of being lost.
+    await albumSyncDB.forget(albumId);
+}
+
+/** Sends local changes, then gets those of other devices. */
+export async function syncAlbums(ownerId: string): Promise<SyncResult> {
+    const result: SyncResult = { conflictCopies: [], failedAlbumIds: [] };
+
+    /** One album that can't be synced must not hold up the others. */
+    const attempt = async (albumId: string, run: () => Promise<void>) => {
+        try {
+            await run();
+        } catch (error) {
+            if (error instanceof api.ServerUnavailableError) throw error;
+            console.error(`Failed to sync album ${albumId}:`, error);
+            result.failedAlbumIds.push(albumId);
+        }
+    };
+
+    for (const sync of await albumSyncDB.getAll(ownerId)) {
+        if (!hasUnsyncedChanges(sync)) continue;
+        await attempt(sync.albumId, async () => {
+            if (sync.isDeleted) {
+                await pushDeletion(sync);
+                return;
+            }
+            const copyName = await pushChanges(ownerId, sync.albumId);
+            if (copyName) result.conflictCopies.push(copyName);
+        });
+    }
+
+    for (const remote of await api.listAlbums()) {
+        const sync = await albumSyncDB.get(remote.id);
+        if (sync && (sync.rev >= remote.rev || hasUnsyncedChanges(sync))) continue;
+        await attempt(remote.id, async () => {
+            if (remote.isDeleted) {
+                await albumSyncDB.removeDeleted(remote.id);
+                return;
+            }
+            const album = await api.fetchAlbum(remote.id);
+            if (!album || album.isDeleted) return; // Deleted just now. The next sync sees that.
+            await albumSyncDB.replaceWithRemote(ownerId, remote.id, album.rev, await toStoredDocument(album), album.updatedAt);
+        });
+    }
+
+    // Conflict copies are new albums, which the loop above has not seen.
+    if (result.conflictCopies.length > 0) {
+        for (const sync of await albumSyncDB.getAll(ownerId)) {
+            if (sync.rev > 0 || sync.isDeleted || result.failedAlbumIds.includes(sync.albumId)) continue;
+            await attempt(sync.albumId, async () => {
+                await pushChanges(ownerId, sync.albumId);
+            });
+        }
+    }
+    return result;
+}

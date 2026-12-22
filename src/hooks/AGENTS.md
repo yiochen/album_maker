@@ -29,7 +29,7 @@ The application uses a **normalized box model** for storage and a two-tier pixel
 ## Key Hooks
 
 ### App Lifecycle
-- **`useAppInitialization`**: Handles the initial loading of the application: waits for a service worker that serves assets, initializes sources, migrates old data (localStorage to IndexedDB, then image URLs to Asset IDs, then system fonts to bundled ones), and loads the current album. A load failure opens a new album and leaves stored data untouched.
+- **`useAppInitialization`**: Handles the initial loading of the application: waits for a service worker that serves assets, restores the account, initializes sources, migrates old data (localStorage to IndexedDB, then image URLs to Asset IDs, then system fonts to bundled ones), and loads the current album. A load failure opens a new album and leaves stored data untouched.
 - **`useKeyboardShortcuts`**: Manages global keyboard shortcuts (e.g., Undo/Redo).
 
 ### Canvas Logic
@@ -60,7 +60,9 @@ The application uses a **normalized box model** for storage and a two-tier pixel
 
 ### State Management
 - **`useAlbum`**: High-level hook exposing album actions (add spread, update element, etc.) via `useAlbumStore`.
-- **`useAutoSave`**: Handles auto-saving album data to IndexedDB.
+- **`useAutoSave`**: Handles auto-saving album data to IndexedDB. It must only ever save the album in the store, never an older one.
+- **`useAlbumSync`**: Starts syncing and shows the stored version when another device's version replaces the open album.
+- **`useHoldAlbum`**: Postpones that while something on screen is not saved to the store yet. Use it for every new kind of draft.
 - **Shared Infra Store Usage**: Hooks should use `editorInfraStore` to reference runtime Fabric and Tiptap instances instead of ad-hoc globals.
 
 ## Fabric.js v7 API Gotchas

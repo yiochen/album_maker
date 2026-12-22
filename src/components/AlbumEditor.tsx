@@ -36,10 +36,13 @@ import {
   useSetSelectedPages,
   useSetActiveSidePanelTab,
 } from '../states/uiStore';
+import { isServerConfigured } from '../services/sync/supabaseClient';
 import { useAutoSave } from '../hooks/useAutoSave';
+import { useHoldAlbum } from '../hooks/useHoldAlbum';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useElementActions } from '../hooks/useElementActions';
 import { useAlbumLifecycle } from '../hooks/useAlbumLifecycle';
+import { AccountPanel } from './AccountPanel';
 import { AlbumSettingsPanel } from './AlbumSettingsPanel';
 import { PageNavigator } from './PageNavigator';
 import { Canvas } from './Canvas';
@@ -51,6 +54,7 @@ import { Modal } from './Modal';
 import { LoadingScreen } from './LoadingScreen';
 import { NavRail } from './NavRail';
 import { SidePanel } from './SidePanel';
+import { SyncStatus } from './SyncStatus';
 import { TopBar } from './TopBar';
 import { LayoutPicker } from './LayoutPicker';
 import { SelectedImageTemplatePanel } from './SelectedImageTemplatePanel';
@@ -97,6 +101,9 @@ export const AlbumEditor: React.FC = () => {
 
   // Auto-save
   useAutoSave();
+
+  // Text is only saved when its editor closes
+  useHoldAlbum(editingTextElementId !== null);
 
   // Keyboard shortcuts
   useKeyboardShortcuts();
@@ -244,6 +251,7 @@ export const AlbumEditor: React.FC = () => {
             onExportAlbum={handleExportAlbum}
           />
         }
+        syncStatus={<SyncStatus albumId={album.id} />}
         onUndo={undo}
         onRedo={redo}
         canUndo={canUndo}
@@ -331,6 +339,12 @@ export const AlbumEditor: React.FC = () => {
             onSettingsChange={setSettings}
             currentPageCount={album.spreads.length * 2}
           />
+          {isServerConfigured && (
+            <div className="settings-group">
+              <h3 className="settings-label">Account</h3>
+              <AccountPanel />
+            </div>
+          )}
         </Modal>
       )}
 

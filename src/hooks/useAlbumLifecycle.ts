@@ -5,8 +5,9 @@ import { APP_CONFIG } from '../config';
 import {
     albumStorage,
     createNewAlbum,
+    immediatelyFlushSave,
 } from '../services/storage';
-import { SPREAD_THUMBNAIL_CACHE } from '../swMessages';
+import { deleteAlbumThumbnails } from '../services/thumbnailCache';
 import { exportAlbumArchive, importAlbumFile } from '../services/albumArchive';
 
 /**
@@ -74,22 +75,29 @@ export const useAlbumLifecycle = () => {
     const handleDeleteAlbum = useCallback(async (id: string) => {
         if (useAlbumStore.getState().album?.id === id) await openAnotherAlbum(id);
         await albumStorage.deleteAlbum(id);
-
-        // Clear thumbnail cache for this album
-        try {
-            const cache = await caches.open(SPREAD_THUMBNAIL_CACHE);
-            const keys = await cache.keys();
-            const prefix = `/__local__/spreadThumbnails/${id}/`;
-
-            for (const request of keys) {
-                if (new URL(request.url).pathname.startsWith(prefix)) {
-                    await cache.delete(request);
-                }
-            }
-        } catch (e) {
-            console.warn('Failed to clean up album cache:', e);
-        }
+        await deleteAlbumThumbnails(id);
     }, [openAnotherAlbum]);
+
+    /**
+     * Shows the stored version of the open album if another device's version has replaced it.
+     * Opens another album if it was deleted there.
+     */
+    const refreshOpenAlbum = useCallback(async () => {
+        const { album: open } = useAlbumStore.getState();
+        if (!open || await albumStorage.isUpToDate(open.id)) return;
+        // Changes that are not stored yet go to a conflict copy.
+        await immediatelyFlushSave(open);
+        const stored = await albumStorage.loadAlbum(open.id);
+        if (useAlbumStore.getState().album?.id !== open.id) return;
+        if (!stored) {
+            await openAnotherAlbum(open.id);
+            return;
+        }
+        setAlbum(stored);
+        setSelectedElementId(null);
+        const { currentSpreadIndex } = useUIStore.getState();
+        setCurrentSpreadIndex(Math.max(0, Math.min(currentSpreadIndex, stored.spreads.length - 1)));
+    }, [openAnotherAlbum, setAlbum, setCurrentSpreadIndex, setSelectedElementId]);
 
     /**
      * Imports an album archive (or an old JSON export) and switches to it.
@@ -117,5 +125,6 @@ export const useAlbumLifecycle = () => {
         handleDeleteAlbum,
         handleImportAlbum,
         handleExportAlbum,
+        refreshOpenAlbum,
     };
 };

@@ -7,6 +7,8 @@ Contains pure business logic and external integrations, such as export generatio
 - **Storage (`storage.ts`)**:
   - Album create/load/save. `parseAlbumDocument` migrates and schema-validates album JSON from any app version.
   - Debounced + immediate save flows for IndexedDB persistence.
+  - Remembers what this tab loaded of each album. Changes to a version that another device has replaced go to a conflict copy.
+- **Sync (`sync/`)**: See [sync/AGENTS.md](sync/AGENTS.md).
 - **Image Upload (`imageUploadService.ts`)**:
   - Handles HEIC/HEIF conversion fallback.
   - Computes the Asset ID from the picked file's bytes and reuses the asset if it is already stored.

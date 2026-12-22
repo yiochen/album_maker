@@ -2,6 +2,7 @@ import { defineConfig, devices } from 'playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: '**/server/**',
   timeout: 30_000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -18,7 +19,7 @@ export default defineConfig({
     },
   },
   projects: [
-    { name: 'desktop', testIgnore: '**/mobile/**' },
+    { name: 'desktop', testIgnore: ['**/mobile/**', '**/server/**'] },
     { name: 'mobile', testMatch: '**/mobile/**/*.spec.ts', use: { ...devices['Pixel 7'] } },
   ],
 });

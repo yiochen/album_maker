@@ -1,13 +1,18 @@
 import React, { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AccountPanel } from '../../components/AccountPanel';
 import { AlbumSelector } from '../../components/AlbumSelector';
+import { SyncStatus } from '../../components/SyncStatus';
 import { PlusIcon } from '../../components/icons/PlusIcon';
 import { ShareIcon } from '../../components/icons/ShareIcon';
 import { useAlbumLifecycle } from '../../hooks/useAlbumLifecycle';
+import { isServerConfigured } from '../../services/sync/supabaseClient';
 import { getPhotosOnSide, type PageSide } from '../../services/templateLayout';
 import { useAddSpreads, useAlbum, useAlbumStore, useHasRoomForSpread, useSetName } from '../../states/albumStore';
 import { useSetSelectedPageSide } from '../../states/uiStore';
+import { BottomSheet } from '../components/BottomSheet';
 import { HistoryButtons } from '../components/HistoryButtons';
+import { MoreIcon } from '../components/icons';
 import type { SpreadPageState } from '../spread/SpreadPage';
 import { PageSizeSheet } from './PageSizeSheet';
 import { SpreadActionSheet } from './SpreadActionSheet';
@@ -52,6 +57,8 @@ export const StoryboardPage: React.FC = () => {
         if (added) open(added.id, 'left');
     };
     const [isSizeOpen, setIsSizeOpen] = useState(false);
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const closeMenu = useCallback(() => setIsMenuOpen(false), []);
     const closeActions = useCallback(() => setActionSpreadId(null), []);
 
     if (!album) return null;
@@ -70,6 +77,7 @@ export const StoryboardPage: React.FC = () => {
                     onImportAlbum={lifecycle.handleImportAlbum}
                     onExportAlbum={lifecycle.handleExportAlbum}
                 />
+                <SyncStatus albumId={album.id} isCompact />
                 <HistoryButtons />
                 <button
                     type="button"
@@ -80,6 +88,17 @@ export const StoryboardPage: React.FC = () => {
                 >
                     <ShareIcon width="20" height="20" />
                 </button>
+                {isServerConfigured && (
+                    <button
+                        type="button"
+                        className="m-icon-button"
+                        onClick={() => setIsMenuOpen(true)}
+                        aria-label="Account"
+                        data-testid="mobile-menu"
+                    >
+                        <MoreIcon />
+                    </button>
+                )}
             </header>
             <main className="m-scroll">
                 <button type="button" className="m-start" onClick={startFromPhotos} data-testid="mobile-start-from-photos">
@@ -131,6 +150,11 @@ export const StoryboardPage: React.FC = () => {
                     elements={album.spreads.flatMap((spread) => spread.elements)}
                     onClose={() => setIsSizeOpen(false)}
                 />
+            )}
+            {isMenuOpen && (
+                <BottomSheet title="Account" onClose={closeMenu} testId="mobile-account-sheet">
+                    <AccountPanel />
+                </BottomSheet>
             )}
             {actionSpreadId && (
                 <SpreadActionSheet

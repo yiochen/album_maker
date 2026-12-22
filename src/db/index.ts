@@ -10,9 +10,33 @@ export interface AlbumRecord {
     name: string;
     lastModified: number;
     data: string; // JSON stringified Album
+    /**
+     * Changes each time a version from another device replaces the data. A tab that still shows an
+     * older one must not save over it.
+     */
+    origin?: string;
 }
 
+/** What this device knows about the server's copy of an album. Albums without a record are only on this device. */
+export interface AlbumSyncRecord {
+    albumId: string;
+    ownerId: string;
+    /** Server revision the local album is based on. 0 until the server has it. */
+    rev: number;
+    /** Identifies the local content. Changes with every edit. */
+    localVersion: string;
+    /** The `localVersion` that the server has. */
+    syncedVersion?: string;
+    /** Versions sent to the server without getting an answer. It may have saved one of them. */
+    unconfirmedVersions: string[];
+    /** Deleted here, but not on the server yet. */
+    isDeleted?: boolean;
+}
 
+/** The version of an album that a tab has loaded or saved last. */
+export interface AlbumBase {
+    origin?: string;
+}
 
 export interface SettingsRecord {
     key: string;
@@ -26,6 +50,7 @@ class AlbumDatabase extends Dexie {
     /** Pre-Asset uploads. Only the asset migration touches this table. */
     uploadedImages!: Table<LegacyUploadedImageRecord, string>;
     assets!: Table<AssetRecord, string>;
+    albumSync!: Table<AlbumSyncRecord, string>;
 
     constructor() {
         super(DB_NAME);
@@ -39,6 +64,9 @@ class AlbumDatabase extends Dexie {
         // upgrade: hashing is async and would let the upgrade transaction auto-commit.
         this.version(2).stores({
             assets: 'id, createdAt, *legacyIds',
+        });
+        this.version(3).stores({
+            albumSync: 'albumId, ownerId',
         });
     }
 }
@@ -69,10 +97,31 @@ export const albumDB = {
         return db.albums.get(id);
     },
 
-    async save(album: AlbumRecord): Promise<void> {
-        await db.albums.put({
-            ...album,
-            lastModified: Date.now(),
+    /**
+     * Save an album that a tab has open, unless it was replaced or deleted since the tab loaded it.
+     * @param base What the tab loaded, or undefined for an album it has not read before.
+     * @param ownerId Account that a new album is synced to, or null to keep it on this device.
+     * @returns The stored record, or null if nothing was saved.
+     */
+    async save(
+        { id, name, data }: Pick<AlbumRecord, 'id' | 'name' | 'data'>,
+        base: AlbumBase | undefined,
+        ownerId: string | null,
+    ): Promise<AlbumRecord | null> {
+        return db.transaction('rw', db.albums, db.albumSync, async () => {
+            const current = await db.albums.get(id);
+            if (base && (!current || current.origin !== base.origin)) return null;
+
+            const record: AlbumRecord = { ...current, id, name, data, lastModified: Date.now() };
+            await db.albums.put(record);
+            if (!current && ownerId) {
+                await db.albumSync.put({
+                    albumId: id, ownerId, rev: 0, localVersion: crypto.randomUUID(), unconfirmedVersions: [],
+                });
+            } else if (current && current.data !== data) {
+                await db.albumSync.update(id, { localVersion: crypto.randomUUID() });
+            }
+            return record;
         });
     },
 
@@ -87,8 +136,20 @@ export const albumDB = {
         });
     },
 
-    async delete(id: string): Promise<void> {
-        await db.albums.delete(id);
+    /**
+     * Delete an album from this device.
+     * @param ownerId The signed-in account. Its server copy is deleted with the next sync. Without
+     * one, only the local copy goes away.
+     */
+    async delete(id: string, ownerId: string | null = null): Promise<void> {
+        await db.transaction('rw', db.albums, db.albumSync, async () => {
+            await db.albums.delete(id);
+            const sync = await db.albumSync.get(id);
+            if (!sync) return;
+            const mayBeOnServer = sync.rev > 0 || sync.unconfirmedVersions.length > 0;
+            if (sync.ownerId === ownerId && mayBeOnServer) await db.albumSync.update(id, { isDeleted: true });
+            else await db.albumSync.delete(id);
+        });
     },
 
     async exists(id: string): Promise<boolean> {
@@ -96,6 +157,122 @@ export const albumDB = {
         return count > 0;
     },
 };
+
+/** Whether the album has changes that the server lacks. */
+export const hasUnsyncedChanges = (sync: AlbumSyncRecord): boolean => (
+    !!sync.isDeleted || sync.localVersion !== sync.syncedVersion
+);
+
+/** An album document together with the name it is listed under. */
+interface NamedAlbumData {
+    name: string;
+    data: string;
+}
+
+// Helper functions for album sync. Each one is a single transaction, because edits go on meanwhile.
+export const albumSyncDB = {
+    async get(albumId: string): Promise<AlbumSyncRecord | undefined> {
+        return db.albumSync.get(albumId);
+    },
+
+    async getAll(ownerId: string): Promise<AlbumSyncRecord[]> {
+        return db.albumSync.where('ownerId').equals(ownerId).toArray();
+    },
+
+    /** The content to send, noted as sent. Undefined if there is nothing to send. */
+    async startSave(albumId: string): Promise<{ sync: AlbumSyncRecord; data: string } | undefined> {
+        return db.transaction('rw', db.albums, db.albumSync, async () => {
+            const [album, sync] = await Promise.all([db.albums.get(albumId), db.albumSync.get(albumId)]);
+            if (!album || !sync || !hasUnsyncedChanges(sync)) return undefined;
+            const unconfirmedVersions = [...new Set([...sync.unconfirmedVersions, sync.localVersion])];
+            await db.albumSync.update(albumId, { unconfirmedVersions });
+            return { sync, data: album.data };
+        });
+    },
+
+    /** The server has `version` as revision `rev`. The album may have been edited again since. */
+    async confirmSave(albumId: string, rev: number, version: string): Promise<void> {
+        await db.albumSync.update(albumId, { rev, syncedVersion: version, unconfirmedVersions: [] });
+    },
+
+    async forget(albumId: string): Promise<void> {
+        await db.albumSync.delete(albumId);
+    },
+
+    /** Store the server's version, unless there are local changes to it. */
+    async replaceWithRemote(ownerId: string, albumId: string, rev: number, remote: NamedAlbumData, lastModified: number): Promise<void> {
+        await db.transaction('rw', db.albums, db.albumSync, async () => {
+            const [album, sync] = await Promise.all([db.albums.get(albumId), db.albumSync.get(albumId)]);
+            if (sync ? hasUnsyncedChanges(sync) : album) return;
+            await putRemote(ownerId, albumId, rev, remote, lastModified);
+        });
+    },
+
+    /** Drop an album that was deleted on another device, unless there are local changes to it. */
+    async removeDeleted(albumId: string): Promise<void> {
+        await db.transaction('rw', db.albums, db.albumSync, async () => {
+            const sync = await db.albumSync.get(albumId);
+            if (!sync || hasUnsyncedChanges(sync)) return;
+            await db.albums.delete(albumId);
+            await db.albumSync.delete(albumId);
+        });
+    },
+
+    /**
+     * Keep the local version of an album as a new one, and store the server's version in its place.
+     * @param remote The server's version, or null if the album was deleted there.
+     * @returns Name of the copy, or null if the album has been deleted here in the meantime.
+     */
+    async splitConflict(
+        ownerId: string,
+        albumId: string,
+        toCopy: (data: string) => AlbumRecord,
+        remote: (NamedAlbumData & { rev: number; lastModified: number }) | null,
+    ): Promise<string | null> {
+        return db.transaction('rw', db.albums, db.albumSync, async () => {
+            const album = await db.albums.get(albumId);
+            if (!album) return null;
+            const copy = toCopy(album.data);
+            await db.albums.put(copy);
+            await db.albumSync.put({
+                albumId: copy.id, ownerId, rev: 0, localVersion: crypto.randomUUID(), unconfirmedVersions: [],
+            });
+            if (remote) {
+                await putRemote(ownerId, albumId, remote.rev, remote, remote.lastModified);
+            } else {
+                await db.albums.delete(albumId);
+                await db.albumSync.delete(albumId);
+            }
+            return copy.name;
+        });
+    },
+
+    /** Delete an account's albums from this device, except those with changes the server lacks. Returns the deleted IDs. */
+    async clearSynced(ownerId: string): Promise<string[]> {
+        return db.transaction('rw', db.albums, db.albumSync, async () => {
+            const synced = (await this.getAll(ownerId)).filter((sync) => !hasUnsyncedChanges(sync));
+            const ids = synced.map((sync) => sync.albumId);
+            await db.albums.bulkDelete(ids);
+            await db.albumSync.bulkDelete(ids);
+            return ids;
+        });
+    },
+};
+
+/** Must run inside a transaction on both tables. */
+async function putRemote(
+    ownerId: string,
+    albumId: string,
+    rev: number,
+    { name, data }: NamedAlbumData,
+    lastModified: number,
+): Promise<void> {
+    const version = crypto.randomUUID();
+    await db.albums.put({ id: albumId, name, data, lastModified, origin: version });
+    await db.albumSync.put({
+        albumId, ownerId, rev, localVersion: version, syncedVersion: version, unconfirmedVersions: [],
+    });
+}
 
 // Helper functions for settings
 export const settingsDB = {
