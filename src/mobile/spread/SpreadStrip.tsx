@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { isElementOnSide, type PageSide } from '../../services/templateLayout';
 import type { AlbumSettings, PageElement, Spread } from '../../types';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
 import { CroppedImage } from '../components/CroppedImage';
 import { useCanvasGestures } from '../gestures/useCanvasGestures';
 import { useElementSize } from '../useElementSize';
+import { useHistoryTaps } from '../useHistoryTaps';
 import { CropOverlay } from './CropOverlay';
 import { ElementTargets } from './ElementTargets';
 import { GutterGrips } from './GutterGrips';
@@ -14,6 +15,7 @@ import { SpreadCanvas } from './SpreadCanvas';
 import { StageLock } from './StageLock';
 import type { CropEditing } from './useCrop';
 import { useElementDrag } from './useElementDrag';
+import { useViewZoom } from './useViewZoom';
 import {
     computeStripLayout,
     computeStripTransform,
@@ -81,10 +83,18 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
         isElementOnSide(element, position.side) || SIDES.every((side) => !isElementOnSide(element, side))
     ));
 
+    const viewZoom = useViewZoom(stage, `${currentSpread?.id}-${position.side}-${isWholeSpread}-${!!crop}`);
+    const lastPanRef = useRef({ dx: 0, dy: 0 });
+    /** The finger left over from a pinch only moves the view. */
+    const didPinchRef = useRef(false);
+    const handleHistoryTap = useHistoryTaps();
+
     const getView = () => {
         if (!size || size.width === 0 || size.height === 0) return null;
         const layout = computeStripLayout(size.width, size.height, settings.pageWidth / settings.pageHeight);
-        const transform = computeStripTransform(layout, size.width, size.height, position, isWholeSpread);
+        const fitted = computeStripTransform(layout, size.width, size.height, position, isWholeSpread);
+        const { scale, x, y } = viewZoom.zoom;
+        const transform = { x: x + fitted.x * scale, y: y + fitted.y * scale, scale: fitted.scale * scale };
         return { layout, transform };
     };
     const view = getView();
@@ -128,11 +138,18 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
         },
         onLongPress: (point) => elementDrag.start(point, true),
         onDragStart: (point) => {
-            elementDrag.start(point, false);
+            if (!didPinchRef.current) elementDrag.start(point, false);
+            lastPanRef.current = { dx: 0, dy: 0 };
         },
         onDragMove: (update) => {
             if (elementDrag.move(update)) return;
-            const { dx } = update;
+            const { dx, dy } = update;
+            if (viewZoom.isZoomed || didPinchRef.current) {
+                const last = lastPanRef.current;
+                lastPanRef.current = { dx, dy };
+                viewZoom.panBy(dx - last.dx, dy - last.dy);
+                return;
+            }
             const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
             setSwipeOffset(next ? dx : dx * EDGE_RESISTANCE);
         },
@@ -140,10 +157,19 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
             if (elementDrag.end(update, cancelled)) return;
             const { dx, dy } = update;
             setSwipeOffset(null);
-            if (cancelled || Math.abs(dx) < SWIPE_THRESHOLD_PX || Math.abs(dx) < Math.abs(dy)) return;
+            if (cancelled || viewZoom.isZoomed || didPinchRef.current || Math.abs(dx) < SWIPE_THRESHOLD_PX || Math.abs(dx) < Math.abs(dy)) return;
             const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
             if (next) onPositionChange(next);
         },
+        onPinchMove: (update) => {
+            didPinchRef.current = true;
+            viewZoom.pinch(update);
+        },
+        onGestureEnd: () => {
+            didPinchRef.current = false;
+            viewZoom.end();
+        },
+        onMultiTap: handleHistoryTap,
     });
 
     const renderStrip = () => {
@@ -153,7 +179,7 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
 
         return (
             <div
-                className={`m-strip${swipeOffset !== null ? ' swiping' : ''}`}
+                className={`m-strip${swipeOffset !== null || viewZoom.isMoving ? ' swiping' : ''}`}
                 style={{
                     height: layout.pageHeight,
                     '--m-unscale': 1 / transform.scale,
@@ -215,7 +241,7 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
 
     const renderPill = () => {
         const element = currentSpread?.elements.find(({ id }) => id === selectedId);
-        if (!pill || !element || !view || !size || drag || swipeOffset !== null) return null;
+        if (!pill || !element || !view || !size || drag || swipeOffset !== null || viewZoom.isMoving) return null;
         const height = view.layout.pageHeight * view.transform.scale;
         const top = view.transform.y + element.box.y1 * height;
         const bottom = view.transform.y + element.box.y2 * height;
@@ -224,6 +250,8 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
         let pillTop = above;
         // Without room outside the element, the pill goes over its top edge.
         if (above < 4) pillTop = below + PILL_HEIGHT_PX < size.height ? below : Math.max(4, top + PILL_GAP_PX);
+        // Zooming can move the element off the screen, but its actions stay reachable.
+        pillTop = Math.min(Math.max(4, pillTop), size.height - PILL_HEIGHT_PX - 4);
         return <div className="m-pill-anchor" style={{ top: pillTop }}>{pill}</div>;
     };
 
@@ -245,7 +273,7 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
 
     return (
         <div className="m-stage-area">
-            <div ref={ref} className="m-stage" data-testid="mobile-stage" {...gestures}>
+            <div ref={ref} className="m-stage" data-testid="mobile-stage" data-view-zoom={viewZoom.zoom.scale} {...gestures}>
                 {renderStrip()}
             </div>
             {renderPill()}

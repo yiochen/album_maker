@@ -307,7 +307,7 @@ html.mobile-layout body {
   z-index: 3;
 }
 
-/* `--m-unscale` cancels the zoom of the whole-spread view. */
+/* `--m-unscale` cancels the zoom of the page, so lines and touch areas keep their size. */
 .m-element.chosen {
   outline: calc(2.5px * var(--m-unscale)) solid var(--m-accent);
 }
@@ -430,13 +430,13 @@ html.mobile-layout body {
 }
 
 .m-gutter.axis-x {
-  width: 26px;
-  margin-left: -13px;
+  width: calc(26px * var(--m-unscale));
+  transform: translateX(-50%);
 }
 
 .m-gutter.axis-y {
-  height: 26px;
-  margin-top: -13px;
+  height: calc(26px * var(--m-unscale));
+  transform: translateY(-50%);
 }
 
 /* The touch area of the grip. The visible part is drawn inside it. */
@@ -444,7 +444,7 @@ html.mobile-layout body {
   display: flex;
   align-items: center;
   justify-content: center;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(var(--m-unscale));
 }
 
 .m-gutter-grip.axis-x {
