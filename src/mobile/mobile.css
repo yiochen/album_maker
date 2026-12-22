@@ -307,6 +307,91 @@ html.mobile-layout body {
   z-index: 3;
 }
 
+/* `--m-unscale` cancels the zoom of the whole-spread view. */
+.m-element.chosen {
+  outline: calc(2.5px * var(--m-unscale)) solid var(--m-accent);
+}
+
+.m-element.lifted {
+  background: rgb(255 255 255 / 0.6);
+}
+
+.m-element.drop-target {
+  outline: calc(4px * var(--m-unscale)) solid var(--m-accent);
+  outline-offset: calc(-4px * var(--m-unscale));
+  background: rgb(47 111 237 / 0.22);
+}
+
+.m-stage-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  touch-action: none;
+}
+
+/* Actions next to the selected element */
+.m-pill-anchor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.m-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--m-ink);
+  color: #fff;
+  box-shadow: 0 6px 20px rgb(30 41 59 / 0.3);
+  pointer-events: auto;
+  animation: m-fade-in 0.12s;
+}
+
+.m-pill-actions {
+  display: flex;
+}
+
+.m-app .m-pill button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 11px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.m-app .m-pill button:active {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.m-pill p {
+  margin: 0;
+  padding: 2px 10px 6px;
+  font-size: 12px;
+  color: #ffd9a0;
+}
+
+/* The photo under the finger while swapping */
+.m-swap-ghost {
+  position: absolute;
+  z-index: 6;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 0 0 3px #fff, 0 10px 26px rgb(30 41 59 / 0.4);
+  transform: translate(-50%, -75%) rotate(-4deg);
+  pointer-events: none;
+}
+
 .m-app .m-add-photos {
   position: absolute;
   inset: 0;
@@ -808,6 +893,7 @@ html.mobile-layout body {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: max-content;
   max-width: calc(100% - 32px);
   padding: 4px 16px;
   min-height: 44px;
@@ -826,6 +912,128 @@ html.mobile-layout body {
   margin-right: -10px;
   font-weight: 600;
   color: #a9c6ff;
+}
+
+/* Text and style sheets */
+.m-section {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--m-muted);
+}
+
+.m-text-field .ProseMirror {
+  min-height: 48px;
+  max-height: 96px;
+  margin-bottom: 10px;
+  padding: 11px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-paper);
+  font-size: 16px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.m-text-field .ProseMirror:focus {
+  outline: 2px solid var(--m-accent);
+  outline-offset: -1px;
+}
+
+.m-text-field .ProseMirror p {
+  margin: 0;
+}
+
+/* The page above shows the real size and color. White or huge text would be useless in here. */
+.m-text-field .ProseMirror span {
+  font-size: inherit !important;
+  color: inherit !important;
+}
+
+.m-text-tools {
+  display: flex;
+  gap: 8px;
+}
+
+.m-text-tools .m-chip {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 48px;
+}
+
+.m-tool-gap {
+  flex: 1;
+}
+
+.m-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.m-slider input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  accent-color: var(--m-accent);
+}
+
+.m-slider output {
+  min-width: 42px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.m-swatches {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin: 0 -6px;
+  scrollbar-width: none;
+}
+
+.m-app .m-swatches button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+}
+
+.m-swatches span {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(30 41 59 / 0.2);
+}
+
+.m-swatches .chosen span {
+  box-shadow: inset 0 0 0 1px rgb(30 41 59 / 0.2), 0 0 0 2px #fff, 0 0 0 4.5px var(--m-accent);
+}
+
+.m-shadow-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.m-shadow-choice span {
+  width: 18px;
+  height: 18px;
+  background: #fff;
+  border: 1px solid var(--m-line);
+}
+
+.m-app .m-button.m-wide {
+  width: 100%;
+  margin-top: 6px;
 }
 
 @keyframes m-fade-in {

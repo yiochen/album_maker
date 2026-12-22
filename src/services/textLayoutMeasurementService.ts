@@ -10,6 +10,12 @@ interface MeasureTextRunsOptions {
     boxHeightPx: number;
 }
 
+export interface MeasuredText {
+    runs: TextRun[];
+    /** Height that fits the text. Never less than the given box height. */
+    heightPx: number;
+}
+
 const waitNextFrame = (): Promise<void> =>
     new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
 
@@ -65,9 +71,19 @@ class TextLayoutMeasurementService {
         this.editor = editor;
     }
 
+    /** Lays out text in a box of fixed size. */
     async measureRuns(options: MeasureTextRunsOptions): Promise<TextRun[]> {
+        return (await this.measure(options, false)).runs;
+    }
+
+    /** Lays out text in a box that gets taller when the text needs it. */
+    async measureGrowingBox(options: MeasureTextRunsOptions): Promise<MeasuredText> {
+        return this.measure(options, true);
+    }
+
+    private async measure(options: MeasureTextRunsOptions, canGrow: boolean): Promise<MeasuredText> {
         this.ensureInitialized();
-        if (!this.editor || !this.hostEl) return options.content.runs;
+        if (!this.editor || !this.hostEl) return { runs: options.content.runs, heightPx: options.boxHeightPx };
 
         const doc = textContentToTiptapDoc(options.content);
         const verticalAlign = options.content.placeholderVerticalAlign ?? 'top';
@@ -97,6 +113,10 @@ class TextLayoutMeasurementService {
         await waitNextFrame();
 
         const editorEl = this.editor.view.dom as HTMLElement;
+        const heightPx = canGrow
+            ? Math.max(options.boxHeightPx, Math.ceil(editorEl.scrollHeight))
+            : options.boxHeightPx;
+        if (canGrow) this.hostEl.style.height = `${heightPx}px`;
         const runs = buildTextRunsFromEditorDOM({
             editorEl,
             hostEl: this.hostEl,
@@ -110,7 +130,7 @@ class TextLayoutMeasurementService {
             activeElementBefore.focus();
         }
 
-        return runs;
+        return { runs, heightPx };
     }
 
     dispose() {

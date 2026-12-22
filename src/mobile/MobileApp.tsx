@@ -4,11 +4,13 @@ import { LoadingScreen } from '../components/LoadingScreen';
 import { useAutoSave } from '../hooks/useAutoSave';
 import { useAlbumStore } from '../states/albumStore';
 import { Toast } from './components/Toast';
+import { useVisibleArea } from './useVisibleArea';
 import './mobile.css';
 
 /** Frame shared by every phone screen. It outlives navigation between them, so saving lives here. */
 export const MobileApp: React.FC = () => {
     useAutoSave();
+    const visibleArea = useVisibleArea();
     const hasAlbum = useAlbumStore((state) => !!state.album);
 
     // Stops pull-to-refresh and overscroll glow, which would fight with the page gestures.
@@ -20,7 +22,11 @@ export const MobileApp: React.FC = () => {
     if (!hasAlbum) return <LoadingScreen message="No album is open" showSpinner={false} />;
 
     return (
-        <div className="m-app" data-testid="mobile-app">
+        <div
+            className="m-app"
+            style={visibleArea ? { height: visibleArea.height, transform: `translateY(${visibleArea.top}px)` } : undefined}
+            data-testid="mobile-app"
+        >
             <Outlet />
             <Toast />
         </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { DOUBLE_TAP_DISTANCE_PX, DOUBLE_TAP_MS, TAP_SLOP_PX } from './constants';
+import { DOUBLE_TAP_DISTANCE_PX, DOUBLE_TAP_MS, LONG_PRESS_MS, TAP_SLOP_PX } from './constants';
 
 export interface GesturePoint {
     /** Viewport position in CSS px. */
@@ -29,6 +29,8 @@ export interface CanvasGestureHandlers {
     /** Fires for the first tap of a double tap too, so single taps respond at once. */
     onTap?: (point: GesturePoint) => void;
     onDoubleTap?: (point: GesturePoint) => void;
+    /** Return true to pick something up. The finger then drags it, without an `onDragStart`. */
+    onLongPress?: (point: GesturePoint) => boolean;
     onDragStart?: (start: GesturePoint) => void;
     onDragMove?: (update: DragUpdate) => void;
     /** `cancelled` means the gesture should be dropped: the system took the touch, or a second finger landed. */
@@ -58,10 +60,13 @@ export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGes
     /** Whether anything but a tap happened since the first finger touched down. */
     const didMoveRef = useRef(false);
     const lastTapRef = useRef<{ x: number; y: number; time: number } | null>(null);
+    const longPressTimerRef = useRef<number | undefined>(undefined);
 
     useEffect(() => {
         handlersRef.current = handlers;
     }, [handlers]);
+
+    useEffect(() => () => window.clearTimeout(longPressTimerRef.current), []);
 
     useEffect(() => {
         if (!stage) return;
@@ -104,6 +109,7 @@ export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGes
         const finger = fingers.get(e.pointerId);
         if (!finger) return;
         fingers.delete(e.pointerId);
+        window.clearTimeout(longPressTimerRef.current);
 
         if (activeIdRef.current === e.pointerId) {
             activeIdRef.current = null;
@@ -133,12 +139,19 @@ export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGes
                 isDraggingRef.current = false;
                 didMoveRef.current = false;
             }
+            window.clearTimeout(longPressTimerRef.current);
             e.currentTarget.setPointerCapture(e.pointerId);
             const point = { x: e.clientX, y: e.clientY };
             fingers.set(e.pointerId, { ...point, start: { ...point, target: e.target as Element } });
 
             if (fingers.size === 1) {
                 activeIdRef.current = e.pointerId;
+                const { start } = fingers.get(e.pointerId)!;
+                longPressTimerRef.current = window.setTimeout(() => {
+                    if (!handlersRef.current.onLongPress?.(start)) return;
+                    isDraggingRef.current = true;
+                    didMoveRef.current = true;
+                }, LONG_PRESS_MS);
                 return;
             }
             const active = activeIdRef.current === null ? undefined : fingers.get(activeIdRef.current);
@@ -175,6 +188,7 @@ export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGes
             const update = toUpdate(finger);
             if (!isDraggingRef.current) {
                 if (Math.hypot(update.dx, update.dy) <= TAP_SLOP_PX) return;
+                window.clearTimeout(longPressTimerRef.current);
                 isDraggingRef.current = true;
                 didMoveRef.current = true;
                 handlersRef.current.onDragStart?.(finger.start);
@@ -183,5 +197,9 @@ export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGes
         },
         onPointerUp: (e: React.PointerEvent) => lift(e, false),
         onPointerCancel: (e: React.PointerEvent) => lift(e, true),
+        // Chrome's own long press would take the touch away.
+        onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+        // The mouse events that follow a tap must not take the focus from a field the tap opened.
+        onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
     };
 };

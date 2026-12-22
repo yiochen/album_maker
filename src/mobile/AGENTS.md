@@ -6,7 +6,7 @@ The phone layout: its own screens and components on top of the same stores, comm
 ## Structure
 - **`MobileApp.tsx`**: Frame shared by all phone screens. Mounts `useAutoSave`, so it must stay mounted while moving between them.
 - **`storyboard/`** (`/m`): Grid of spreads, spread actions, album switching.
-- **`spread/`** (`/m/spread/:spreadId`): Page-by-page editing. `viewLayout.ts` holds all geometry of the spread strip. `PhotoSheet` places one photo or makes a page from several, `LayoutSheet` changes the page's layout, and `usePageEditing` has the page-wide edits behind both. `useCrop` with `CropOverlay` and `CropBar` is crop mode; `cropMath.ts` has its math. `gutters.ts` finds the lines between neighbouring photos from their boxes, since nothing about the layout is stored, and moves them.
+- **`spread/`** (`/m/spread/:spreadId`): Page-by-page editing. `viewLayout.ts` holds all geometry of the spread strip. `PhotoSheet` places one photo or makes a page from several, `LayoutSheet` changes the page's layout, and `usePageEditing` has the page-wide edits behind both. `useCrop` with `CropOverlay` and `CropBar` is crop mode; `cropMath.ts` has its math. `gutters.ts` finds the lines between neighbouring photos from their boxes, since nothing about the layout is stored, and moves them. `useElementDrag` handles everything that can be dragged on a page: those lines, text, and photos being swapped. `ContextPill` has the actions of the selected element, and `elementEdits.ts` the edits behind them. `useTextDraft` with `TextSheet` edits text; `StyleSheet` styles a photo and `PageStyleSheet` the background.
 - **`gestures/`**: Pointer Events turned into taps, double taps, drags, pinches and long presses.
 - **`components/`**: `BottomSheet`, `Toast`, `PagePreview` (DOM drawing of a page, for thumbnails of layouts) and other shared pieces.
 - **`mobile.css`**: All styles. Class names start with `m-`. Check that state classes such as `active` have no bare rule in `src/index.css`, which is loaded too.
@@ -20,14 +20,17 @@ The phone layout: its own screens and components on top of the same stores, comm
 - **Do** make touch targets at least 44 CSS px, and inputs at least 16px so Chrome does not zoom the page.
 - Fabric only draws here (`SpreadCanvas` uses a `StaticCanvas`). Touches go through `useCanvasGestures`, never through Fabric's own events.
 - `useCanvasGestures` cancels `touchmove` on the stage. Without that, Chrome drops the click of a tap made right after a quick swipe.
-- During a drag or pinch, change a local draft and save it once in `onGestureEnd`. That makes the gesture one undo step.
+- During a drag or pinch, change a local draft and save it once in `onGestureEnd`. That makes the gesture one undo step. Text editing works the same way: `useTextDraft` saves once when the sheet closes, or when the app goes to the background.
 - Do not let anything change the stage's height while fingers are on it. The page would move under them.
 - `ElementTargets` puts an invisible box over every drawn element. Use `target.closest('[data-element-id]')` for hit testing.
 - A layout change keeps photos in order and keeps written text (`layoutPageWithPhotos`). Say so in a toast with Undo when photos are dropped.
+- Text lines are broken by `textLayoutMeasurementService`, the same layout as on desktop. Never store text runs that it has not measured.
+- The app shrinks to `visualViewport` while the keyboard is open (`useVisibleArea`). Buttons next to a text field need `preventDefault` on `mousedown`, or tapping them closes the keyboard.
+- Delete elements by saving the remaining ones with `setElements`. Undoing `deleteElement` puts the element on top of all others.
 - A sheet can open under a finger that is still down. `BottomSheet` ignores the click from that press.
 - New top-level routes need a rewrite in `netlify.toml`. Anything under `/m/` is already covered.
 
 ## Tests
-`e2e/mobile/` runs in the `mobile` Playwright project (Pixel 7). `fixtures.ts` has helpers for real touch input through CDP. Use `reloadAfterSave` instead of `page.reload()` after an edit.
+`e2e/mobile/` runs in the `mobile` Playwright project (Pixel 7). `fixtures.ts` has helpers for real touch input through CDP. Sheets slide and pages move, so call `waitUntilStill` before measuring a position, and `tapElement` for taps on elements. Use `reloadAfterSave` instead of `page.reload()` after an edit.
 
 Restart `npm run dev` before a full run if you edited files while it was up. Some desktop specs import store modules by URL, and after a hot update they get a second, empty copy.
