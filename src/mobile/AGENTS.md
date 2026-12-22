@@ -5,7 +5,7 @@ The phone layout: its own screens and components on top of the same stores, comm
 
 ## Structure
 - **`MobileApp.tsx`**: Frame shared by all phone screens. Mounts `useAutoSave`, so it must stay mounted while moving between them.
-- **`storyboard/`** (`/m`): Grid of spreads, spread actions, album switching.
+- **`storyboard/`** (`/m`): Grid of spreads, spread actions, album switching, page size (`PageSizeSheet`). It offers no unit switch, because the canvas and export treat every page size as inches (`calculateCanvasMaxDimensions`).
 - **`spread/`** (`/m/spread/:spreadId`): Page-by-page editing. `viewLayout.ts` holds all geometry of the spread strip. `PhotoSheet` places one photo or makes a page from several, `LayoutSheet` changes the page's layout, and `usePageEditing` has the page-wide edits behind both. `useCrop` with `CropOverlay` and `CropBar` is crop mode; `cropMath.ts` has its math. `gutters.ts` finds the lines between neighbouring photos from their boxes, since nothing about the layout is stored, and moves them. `useElementDrag` handles everything that can be dragged on a page: those lines, text, and photos being swapped. `ContextPill` has the actions of the selected element, and `elementEdits.ts` the edits behind them. `useTextDraft` with `TextSheet` edits text; `StyleSheet` styles a photo and `PageStyleSheet` the background.
 - **`gestures/`**: Pointer Events turned into taps, double taps, drags, pinches and long presses.
 - **`components/`**: `BottomSheet`, `Toast`, `PagePreview` (DOM drawing of a page, for thumbnails of layouts) and other shared pieces.
@@ -28,6 +28,7 @@ The phone layout: its own screens and components on top of the same stores, comm
 - Do not let anything change the stage's height while fingers are on it. The page would move under them.
 - `ElementTargets` puts an invisible box over every drawn element. Use `target.closest('[data-element-id]')` for hit testing.
 - A layout change keeps photos in order and keeps written text (`layoutPageWithPhotos`). Say so in a toast with Undo when photos are dropped.
+- Text has a fixed size in points, so it needs `fitText` (`textFit.ts`) whenever its box or the page changes size.
 - Text lines are broken by `textLayoutMeasurementService`, the same layout as on desktop. Never store text runs that it has not measured.
 - The app shrinks to `visualViewport` while the keyboard is open (`useVisibleArea`). Styling buttons in the text sheet take the focus on purpose, so the keyboard closes and stays closed. Do not chain `.focus()` in their commands.
 - Delete elements by saving the remaining ones with `setElements`. Undoing `deleteElement` puts the element on top of all others.

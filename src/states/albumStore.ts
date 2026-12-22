@@ -47,7 +47,8 @@ interface AlbumState {
 
     // Command wrappers
     setName: (name: string) => void;
-    setSettings: (settings: Partial<AlbumSettings>) => void;
+    /** `changedElements` replaces the elements with the same IDs in the same undo step. Only used with a new page size. */
+    setSettings: (settings: Partial<AlbumSettings>, changedElements?: PageElement[]) => void;
     addSpread: (index?: number) => void;
     addSpreads: (count?: number, index?: number) => void;
     /** Inserts a copy after the original. Does nothing when the album is at its page limit. */
@@ -101,7 +102,7 @@ export const useAlbumStore = create<AlbumState>((set, get) => {
             syncState();
         },
 
-        setSettings: (settings: Partial<AlbumSettings>) => {
+        setSettings: (settings: Partial<AlbumSettings>, changedElements: PageElement[] = []) => {
             const album = get().album;
             if (!album) return;
             const oldValues: Partial<AlbumSettings> = {};
@@ -109,7 +110,11 @@ export const useAlbumStore = create<AlbumState>((set, get) => {
 
                 setVal(oldValues, key, album.settings[key]);
             }
-            commandManager.execute(new SetSettingsCommand(settings, oldValues));
+            const newElements = new Map(changedElements.map((element) => [element.id, element]));
+            const oldElements = new Map(album.spreads.flatMap(({ elements }) => elements)
+                .filter(({ id }) => newElements.has(id))
+                .map((element) => [element.id, element]));
+            commandManager.execute(new SetSettingsCommand(settings, oldValues, newElements, oldElements));
             syncState();
         },
 

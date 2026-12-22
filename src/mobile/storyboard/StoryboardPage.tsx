@@ -9,6 +9,7 @@ import { useAddSpreads, useAlbum, useAlbumStore, useHasRoomForSpread, useSetName
 import { useSetSelectedPageSide } from '../../states/uiStore';
 import { HistoryButtons } from '../components/HistoryButtons';
 import type { SpreadPageState } from '../spread/SpreadPage';
+import { PageSizeSheet } from './PageSizeSheet';
 import { SpreadActionSheet } from './SpreadActionSheet';
 import { SpreadCard } from './SpreadCard';
 import { showToast } from '../toastStore';
@@ -50,6 +51,7 @@ export const StoryboardPage: React.FC = () => {
         const added = useAlbumStore.getState().album?.spreads.at(-1);
         if (added) open(added.id, 'left');
     };
+    const [isSizeOpen, setIsSizeOpen] = useState(false);
     const closeActions = useCallback(() => setActionSpreadId(null), []);
 
     if (!album) return null;
@@ -87,9 +89,15 @@ export const StoryboardPage: React.FC = () => {
                     </span>
                     <span className="m-button">Pick</span>
                 </button>
-                <p className="m-album-info" data-testid="mobile-album-info">
+                <button
+                    type="button"
+                    className="m-album-info"
+                    onClick={() => setIsSizeOpen(true)}
+                    data-testid="mobile-album-info"
+                >
                     {pageWidth} × {pageHeight} {unit} · {album.spreads.length * 2} pages
-                </p>
+                    <span>Change size</span>
+                </button>
                 <ul className="m-storyboard">
                     {album.spreads.map((spread, index) => (
                         <SpreadCard
@@ -117,6 +125,13 @@ export const StoryboardPage: React.FC = () => {
                     </li>
                 </ul>
             </main>
+            {isSizeOpen && (
+                <PageSizeSheet
+                    settings={album.settings}
+                    elements={album.spreads.flatMap((spread) => spread.elements)}
+                    onClose={() => setIsSizeOpen(false)}
+                />
+            )}
             {actionSpreadId && (
                 <SpreadActionSheet
                     spreadId={actionSpreadId}
