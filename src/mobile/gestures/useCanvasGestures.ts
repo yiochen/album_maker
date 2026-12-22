@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { TAP_SLOP_PX } from './constants';
+import { DOUBLE_TAP_DISTANCE_PX, DOUBLE_TAP_MS, TAP_SLOP_PX } from './constants';
 
 export interface GesturePoint {
     /** Viewport position in CSS px. */
@@ -15,18 +15,34 @@ export interface DragUpdate extends GesturePoint {
     dy: number;
 }
 
-export interface CanvasGestureHandlers {
-    onTap?: (point: GesturePoint) => void;
-    onDragStart?: (start: GesturePoint) => void;
-    onDragMove?: (update: DragUpdate) => void;
-    /** `cancelled` means the system took the touch away, so the gesture should be dropped. */
-    onDragEnd?: (update: DragUpdate, cancelled: boolean) => void;
+/** Change since the previous update. */
+export interface PinchUpdate {
+    scaleBy: number;
+    dx: number;
+    dy: number;
+    /** Midpoint between the fingers, in viewport CSS px. */
+    x: number;
+    y: number;
 }
 
-interface ActiveTouch {
-    pointerId: number;
+export interface CanvasGestureHandlers {
+    /** Fires for the first tap of a double tap too, so single taps respond at once. */
+    onTap?: (point: GesturePoint) => void;
+    onDoubleTap?: (point: GesturePoint) => void;
+    onDragStart?: (start: GesturePoint) => void;
+    onDragMove?: (update: DragUpdate) => void;
+    /** `cancelled` means the gesture should be dropped: the system took the touch, or a second finger landed. */
+    onDragEnd?: (update: DragUpdate, cancelled: boolean) => void;
+    /** Two fingers. When one lifts, the other carries on as a drag. */
+    onPinchMove?: (update: PinchUpdate) => void;
+    /** All fingers are up after at least one drag or pinch. */
+    onGestureEnd?: () => void;
+}
+
+interface Finger {
     start: GesturePoint;
-    isDragging: boolean;
+    x: number;
+    y: number;
 }
 
 /**
@@ -35,7 +51,13 @@ interface ActiveTouch {
  */
 export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGestureHandlers) => {
     const handlersRef = useRef(handlers);
-    const touchRef = useRef<ActiveTouch | null>(null);
+    const fingersRef = useRef(new Map<number, Finger>());
+    /** The finger that taps and drags. Null while pinching. */
+    const activeIdRef = useRef<number | null>(null);
+    const isDraggingRef = useRef(false);
+    /** Whether anything but a tap happened since the first finger touched down. */
+    const didMoveRef = useRef(false);
+    const lastTapRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
     useEffect(() => {
         handlersRef.current = handlers;
@@ -53,47 +75,113 @@ export const useCanvasGestures = (stage: HTMLElement | null, handlers: CanvasGes
         return () => stage.removeEventListener('touchmove', preventFling);
     }, [stage]);
 
-    const toUpdate = (e: React.PointerEvent, touch: ActiveTouch): DragUpdate => ({
-        x: e.clientX,
-        y: e.clientY,
-        target: touch.start.target,
-        dx: e.clientX - touch.start.x,
-        dy: e.clientY - touch.start.y,
+    const toUpdate = ({ start, x, y }: Finger): DragUpdate => ({
+        x,
+        y,
+        target: start.target,
+        dx: x - start.x,
+        dy: y - start.y,
     });
+
+    const endDrag = (finger: Finger, cancelled: boolean) => {
+        if (!isDraggingRef.current) return;
+        isDraggingRef.current = false;
+        handlersRef.current.onDragEnd?.(toUpdate(finger), cancelled);
+    };
+
+    const tap = (point: GesturePoint, time: number) => {
+        const last = lastTapRef.current;
+        const isDouble = last !== null
+            && time - last.time < DOUBLE_TAP_MS
+            && Math.hypot(point.x - last.x, point.y - last.y) < DOUBLE_TAP_DISTANCE_PX;
+        lastTapRef.current = isDouble ? null : { x: point.x, y: point.y, time };
+        if (isDouble && handlersRef.current.onDoubleTap) handlersRef.current.onDoubleTap(point);
+        else handlersRef.current.onTap?.(point);
+    };
+
+    const lift = (e: React.PointerEvent, cancelled: boolean) => {
+        const fingers = fingersRef.current;
+        const finger = fingers.get(e.pointerId);
+        if (!finger) return;
+        fingers.delete(e.pointerId);
+
+        if (activeIdRef.current === e.pointerId) {
+            activeIdRef.current = null;
+            if (isDraggingRef.current) endDrag(finger, cancelled);
+            else if (!cancelled && !didMoveRef.current) tap(finger.start, e.timeStamp);
+        }
+        if (fingers.size === 1) {
+            const [[id, remaining]] = fingers;
+            remaining.start = { ...remaining.start, x: remaining.x, y: remaining.y };
+            activeIdRef.current = id;
+            isDraggingRef.current = true;
+            handlersRef.current.onDragStart?.(remaining.start);
+        }
+        if (fingers.size === 0 && didMoveRef.current) {
+            didMoveRef.current = false;
+            handlersRef.current.onGestureEnd?.();
+        }
+    };
 
     return {
         onPointerDown: (e: React.PointerEvent) => {
-            if (!e.isPrimary || e.button !== 0) return;
-            touchRef.current = {
-                pointerId: e.pointerId,
-                start: { x: e.clientX, y: e.clientY, target: e.target as Element },
-                isDragging: false,
-            };
+            if (e.button !== 0) return;
+            const fingers = fingersRef.current;
+            // A lift can go missing, for example when the element is replaced under the finger.
+            if (e.isPrimary) {
+                fingers.clear();
+                isDraggingRef.current = false;
+                didMoveRef.current = false;
+            }
             e.currentTarget.setPointerCapture(e.pointerId);
+            const point = { x: e.clientX, y: e.clientY };
+            fingers.set(e.pointerId, { ...point, start: { ...point, target: e.target as Element } });
+
+            if (fingers.size === 1) {
+                activeIdRef.current = e.pointerId;
+                return;
+            }
+            const active = activeIdRef.current === null ? undefined : fingers.get(activeIdRef.current);
+            activeIdRef.current = null;
+            didMoveRef.current = true;
+            if (active) endDrag(active, true);
         },
         onPointerMove: (e: React.PointerEvent) => {
-            const touch = touchRef.current;
-            if (!touch || touch.pointerId !== e.pointerId) return;
-            const update = toUpdate(e, touch);
-            if (!touch.isDragging) {
+            const fingers = fingersRef.current;
+            const finger = fingers.get(e.pointerId);
+            if (!finger) return;
+
+            if (fingers.size === 2) {
+                const other = [...fingers.values()].find((candidate) => candidate !== finger)!;
+                const before = Math.hypot(finger.x - other.x, finger.y - other.y);
+                const dx = (e.clientX - finger.x) / 2;
+                const dy = (e.clientY - finger.y) / 2;
+                finger.x = e.clientX;
+                finger.y = e.clientY;
+                const after = Math.hypot(finger.x - other.x, finger.y - other.y);
+                handlersRef.current.onPinchMove?.({
+                    scaleBy: before > 0 ? after / before : 1,
+                    dx,
+                    dy,
+                    x: (finger.x + other.x) / 2,
+                    y: (finger.y + other.y) / 2,
+                });
+                return;
+            }
+
+            finger.x = e.clientX;
+            finger.y = e.clientY;
+            if (activeIdRef.current !== e.pointerId) return;
+            const update = toUpdate(finger);
+            if (!isDraggingRef.current) {
                 if (Math.hypot(update.dx, update.dy) <= TAP_SLOP_PX) return;
-                touch.isDragging = true;
-                handlersRef.current.onDragStart?.(touch.start);
+                isDraggingRef.current = true;
+                didMoveRef.current = true;
+                handlersRef.current.onDragStart?.(finger.start);
             }
             handlersRef.current.onDragMove?.(update);
         },
-        onPointerUp: (e: React.PointerEvent) => {
-            const touch = touchRef.current;
-            if (!touch || touch.pointerId !== e.pointerId) return;
-            touchRef.current = null;
-            if (touch.isDragging) handlersRef.current.onDragEnd?.(toUpdate(e, touch), false);
-            else handlersRef.current.onTap?.(touch.start);
-        },
-        onPointerCancel: (e: React.PointerEvent) => {
-            const touch = touchRef.current;
-            if (!touch || touch.pointerId !== e.pointerId) return;
-            touchRef.current = null;
-            if (touch.isDragging) handlersRef.current.onDragEnd?.(toUpdate(e, touch), true);
-        },
+        onPointerUp: (e: React.PointerEvent) => lift(e, false),
+        onPointerCancel: (e: React.PointerEvent) => lift(e, true),
     };
 };

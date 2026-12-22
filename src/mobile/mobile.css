@@ -231,10 +231,15 @@ html.mobile-layout body {
 }
 
 /* Spread view */
-.m-stage {
+.m-stage-area {
   position: relative;
   flex: 1;
   min-height: 0;
+}
+
+.m-stage {
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   background: var(--m-table);
   touch-action: none;
@@ -330,6 +335,84 @@ html.mobile-layout body {
   gap: 4px;
   height: 68px;
   font-size: 12px;
+}
+
+/* Crop mode */
+.m-crop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  background: rgb(232 229 223 / 0.78);
+  touch-action: none;
+  animation: m-fade-in 0.2s;
+}
+
+.m-crop-element,
+.m-crop-ghost,
+.m-crop-frame {
+  position: absolute;
+}
+
+.m-crop-ghost {
+  opacity: 0.32;
+}
+
+.m-crop-ghost img,
+.m-crop-frame img {
+  pointer-events: none;
+}
+
+.m-crop-border {
+  position: absolute;
+  inset: 0;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgb(47 111 237 / 0.65);
+}
+
+.m-crop-frame {
+  overflow: hidden;
+}
+
+.m-crop-bar {
+  position: relative;
+  z-index: 6;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 69px;
+  padding: 10px 12px;
+  background: #fff;
+  border-top: 1px solid var(--m-line);
+}
+
+/* Floats, because taking up space would move the photo under the fingers. */
+.m-crop-bar .m-hint {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 6px rgb(30 41 59 / 0.2);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.m-crop-bar input {
+  flex: 1;
+  min-width: 60px;
+  height: 44px;
+  accent-color: var(--m-accent);
+  touch-action: none;
+}
+
+.m-app .m-crop-bar .m-button {
+  flex: none;
+  min-height: 44px;
 }
 
 /* Bottom sheet */
