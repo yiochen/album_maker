@@ -174,6 +174,9 @@ test('changes to a deleted album that another device has changed too stay in the
   await expect.poll(() => listAlbumNames(page)).toContain('Both');
   await openTrash(page);
   await expect(trashRow(page, 'Both (conflict copy)')).toContainText('only on this device');
+  await trashRow(page, 'Both (conflict copy)').getByTestId('trash-restore').click();
+  await expect.poll(async () => (await getServerAlbums(user)).map(({ name, frames, deleted_at }) => [name, frames, deleted_at]))
+    .toEqual([['Both', 1, null], ['Both (conflict copy)', 2, null]]);
 });
 
 test('photos that the server has deleted are deleted on the device, or uploaded again if they are needed', async ({ user, openDevice }) => {

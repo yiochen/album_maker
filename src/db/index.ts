@@ -197,6 +197,11 @@ export const hasUnsyncedChanges = (sync: AlbumSyncRecord): boolean => (
     !!sync.isDeleted || sync.localVersion !== sync.syncedVersion
 );
 
+/** For an album that the server does not have yet. */
+const newSyncRecord = (albumId: string, ownerId: string): AlbumSyncRecord => (
+    { albumId, ownerId, rev: 0, localVersion: crypto.randomUUID(), unconfirmedVersions: [] }
+);
+
 // Helper functions for the trash on this device
 export const trashDB = {
     async get(id: string): Promise<TrashRecord | undefined> {
@@ -221,11 +226,7 @@ export const trashDB = {
             if (await db.albums.get(id)) {
                 const copy = toCopy(data);
                 await db.albums.put(copy);
-                if (syncThen) {
-                    await db.albumSync.put({
-                        albumId: copy.id, ownerId: syncThen.ownerId, rev: 0, localVersion: crypto.randomUUID(), unconfirmedVersions: [],
-                    });
-                }
+                if (syncThen) await db.albumSync.put(newSyncRecord(copy.id, syncThen.ownerId));
                 return true;
             }
             await db.albums.put({ id, name, data, lastModified, origin });
@@ -313,10 +314,13 @@ export const albumSyncDB = {
      */
     async finishDeletion(albumId: string, toCopy?: (data: string) => AlbumRecord): Promise<void> {
         await db.transaction('rw', db.albumSync, db.trash, async () => {
-            const trashed = await db.trash.get(albumId);
+            const [trashed, sync] = await Promise.all([db.trash.get(albumId), db.albumSync.get(albumId)]);
             await db.albumSync.delete(albumId);
             await db.trash.delete(albumId);
-            if (trashed && toCopy) await db.trash.put({ ...toCopy(trashed.data), deletedAt: trashed.deletedAt });
+            if (!trashed || !toCopy) return;
+            const copy = toCopy(trashed.data);
+            // Synced like any other album once it is restored.
+            await db.trash.put({ ...copy, deletedAt: trashed.deletedAt, ...(sync && { sync: newSyncRecord(copy.id, sync.ownerId) }) });
         });
     },
 
