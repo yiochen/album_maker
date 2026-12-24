@@ -107,10 +107,13 @@ test('after a failed sign-in on a phone, the message does not cover the button t
   await page.waitForURL('**/auth/v1/authorize**');
 });
 
-test('albums from before signing in stay on the device', async ({ user, openDevice }) => {
+test('albums from before signing in stay on the device unless the user uploads them', async ({ user, openDevice }) => {
   const { page } = await openDevice(null);
   await createAlbum(page, 'Before');
+  await addFrame(page);
+  await page.waitForTimeout(1500); // Saved
   await signInOn(page, user);
+  await page.getByTestId('local-upload-later').click();
   await expectStatus(page, 'local');
   await addFrame(page);
   await createAlbum(page, 'After');

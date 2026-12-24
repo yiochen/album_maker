@@ -26,6 +26,17 @@ async function toStoredDocument(remote: RemoteAlbum): Promise<{ name: string; da
     return { name: album.name, data: JSON.stringify(album) };
 }
 
+/** The database orders keys in its own way, and opening an album can change its date. */
+const toComparable = (album: unknown): string => JSON.stringify(album, (key, value: unknown) => {
+    if (key === 'updatedAt') return undefined;
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)));
+});
+
+const isSameAlbum = async (local: unknown, remote: unknown): Promise<boolean> => (
+    toComparable(await parseAlbumDocument(local)) === toComparable(await parseAlbumDocument(remote))
+);
+
 /** Returns the name of the conflict copy, if it took one. */
 async function pushChanges(ownerId: string, albumId: string): Promise<string | null> {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -41,6 +52,11 @@ async function pushChanges(ownerId: string, albumId: string): Promise<string | n
         if (!current.isDeleted && current.version && sync.unconfirmedVersions.includes(current.version)) {
             await albumSyncDB.confirmSave(albumId, current.rev, current.version);
             continue;
+        }
+        // The first upload of an album that the server already has just like this.
+        if (sync.rev === 0 && !current.isDeleted && await isSameAlbum(JSON.parse(data), current.data)) {
+            await albumSyncDB.confirmSave(albumId, current.rev, sync.localVersion);
+            return null;
         }
         const remote = current.isDeleted
             ? null
@@ -75,7 +91,7 @@ export async function syncAlbums(ownerId: string): Promise<SyncResult> {
     };
 
     for (const sync of await albumSyncDB.getAll(ownerId)) {
-        if (!hasUnsyncedChanges(sync)) continue;
+        if (!hasUnsyncedChanges(sync) || (sync.upload === 'photos' && !sync.isDeleted)) continue;
         await attempt(sync.albumId, async () => {
             if (sync.isDeleted) {
                 await pushDeletion(sync);
@@ -103,7 +119,7 @@ export async function syncAlbums(ownerId: string): Promise<SyncResult> {
     // Conflict copies are new albums, which the loop above has not seen.
     if (result.conflictCopies.length > 0) {
         for (const sync of await albumSyncDB.getAll(ownerId)) {
-            if (sync.rev > 0 || sync.isDeleted || result.failedAlbumIds.includes(sync.albumId)) continue;
+            if (sync.rev > 0 || sync.isDeleted || sync.upload === 'photos' || result.failedAlbumIds.includes(sync.albumId)) continue;
             await attempt(sync.albumId, async () => {
                 await pushChanges(ownerId, sync.albumId);
             });

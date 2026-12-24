@@ -10,17 +10,29 @@ export interface Account {
 
 export type AlbumSyncStatus = 'synced' | 'syncing' | 'waiting' | 'failed' | 'local';
 
+export interface LocalUploadProgress {
+    albumCount: number;
+    photoCount: number;
+    bytes: number;
+    /** Photos that were given up after some attempts. */
+    failedCount: number;
+    isWaitingForWifi: boolean;
+}
+
 interface SyncState {
     /** Null when signed out. */
     account: Account | null;
     /** `waiting`: the server can't be reached, and the next attempt is scheduled. */
     phase: 'idle' | 'syncing' | 'waiting';
     /** Albums that are synced with this account, and whether the server has their latest version. */
-    albums: Record<string, { isSynced: boolean }>;
+    albums: Record<string, { isSynced: boolean; isAwaitingPhotos?: boolean }>;
     failedAlbumIds: string[];
     /** Synced albums with photos that are not on the server. */
     photoUploads: Record<string, { pendingCount: number; failedCount: number }>;
     uploadPhase: 'idle' | 'uploading' | 'waiting';
+    /** Progress of uploading albums from before signing in. Null if there is nothing to upload. */
+    localUpload: LocalUploadProgress | null;
+    isLocalUploadOpen: boolean;
     /** Whether the server stores photos. Null until it has said so. */
     arePhotosSynced: boolean | null;
     /** Changes when photos have arrived on the server that could not be shown before. */
@@ -40,6 +52,8 @@ export const useSyncStore = create<SyncState>((set) => ({
     failedAlbumIds: [],
     photoUploads: {},
     uploadPhase: 'idle',
+    localUpload: null,
+    isLocalUploadOpen: false,
     arePhotosSynced: null,
     imageVersion: 0,
     listVersion: 0,
@@ -58,11 +72,14 @@ export const useAlbumListVersion = () => useSyncStore((state) => state.listVersi
 
 /** Select how an album is synced, or null when signed out */
 export const useAlbumSyncStatus = (albumId: string | undefined): AlbumSyncStatus | null => (
-    useSyncStore(({ account, phase, albums, failedAlbumIds, photoUploads, uploadPhase, arePhotosSynced }) => {
+    useSyncStore(({ account, phase, albums, failedAlbumIds, photoUploads, uploadPhase, arePhotosSynced, localUpload }) => {
         if (!account || !albumId) return null;
         const album = albums[albumId];
         if (!account.isEnabled || !album) return 'local';
         if (failedAlbumIds.includes(albumId)) return 'failed';
+        if (album.isAwaitingPhotos) {
+            return localUpload?.isWaitingForWifi || uploadPhase === 'waiting' ? 'waiting' : 'syncing';
+        }
         const photos = arePhotosSynced === false ? undefined : photoUploads[albumId];
         if (album.isSynced && photos) {
             if (photos.pendingCount === 0) return 'failed';
@@ -75,8 +92,13 @@ export const useAlbumSyncStatus = (albumId: string | undefined): AlbumSyncStatus
 
 /** Select the upload progress of an album's photos, or null if nothing is left to upload */
 export const useAlbumPhotoUploads = (albumId: string | undefined) => (
-    useSyncStore(useShallow(({ arePhotosSynced, photoUploads, uploadPhase }) => {
+    useSyncStore(useShallow(({ albums, arePhotosSynced, photoUploads, uploadPhase, localUpload }) => {
         const uploads = albumId && arePhotosSynced ? photoUploads[albumId] : undefined;
-        return uploads ? { ...uploads, isWaiting: uploadPhase === 'waiting' } : null;
+        if (!uploads) return null;
+        const isWaitingForWifi = !!albums[albumId!]?.isAwaitingPhotos && !!localUpload?.isWaitingForWifi;
+        return { ...uploads, waitingFor: uploadPhase === 'waiting' ? 'a connection' : isWaitingForWifi ? 'Wi-Fi' : null };
     }))
 );
+
+/** Add to what the user should know, without replacing what they have not dismissed yet */
+export const addNotice = (text: string) => useSyncStore.setState(({ notice }) => ({ notice: notice ? `${notice} ${text}` : text }));

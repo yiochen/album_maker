@@ -1,113 +1,19 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import JSZip from 'jszip';
-import { devices, type Page } from 'playwright/test';
-import sharp, { type Sharp } from 'sharp';
+import { devices } from 'playwright/test';
+import sharp from 'sharp';
 import { getStorage } from '../../netlify/lib/storage';
 import { dragFirstPoolImageToCanvas, openImagePool, openNonImagePanel } from '../fixtures';
 import {
-  addFrame, admin, createAlbum, createUser, expect, expectStatus, focusWindow, listAlbumNames, openAlbum, renewSession, signInOn,
+  addFrame, createAlbum, createUser, expect, expectStatus, focusWindow, listAlbumNames, openAlbum, renewSession, signInOn,
   test, type TestUser,
 } from './fixtures';
+import { idOf, createPhoto, createPng, pickPhoto, expectLoaded, sampleCanvas, isQuadrants, readLocalAssets, getServerAssets, expectUploaded, watchUploads } from './photos';
 
 const FUNCTIONS_URL = 'http://localhost:5174/.netlify/functions';
 const phone = devices['Pixel 7'];
-type Rgb = [number, number, number];
-const QUADRANTS = ['#ff0000', '#00ff00', '#0000ff', '#ffff00'];
-
-const idOf = (file: Buffer) => `sha256-${createHash('sha256').update(file).digest('hex')}`;
-
-/** Photo with four differently colored quarters. `accent` makes it a different photo. */
-async function createPhoto(width: number, height: number, accent = 0): Promise<Sharp> {
-  const quarters = await Promise.all(QUADRANTS.map(async (background, index) => ({
-    input: await sharp({ create: { width: width / 2, height: height / 2, channels: 3, background } }).png().toBuffer(),
-    left: (index % 2) * width / 2,
-    top: Math.floor(index / 2) * height / 2,
-  })));
-  const dot = await sharp({ create: { width: 2, height: 2, channels: 3, background: { r: accent, g: 9, b: 9 } } }).png().toBuffer();
-  return sharp({ create: { width, height, channels: 3, background: '#000' } })
-    .composite([...quarters, { input: dot, left: 0, top: 0 }]);
-}
-const createPng = async (width = 2400, height = 1600, accent = 0) => (await createPhoto(width, height, accent)).png().toBuffer();
-
-async function pickPhoto(page: Page, name: string, buffer: Buffer, mimeType = 'image/png'): Promise<void> {
-  await openImagePool(page);
-  await page.getByTestId('source-selector').selectOption('uploaded');
-  await page.getByTestId('file-upload-input').setInputFiles({ name, mimeType, buffer });
-  await expect(page.locator(`[data-testid="pool-image"] img[alt="${name}"]`)).toBeVisible();
-}
-
-const expectLoaded = (page: Page, selector: string, count: number) => expect.poll(() => (
-  page.locator(selector).evaluateAll((images) => images.map((image) => (image as HTMLImageElement).naturalWidth > 0))
-), { timeout: 20_000 }).toEqual(Array(count).fill(true));
-
-/** Colors in the middle of the four quarters of the first photo on the page in the editor. */
-const sampleCanvas = (page: Page): Promise<Rgb[] | null> => page.evaluate(() => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const canvas = (window as any).__FABRIC_CANVAS__;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const photo = canvas?.getObjects().find((object: any) => object.data?.id && object.data.id !== 'seam');
-  if (!photo) return null;
-  const { left, top, width, height } = photo.getBoundingRect();
-  const zoom = canvas.getZoom() * canvas.getRetinaScaling();
-  const context = canvas.lowerCanvasEl.getContext('2d');
-  return [0.25, 0.75].flatMap((y) => [0.25, 0.75].map((x) => (
-    Array.from(context.getImageData((left + width * x) * zoom, (top + height * y) * zoom, 1, 1).data.slice(0, 3))
-  ))) as Rgb[];
-});
-
-const isQuadrants = (samples: Rgb[] | null) => !!samples && samples.every(([r, g, b], index) => {
-  const [red, green, blue] = [1, 3, 5].map((start) => parseInt(QUADRANTS[index].slice(start, start + 2), 16));
-  return Math.abs(r - red) + Math.abs(g - green) + Math.abs(b - blue) < 40;
-});
-
-interface LocalAsset {
-  id: string;
-  sizes: string[];
-  syncedTo?: string[];
-}
-
-/** What this device has stored, without the bytes. */
-const readLocalAssets = (page: Page): Promise<LocalAsset[]> => page.evaluate(async () => {
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('AlbumEditorDB-v1');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  const rows = await new Promise<Record<string, unknown>[]>((resolve, reject) => {
-    const request = db.transaction('assets').objectStore('assets').getAll();
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  db.close();
-  return rows.map((row) => ({
-    id: row.id as string,
-    sizes: ['original', 'pickedFile', 'preview', 'thumb'].filter((size) => row[size] instanceof Blob),
-    syncedTo: row.syncedTo as string[] | undefined,
-  }));
-});
-
-const getServerAssets = async (user: TestUser) => (
-  (await admin.from('assets').select('id, status, mime_type, width, height, bytes').eq('owner_id', user.id).throwOnError()).data!
-);
-
-/** The photo is on the server, and the app says so. */
-async function expectUploaded(page: Page, photo: Buffer): Promise<void> {
-  await expect.poll(async () => (
-    (await readLocalAssets(page)).find(({ id }) => id === idOf(photo))?.syncedTo?.length
-  ), { timeout: 30_000 }).toBe(1);
-  await expectStatus(page, 'synced');
-  await expect(page.getByTestId('photo-upload-status')).toHaveCount(0);
-}
-
-function watchUploads(page: Page): string[] {
-  const uploads: string[] = [];
-  page.on('request', (request) => {
-    if (request.method() === 'PUT') uploads.push(request.url());
-  });
-  return uploads;
-}
 
 const call = (name: string, body: object, token?: string) => fetch(`${FUNCTIONS_URL}/${name}`, {
   method: 'POST',
@@ -438,6 +344,7 @@ test('clearing the device removes synced photos, and they come back', async ({ u
   await createAlbum(page, 'Mine');
   await pickPhoto(page, 'mine.png', mine);
   await signInOn(page, user);
+  await page.getByTestId('local-upload-later').click();
   await createAlbum(page, 'Synced');
   const synced = await createPng(300, 200, 2);
   await pickPhoto(page, 'synced.png', synced);
