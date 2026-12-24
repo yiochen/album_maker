@@ -13,7 +13,7 @@ import type { PageElement, PoolImage, TextContent } from '../types';
 import { isImageElement } from '../types';
 import { useAddElement, useUpdateElement, useDeleteElement, useAlbumSettings, useAlbumSpreads } from '../states/albumStore';
 import { useSetSelectedElementId, useSetSelectedPageId, useSetEditingTextElementId } from '../states/uiStore';
-import { calculateThumbnailSize } from '../utils/imageUtils';
+import { calculateThumbnailSize } from '../utils/assetSizes';
 import { APP_CONFIG } from '../config';
 import { DEFAULT_FONT } from '../utils/fonts';
 import type { ShapePreset } from '../utils/shapePresets';

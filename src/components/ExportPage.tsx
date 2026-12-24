@@ -174,7 +174,7 @@ export const ExportPage: React.FC = () => {
             const content = await zip.generateAsync({ type: 'blob' });
             saveAs(content, `${zipName}.zip`);
             if (failedFiles.length > 0) {
-                setErrorMessage(`The ZIP is incomplete. These files could not be created: ${failedFiles.sort().join(', ')}. Retry, or export fewer pages at a time.`);
+                setErrorMessage(`The ZIP is incomplete. These files could not be created: ${failedFiles.sort().join(', ')}. Check your connection and retry, or export fewer pages at a time.`);
             }
 
         } catch (err) {

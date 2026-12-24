@@ -10,7 +10,7 @@ A web-based photo album editor built with React + TypeScript. It provides a Goog
 - **Build Tool**: Vite
 - **State Management**: Zustand
 - **Database**: IndexedDB via Dexie.js
-- **Server** (optional): Supabase (Google sign-in, Postgres) and Netlify Functions
+- **Server** (optional): Supabase (Google sign-in, Postgres), Cloudflare R2 (photos) and Netlify Functions
 - **Canvas**: Fabric.js v7 (editor view), native OffscreenCanvas 2D (worker export)
 - **Styling**: Vanilla CSS with design tokens
 - **Testing**: Playwright (E2E + visual snapshots)
@@ -30,7 +30,7 @@ The app is organized into modular layers. Always consult the nearest `AGENTS.md`
 - **[Workers](src/workers/AGENTS.md)**: Export processor and Google Photos import running off main thread.
 - **[Sources](src/sources/AGENTS.md)**: Provider plugin layer (dummy, uploaded, Google Photos).
 - **[Database](src/db/AGENTS.md)**: IndexedDB schema and persistence helpers.
-- **[Sync](src/services/sync/AGENTS.md)**: Sign-in and local-first album sync.
+- **[Sync](src/services/sync/AGENTS.md)**: Sign-in and local-first sync of albums and photos.
 - **[Server](supabase/AGENTS.md)**: Database schema, access rules and Netlify Functions.
 - **Service Worker (`src/sw.ts`)**: Asset and spread thumbnail routes + Google Photos caching.
 
@@ -98,9 +98,9 @@ src/
 ## Service Worker (`src/sw.ts`)
 
 Compiled separately by the Vite plugin. Handles:
-- `/__local__/assets/<assetId>/<thumb|preview|full>`: image bytes from IndexedDB, or generated for dummy colors. A remote source for assets missing on this device would be added here.
+- `/__local__/assets/<assetId>/<thumb|preview|full>`: image bytes from IndexedDB, then from the server (`src/remoteAssets.ts`), or generated for dummy colors. 503 means that the photo exists but can't be loaded right now; it is never cached.
 - `/__local__/spreadThumbnails/...`: rendered spread thumbnails.
-- Requests to other servers are left to the browser, except the next ones.
+- Requests to other servers and to `/.netlify/` are left to the browser, except the next ones.
 - Cache-first behavior for `lh3.googleusercontent.com` URLs and for `/fonts/`.
 
 Registered via `src/registerSW.ts` with `skipWaiting()` + `clients.claim()`. Startup calls `waitForAssetRoute()` because an older worker can still control the page right after a deploy.

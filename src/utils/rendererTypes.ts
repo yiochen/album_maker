@@ -13,6 +13,8 @@ export interface BaseRenderOptions {
 }
 
 export interface FabricRenderOptions extends BaseRenderOptions {
+    /** Photos that failed to load are tried again when this changes. */
+    imageVersion?: number;
     interactivityOptions?: InteractivityOptions;
 }
 

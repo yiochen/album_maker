@@ -60,15 +60,25 @@ export function readAlbumJson(albumId: string): Promise<string | undefined> {
     )?.data);
 }
 
-export function readAssetBlobs(assetId: string): Promise<AssetBlobs | undefined> {
-    return withDatabase<AssetBlobs | undefined>(async (db) => {
+export interface StoredAsset {
+    blobs: AssetBlobs;
+    /** Whether the server has all sizes, for at least one account. */
+    isOnServer: boolean;
+}
+
+const toStoredAsset = (record: AssetRecord | undefined): StoredAsset | undefined => (
+    record && { blobs: record, isOnServer: !!record.syncedTo?.length }
+);
+
+export function readAsset(assetId: string): Promise<StoredAsset | undefined> {
+    return withDatabase<StoredAsset | undefined>(async (db) => {
         const legacyId = parseLegacyAssetId(assetId);
         if (legacyId === null) {
-            return read<AssetRecord>(db, 'assets', (store) => store.get(assetId));
+            return toStoredAsset(await read<AssetRecord>(db, 'assets', (store) => store.get(assetId)));
         }
         const relinked = await read<AssetRecord>(db, 'assets', (store) => store.index('legacyIds').get(legacyId));
-        if (relinked) return relinked;
+        if (relinked) return toStoredAsset(relinked);
         const upload = await read<LegacyUploadedImageRecord>(db, 'uploadedImages', (store) => store.get(legacyId));
-        return upload && legacyBlobs(upload);
+        return upload && { blobs: legacyBlobs(upload), isOnServer: false };
     });
 }

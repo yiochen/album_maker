@@ -11,7 +11,7 @@ export interface AllowedUser {
 export const json = (status: number, body: object): Response =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 
-const refuse = (status: number, code: ServerError['code'], error: string): Response =>
+export const refuse = (status: number, code: ServerError['code'], error: string): Response =>
   json(status, { error, code } satisfies ServerError)
 
 /**

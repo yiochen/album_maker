@@ -1,5 +1,6 @@
 import React from 'react';
 import { computeCoverPlacement } from '../../hooks/canvasImage/layout';
+import { useImageVersion } from '../../states/syncStore';
 import type { ImageContent } from '../../types';
 import { assetUrl, type AssetSize } from '../../utils/assets';
 
@@ -13,12 +14,13 @@ interface CroppedImageProps {
 
 /** A photo placed in its frame the way the canvas draws it: crop, zoom, rotation and flips. */
 export const CroppedImage: React.FC<CroppedImageProps> = ({ content, frameWidth, frameHeight, size }) => {
+    const imageVersion = useImageVersion();
     if (!content.assetId) return null;
     const src = assetUrl(content.assetId, size);
     const { originalWidth, originalHeight } = content;
 
     if (!originalWidth || !originalHeight) {
-        return <img src={src} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />;
+        return <img key={imageVersion} src={src} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />;
     }
 
     const { cover, decomposition } = computeCoverPlacement(
@@ -28,6 +30,7 @@ export const CroppedImage: React.FC<CroppedImageProps> = ({ content, frameWidth,
     const height = originalHeight * cover.scale;
     return (
         <img
+            key={imageVersion}
             src={src}
             alt=""
             draggable={false}

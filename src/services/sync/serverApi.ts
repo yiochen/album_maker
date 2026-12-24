@@ -22,7 +22,8 @@ export interface RemoteAlbum {
 
 const LIST_PAGE_SIZE = 500;
 
-function check<T>({ data, error, status }: { data: T | null; error: PostgrestError | null; status: number }): T {
+/** Returns the data of an answer from the database, or throws. */
+export function check<T>({ data, error, status }: { data: T | null; error: PostgrestError | null; status: number }): T {
     if (error) {
         // 401 means that the session could not be renewed yet, for example right after waking up.
         const isTemporary = status === 0 || status === 401 || status === 408 || status === 429 || status >= 500;

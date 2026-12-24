@@ -61,7 +61,7 @@ In Supabase, under **Authentication**:
 
 ## 3. Cloudflare R2
 
-Nothing uses this until #63, so it can wait. Doing it now saves a second round.
+Photos are stored here. Until this is set up, albums sync without their photos, and the photos stay on the device.
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **R2** and create the bucket. Leave public access off.
 2. Create an **R2 API token** with **Object Read & Write**, limited to that one bucket. Use one token per bucket.
@@ -77,12 +77,13 @@ Nothing uses this until #63, so it can wait. Doing it now saves a second round.
          "https://*--photobookmaker.netlify.app"
        ],
        "AllowedMethods": ["GET", "PUT"],
-       "AllowedHeaders": ["*"],
-       "ExposeHeaders": ["ETag"],
+       "AllowedHeaders": ["Content-Type"],
        "MaxAgeSeconds": 3600
      }
    ]
    ```
+
+   The app uploads and downloads photos directly, with links that work for a short time and for one photo. Without this policy, the browser blocks them and photos wait forever as "Waiting for a connection".
 
 ## 4. Environment variables
 
@@ -109,6 +110,7 @@ Do this on a deploy preview or `npm run dev` before you set the production varia
 1. Open the settings (on a phone: the ⋯ menu) and sign in with Google. It should show your address, without a warning.
 2. Create an album. The cloud next to its name should say "Synced" after a few seconds.
 3. Sign in on another device. The album should be in the list.
-4. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
+4. Add a photo to the album. The photo panel counts it until it is uploaded, and then the cloud should say "Synced". The other device should show the photo. If it does not, look at the log of the function `asset-process-background` in Netlify.
+5. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
 
 If signing in ends on the wrong site, the address is missing from the redirect URLs in step 2.

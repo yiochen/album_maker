@@ -5,5 +5,5 @@
     "lib": ["ES2023", "DOM"],
     "erasableSyntaxOnly": false
   },
-  "include": ["netlify", "src/types/server.ts"]
+  "include": ["netlify", "src/types/server.ts", "src/utils/assetSizes.ts"]
 }

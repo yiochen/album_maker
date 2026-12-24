@@ -6,9 +6,11 @@ import { APP_CONFIG } from '../../config';
 import type { PageSide } from '../../services/templateLayout';
 import { getAllSources } from '../../sources';
 import { useAddToPool, useAlbumImagePool, useUsedImageKeys } from '../../states/albumStore';
+import { useImageVersion } from '../../states/syncStore';
 import type { AlbumSettings, ImagePageElement, PoolImage } from '../../types';
 import { assetUrl } from '../../utils/assets';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
+import { PhotoUploadStatus } from '../../components/PhotoUploadStatus';
 import { BottomSheet } from '../components/BottomSheet';
 import { getLayouts, MAX_PHOTOS_PER_PAGE } from './layoutChoices';
 import { LayoutSuggestions } from './LayoutSuggestions';
@@ -39,6 +41,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     const pool = useAlbumImagePool();
     const usedImageKeys = useUsedImageKeys();
     const addToPool = useAddToPool();
+    const imageVersion = useImageVersion();
     const { uploadFiles, isUploading, errorMessage: uploadError } = useImageUpload(addToPool);
     const {
         importImages,
@@ -199,6 +202,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
                     </button>
                 </div>
             )}
+            <PhotoUploadStatus />
             {isBusy && <p className="m-hint" role="status">Adding photos…</p>}
             {errorMessage && <p className="m-error" role="alert">{errorMessage}</p>}
             {visible.length === 0 && !isBusy && (
@@ -220,7 +224,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
                             onClick={() => handleTap(image)}
                             data-testid="mobile-photo"
                         >
-                            <img src={assetUrl(image.assetId, 'thumb')} alt="" loading="lazy" draggable={false} />
+                            <img key={imageVersion} src={assetUrl(image.assetId, 'thumb')} alt="" loading="lazy" draggable={false} />
                             {isPicked && <span className="m-photo-order" data-testid="mobile-photo-order">{order + 1}</span>}
                             {isUsed(image) && <span className="m-photo-used">✓ Used</span>}
                             {isLowRes(image) && <span className="m-photo-low-res">Low res</span>}

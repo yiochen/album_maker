@@ -12,9 +12,9 @@ import { applyElementShadowToContext, renderRectElementShadow } from './shadowRe
 import { getCanvasFont, getTextFaces } from './fonts';
 import { loadFonts } from './fontLoader';
 
-/**
- * Helper to load an image as an ImageBitmap in a worker environment.
- */
+/** The photo exists, but its bytes can't be loaded right now. Trying again later can help. */
+export class ImageUnavailableError extends Error {}
+
 /**
  * Helper to load an image as an ImageBitmap in a worker environment.
  * 
@@ -26,6 +26,7 @@ import { loadFonts } from './fontLoader';
  */
 async function loadImage(url: string, fetcher: typeof fetch = fetch): Promise<ImageBitmap> {
     const response = await fetcher(url);
+    if (response.status === 503) throw new ImageUnavailableError(`Image is not available: ${url}`);
     if (!response.ok) {
         throw new Error(`Failed to fetch image: ${url} (${response.status} ${response.statusText})`);
     }
@@ -45,11 +46,12 @@ async function loadImageBitmapsBounded(
     ppi: number,
     fetcher: typeof fetch = fetch,
     maxConcurrency: number = 4,
-): Promise<Map<string, ImageBitmap>> {
+): Promise<{ bitmaps: Map<string, ImageBitmap>; errors: unknown[] }> {
     const images = imageElements.filter(
         (element): element is ImagePageElement => element.type === 'image' && !element.content.isPlaceholder
     );
     const results = new Map<string, ImageBitmap>();
+    const errors: unknown[] = [];
     const concurrency = Math.max(1, Math.min(maxConcurrency, images.length || 1));
     let nextIndex = 0;
 
@@ -64,13 +66,14 @@ async function loadImageBitmapsBounded(
                 const bitmap = await loadImage(url, fetcher);
                 results.set(element.id, bitmap);
             } catch (error) {
+                errors.push(error);
                 console.error(`Failed to preload image for element ${element.id}:`, error);
             }
         }
     };
 
     await Promise.all(Array.from({ length: concurrency }, () => worker()));
-    return results;
+    return { bitmaps: results, errors };
 }
 
 /**
@@ -233,6 +236,13 @@ function renderShapeElement(
     ctx.restore();
 }
 
+export interface RenderResult {
+    /** Photos that could not be drawn. Their frames are empty. */
+    hasMissingImages: boolean;
+    /** Some of those exist and could be drawn later, for example when there is a connection. */
+    hasUnavailableImages: boolean;
+}
+
 /**
  * Renders a spread onto an OffscreenCanvas using native 2D Canvas API.
  * Optimized for performance and Web Worker compatibility (no Fabric.js or DOM dependencies).
@@ -244,7 +254,7 @@ export async function renderSpread(
     settings: AlbumSettings,
     canvas: OffscreenCanvas,
     options: OffscreenRenderOptions
-): Promise<void> {
+): Promise<RenderResult> {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error("Could not get 2D context");
 
@@ -266,7 +276,7 @@ export async function renderSpread(
     const faces = spread.elements.flatMap((element) => (isTextElement(element) ? getTextFaces(element.content) : []));
     await loadFonts(faces, options.customFetch);
 
-    const preloadedBitmaps = await loadImageBitmapsBounded(
+    const { bitmaps: preloadedBitmaps, errors } = await loadImageBitmapsBounded(
         spread.elements,
         ppi,
         options.customFetch as typeof fetch,
@@ -391,4 +401,8 @@ export async function renderSpread(
 
     // Ensure no leaked bitmaps on early exits/errors.
     preloadedBitmaps.forEach((bitmap) => bitmap.close());
+    return {
+        hasMissingImages: errors.length > 0,
+        hasUnavailableImages: errors.some((error) => error instanceof ImageUnavailableError),
+    };
 }

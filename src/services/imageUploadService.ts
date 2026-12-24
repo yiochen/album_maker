@@ -2,11 +2,11 @@ import { PoolImage } from '../types';
 import { assetDB } from '../db';
 import type { AssetRecord } from '../db';
 import { computeAssetId } from '../utils/assets';
-import { calculateThumbnailSize, calculateCanvasMaxDimensions } from '../utils/imageUtils';
+import { calculateThumbnailSize, PREVIEW_MAX_DIMENSION, PREVIEW_QUALITY, THUMBNAIL_QUALITY } from '../utils/assetSizes';
+import { calculateCanvasMaxDimensions } from '../utils/imageUtils';
+import { isServerConfigured } from './sync/supabaseClient';
 import exifr from 'exifr';
 import heic2any from 'heic2any';
-
-const PREVIEW_MAX_DIMENSION = 1024;
 
 /**
  * Custom error for unsupported HEIF formats (e.g., HDR or new iOS profiles).
@@ -73,21 +73,28 @@ const drawResizedBlob = async (
     }
 };
 
+/** The bytes to keep in full size. `pickedFile` only matters to the server, so without one it is not kept. */
+function originalBlobs(sourceFile: File, pickedFile: File): Pick<AssetRecord, 'original' | 'pickedFile'> {
+    const original = new Blob([sourceFile], { type: sourceFile.type });
+    if (sourceFile === pickedFile || !isServerConfigured) return { original };
+    return { original, pickedFile: new Blob([pickedFile], { type: pickedFile.type || 'image/heic' }) };
+}
+
 async function createAsset(
     assetId: string,
     sourceFile: File,
-    options: { sourceImageId: string; createdAt: number; thumbnailMaxWidth: number; thumbnailMaxHeight: number }
+    options: { pickedFile: File; sourceImageId: string; createdAt: number; thumbnailMaxWidth: number; thumbnailMaxHeight: number }
 ): Promise<AssetRecord> {
     const { width, height } = await loadImageDimensions(sourceFile);
     const previewSize = calculateThumbnailSize(width, height, PREVIEW_MAX_DIMENSION, PREVIEW_MAX_DIMENSION);
     const thumbSize = calculateThumbnailSize(width, height, options.thumbnailMaxWidth, options.thumbnailMaxHeight);
 
-    const preview = await drawResizedBlob(sourceFile, previewSize.width, previewSize.height, sourceFile.type, 0.85);
-    const thumb = await drawResizedBlob(sourceFile, thumbSize.width, thumbSize.height, sourceFile.type, 0.8);
+    const preview = await drawResizedBlob(sourceFile, previewSize.width, previewSize.height, sourceFile.type, PREVIEW_QUALITY);
+    const thumb = await drawResizedBlob(sourceFile, thumbSize.width, thumbSize.height, sourceFile.type, THUMBNAIL_QUALITY);
 
     const record: AssetRecord = {
         id: assetId,
-        original: new Blob([sourceFile], { type: sourceFile.type }),
+        ...originalBlobs(sourceFile, options.pickedFile),
         preview,
         thumb,
         filename: sourceFile.name,
@@ -163,7 +170,13 @@ export async function processAndSaveUpload(
 
     const { maxWidth, maxHeight } = calculateCanvasMaxDimensions(pageWidth, pageHeight);
     const createdAt = creationDate || Date.now();
-    const asset = await assetDB.get(assetId) ?? await createAsset(assetId, await convertHeicIfNeeded(file), {
+    const stored = await assetDB.get(assetId);
+    // Another account may have dropped the original after uploading it to its own storage.
+    if (stored && !stored.original) {
+        await assetDB.restoreOriginal(assetId, originalBlobs(await convertHeicIfNeeded(file), file));
+    }
+    const asset = stored ?? await createAsset(assetId, await convertHeicIfNeeded(file), {
+        pickedFile: file,
         sourceImageId,
         createdAt,
         thumbnailMaxWidth: maxWidth,

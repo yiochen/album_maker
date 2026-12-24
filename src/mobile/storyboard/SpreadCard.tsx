@@ -1,4 +1,5 @@
 import React from 'react';
+import { useImageVersion } from '../../states/syncStore';
 import type { Spread } from '../../types';
 import { MoreIcon } from '../components/icons';
 import { useLongPress } from '../gestures/useLongPress';
@@ -14,6 +15,7 @@ interface SpreadCardProps {
 }
 
 export const SpreadCard: React.FC<SpreadCardProps> = ({ albumId, spread, index, aspectRatio, onOpen, onShowActions }) => {
+    const imageVersion = useImageVersion();
     const pressHandlers = useLongPress(onOpen, onShowActions);
 
     return (
@@ -27,6 +29,7 @@ export const SpreadCard: React.FC<SpreadCardProps> = ({ albumId, spread, index, 
                 {...pressHandlers}
             >
                 <img
+                    key={imageVersion}
                     src={`/__local__/spreadThumbnails/${albumId}/${spread.id}/${spread.versionId}`}
                     alt=""
                     loading="lazy"

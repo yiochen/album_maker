@@ -233,6 +233,24 @@ export class CanvasImageElement extends fabric.Group {
         });
     }
 
+    /** Image version at which loading failed. */
+    private failedImageVersion: number | null = null;
+
+    /** Like `loadImage`, but leaves the frame empty if it fails, so that the rest of the page still renders. */
+    async tryLoadImage(url: string, imageVersion = 0): Promise<void> {
+        this.failedImageVersion = null;
+        try {
+            await this.loadImage(url);
+        } catch (error) {
+            console.warn('A photo could not be shown:', error);
+            if (this.currentUrl === url) this.failedImageVersion = imageVersion;
+        }
+    }
+
+    shouldRetry(imageVersion = 0): boolean {
+        return this.failedImageVersion !== null && this.failedImageVersion !== imageVersion;
+    }
+
     clearImage() {
         this.currentUrl = '';
         this.innerImage.setElement(null as unknown as HTMLImageElement);

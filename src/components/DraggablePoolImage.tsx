@@ -7,6 +7,7 @@
  */
 import React from 'react';
 import { useDraggable } from '@dnd-kit/core';
+import { useImageVersion } from '../states/syncStore';
 import type { PoolImage } from '../types';
 import { assetUrl } from '../utils/assets';
 
@@ -38,6 +39,7 @@ export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
         data: image,
     });
 
+    const imageVersion = useImageVersion();
     const pointerDownRef = React.useRef<{ x: number; y: number; multi: boolean } | null>(null);
 
     const handleMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -88,6 +90,7 @@ export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
             onContextMenu={handleContextMenu}
         >
             <img
+                key={imageVersion}
                 src={assetUrl(image.assetId, 'thumb')}
                 alt={image.filename}
                 title={image.filename}

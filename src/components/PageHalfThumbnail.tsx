@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useImageVersion } from '../states/syncStore';
 
 interface PageHalfThumbnailProps {
     imageUrl: string;
@@ -22,6 +23,7 @@ export const PageHalfThumbnail: React.FC<PageHalfThumbnailProps> = ({
     alt,
     className,
 }) => {
+    const imageVersion = useImageVersion();
     const [naturalSize, setNaturalSize] = useState<NaturalSize | null>(null);
 
     const imageStyle = useMemo<React.CSSProperties>(() => {
@@ -59,6 +61,7 @@ export const PageHalfThumbnail: React.FC<PageHalfThumbnailProps> = ({
             data-testid={`page-half-thumbnail-${side}`}
         >
             <img
+                key={imageVersion}
                 src={imageUrl}
                 alt={alt}
                 className="page-half-thumbnail-image"
