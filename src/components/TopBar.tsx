@@ -10,6 +10,7 @@ import { SnappingIcon } from './icons/SnappingIcon';
 
 interface TopBarProps {
   albumSelector: React.ReactNode;
+  syncStatus: React.ReactNode;
   onUndo: () => void;
   onRedo: () => void;
   canUndo: boolean;
@@ -24,6 +25,7 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = ({
   albumSelector,
+  syncStatus,
   onUndo,
   onRedo,
   canUndo,
@@ -47,6 +49,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           <SettingsIcon width="18" height="18" />
         </button>
+        {syncStatus}
       </div>
 
       <div className="toolbar-section">

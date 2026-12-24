@@ -1,18 +1,21 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { LoadingScreen } from './components/LoadingScreen';
+import { SyncNotice } from './components/SyncNotice';
 import { AlbumEditor } from './components/AlbumEditor';
 import { ExportPage } from './components/ExportPage';
 import { MobileApp } from './mobile/MobileApp';
 import { StoryboardPage } from './mobile/storyboard/StoryboardPage';
 import { SpreadPage } from './mobile/spread/SpreadPage';
 import { useAppInitialization } from './hooks/useAppInitialization';
+import { useAlbumSync } from './hooks/useAlbumSync';
 import { useIsMobileLayout } from './hooks/useLayoutMode';
 import './index.css';
 
 const App: React.FC = () => {
   const { isLoading } = useAppInitialization();
   const isMobile = useIsMobileLayout();
+  useAlbumSync(isLoading);
 
   if (isLoading) {
     return <LoadingScreen />;
@@ -30,6 +33,7 @@ const App: React.FC = () => {
         <Route path="/export" element={<ExportPage />} />
         <Route path="/" element={<Navigate to="/edit" replace />} />
       </Routes>
+      <SyncNotice />
     </BrowserRouter>
   );
 };

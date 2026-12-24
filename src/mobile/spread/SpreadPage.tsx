@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeftIcon } from '../../components/icons/ArrowLeftIcon';
 import { useElementActions } from '../../hooks/useElementActions';
+import { useHoldAlbum } from '../../hooks/useHoldAlbum';
 import { isElementOnSide } from '../../services/templateLayout';
 import { isImageElement, isTextElement, type PageElement } from '../../types';
-import { useAddElement, useAlbumSettings, useAlbumSpreads, useUpdateSpread } from '../../states/albumStore';
+import { useAddElement, useAlbumId, useAlbumSettings, useAlbumSpreads, useUpdateSpread } from '../../states/albumStore';
 import { useSelectedPageSide, useSetCurrentSpreadIndex, useSetSelectedPageSide } from '../../states/uiStore';
+import { SyncStatus } from '../../components/SyncStatus';
 import { BackGuard } from '../BackGuard';
 import { HistoryButtons } from '../components/HistoryButtons';
 import { WholeSpreadIcon } from '../components/icons';
@@ -39,6 +41,7 @@ export const SpreadPage: React.FC = () => {
     const navigate = useNavigate();
     const spreads = useAlbumSpreads();
     const settings = useAlbumSettings();
+    const albumId = useAlbumId();
     const side = useSelectedPageSide();
     const setSide = useSetSelectedPageSide();
     const setCurrentSpreadIndex = useSetCurrentSpreadIndex();
@@ -91,6 +94,7 @@ export const SpreadPage: React.FC = () => {
 
     // The page shows text as it is being typed.
     const { draft } = text;
+    useHoldAlbum(!!draft || !!crop);
     const shownSpreads = useMemo(() => {
         if (!draft) return spreads;
         return spreads.map((candidate) => {
@@ -217,6 +221,7 @@ export const SpreadPage: React.FC = () => {
                         {subtitle}
                     </span>
                 </div>
+                {!text.isOpen && !crop && <SyncStatus albumId={albumId} isCompact />}
                 {!text.isOpen && <HistoryButtons />}
                 {!crop && (
                     <button

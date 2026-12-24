@@ -10,6 +10,7 @@ A web-based photo album editor built with React + TypeScript. It provides a Goog
 - **Build Tool**: Vite
 - **State Management**: Zustand
 - **Database**: IndexedDB via Dexie.js
+- **Server** (optional): Supabase (Google sign-in, Postgres) and Netlify Functions
 - **Canvas**: Fabric.js v7 (editor view), native OffscreenCanvas 2D (worker export)
 - **Styling**: Vanilla CSS with design tokens
 - **Testing**: Playwright (E2E + visual snapshots)
@@ -29,6 +30,8 @@ The app is organized into modular layers. Always consult the nearest `AGENTS.md`
 - **[Workers](src/workers/AGENTS.md)**: Export processor and Google Photos import running off main thread.
 - **[Sources](src/sources/AGENTS.md)**: Provider plugin layer (dummy, uploaded, Google Photos).
 - **[Database](src/db/AGENTS.md)**: IndexedDB schema and persistence helpers.
+- **[Sync](src/services/sync/AGENTS.md)**: Sign-in and local-first album sync.
+- **[Server](supabase/AGENTS.md)**: Database schema, access rules and Netlify Functions.
 - **Service Worker (`src/sw.ts`)**: Asset and spread thumbnail routes + Google Photos caching.
 
 ## Core Concepts
@@ -57,6 +60,11 @@ The fundamental design unit is a **Spread** (two pages side by side). Elements a
 - Albums reference images by **Asset ID** (`ImageContent.assetId`, `PoolImage.assetId`), never by URL. See `CONTEXT.md` for the term.
 - Stored IDs are `sha256-<hash of the original bytes>`, so they are the same on every device.
 - `src/utils/assets.ts` owns the ID formats, and `assetUrl(id, size)` is the only way to turn an ID into a URL.
+
+### Server and Sync
+- The app is local-first: the editor only waits for IndexedDB, and albums sync in the background.
+- Everything must keep working signed out, and when the server variables are missing. `isServerConfigured` hides all account UI then.
+- The owner sets up the real projects by hand with `docs/server-setup.md`. Never handle their secrets, and never point tests at them.
 
 ### Fonts
 - All text uses the fonts bundled with the app, so it has the same line breaks on every device and in exports. Nothing is loaded from Google.
@@ -92,6 +100,7 @@ src/
 Compiled separately by the Vite plugin. Handles:
 - `/__local__/assets/<assetId>/<thumb|preview|full>`: image bytes from IndexedDB, or generated for dummy colors. A remote source for assets missing on this device would be added here.
 - `/__local__/spreadThumbnails/...`: rendered spread thumbnails.
+- Requests to other servers are left to the browser, except the next ones.
 - Cache-first behavior for `lh3.googleusercontent.com` URLs and for `/fonts/`.
 
 Registered via `src/registerSW.ts` with `skipWaiting()` + `clients.claim()`. Startup calls `waitForAssetRoute()` because an older worker can still control the page right after a deploy.
@@ -111,6 +120,7 @@ Registered via `src/registerSW.ts` with `skipWaiting()` + `clients.claim()`. Sta
 npm install
 npm run dev
 npm run lint
-npm run test:e2e                              # desktop and mobile
+npm run test:e2e                              # desktop and mobile, without a server
+npm run test:server                           # sign-in and sync, needs Docker and the Supabase CLI
 npx playwright test --project=mobile          # phone layout only, needs `npm run dev`
 ```

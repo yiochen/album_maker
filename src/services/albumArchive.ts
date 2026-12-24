@@ -11,7 +11,7 @@ import type { Album } from '../types';
 import { assetDB } from '../db';
 import type { AssetRecord } from '../db';
 import { isStoredAssetId, parseDummyAssetId } from '../utils/assets';
-import { collectAssetIds } from './assetUsage';
+import { collectAssetIds } from '../utils/albumAssets';
 import { albumStorage, parseAlbumDocument } from './storage';
 
 const ARCHIVE_FORMAT = 'photo-album-archive';

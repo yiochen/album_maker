@@ -1,18 +1,6 @@
 import { albumDB, assetDB } from '../db';
-import type { Album } from '../types';
-import { isImageElement } from '../types';
+import { collectAssetIds } from '../utils/albumAssets';
 import { parseAlbumDocument } from './storage';
-
-/** Every Asset ID an album refers to, from its image pool and its spreads. */
-export function collectAssetIds(album: Album): Set<string> {
-    const ids = new Set(album.imagePool.map((image) => image.assetId));
-    for (const spread of album.spreads) {
-        for (const element of spread.elements) {
-            if (isImageElement(element) && element.content.assetId) ids.add(element.content.assetId);
-        }
-    }
-    return ids;
-}
 
 /**
  * Stored Asset IDs that no saved album refers to.

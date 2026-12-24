@@ -13,12 +13,14 @@
     "pw:open": "playwright test --ui",
     "pw:run": "playwright test",
     "pw:run:update": "playwright test --update-snapshots",
-    "test:e2e": "start-server-and-test \"npm run generate-schema && VITE_GOOGLE_CLIENT_ID=e2e npm run dev:vite\" http://localhost:5173 pw:run",
+    "test:e2e": "start-server-and-test \"npm run generate-schema && VITE_SUPABASE_URL= VITE_SUPABASE_ANON_KEY= VITE_GOOGLE_CLIENT_ID=e2e npm run dev:vite\" http://localhost:5173 pw:run",
+    "test:server": "node scripts/test-server.mjs",
     "clean-port": "kill -9 $(lsof -t -i:5173)"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/utilities": "^3.2.2",
+    "@supabase/supabase-js": "^2.121.0",
     "@tiptap/extension-color": "^3.20.0",
     "@tiptap/extension-font-family": "^3.20.0",
     "@tiptap/extension-text-style": "^3.20.0",

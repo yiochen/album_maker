@@ -12,6 +12,7 @@ import { useAlbumStore } from '../states/albumStore';
 import { deleteLegacyDatabases } from '../db';
 import { migrateToAssets } from '../services/assetMigration';
 import { migrateStoredFonts } from '../services/fontMigration';
+import { startAccount } from '../services/sync/syncService';
 import { cacheFontsForOffline, waitForAssetRoute } from '../registerSW';
 
 const SOURCE_INIT_TIMEOUT_MS = 8000;
@@ -31,10 +32,11 @@ const withTimeout = <T>(promise: Promise<T>, timeoutMs: number, errorMessage: st
  *
  * Responsibilities:
  * 1. Waits for a service worker that can serve assets.
- * 2. Initializes external photo sources.
- * 3. Checks for legacy data in localStorage and moves it to IndexedDB.
- * 4. Migrates albums and uploads from before Asset IDs, and albums from before bundled fonts.
- * 5. Loads the most recent album from IndexedDB (or creates a new one).
+ * 2. Restores the signed-in account, or finishes signing in.
+ * 3. Initializes external photo sources.
+ * 4. Checks for legacy data in localStorage and moves it to IndexedDB.
+ * 5. Migrates albums and uploads from before Asset IDs, and albums from before bundled fonts.
+ * 6. Loads the most recent album from IndexedDB (or creates a new one).
  *
  * On failure it opens a new album and leaves stored data untouched, so the next start can retry.
  *
@@ -49,6 +51,7 @@ export const useAppInitialization = () => {
       try {
         await waitForAssetRoute();
         await deleteLegacyDatabases();
+        await startAccount();
 
         // Initialize photo sources
         await withTimeout(

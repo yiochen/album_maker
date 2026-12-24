@@ -1184,3 +1184,23 @@ html.mobile-layout body {
     animation: none;
   }
 }
+
+/* The shared account panel uses the desktop buttons. */
+.m-app .account-panel {
+  padding: 4px 0 12px;
+  font-size: 15px;
+}
+
+.m-app .account-panel button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.m-app .account-panel .btn-primary {
+  border-color: var(--m-accent);
+  background: var(--m-accent);
+  color: #fff;
+}

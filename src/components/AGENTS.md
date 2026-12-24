@@ -27,6 +27,9 @@ Contains all React UI components for the application, including the main Canvas,
 ### Modals
 - **Modals (`Modal.tsx`)**: Reusable dialog component handling overlays and keyboard (Escape) interactions.
 
+### Account and Sync
+- **AccountPanel (`AccountPanel.tsx`)**, **SyncStatus (`SyncStatus.tsx`)**, **SyncNotice (`SyncNotice.tsx`)**: Shared by both layouts. They show nothing, or are not shown, without a server.
+
 ### Shared Components (`src/components/common`)
 - **NumberInput (`NumberInput.tsx`)**: A number input that only commits changes on blur or Enter, preventing formatting "jank" while typing.
 

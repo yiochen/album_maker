@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.functions.tsbuildinfo",
+    "lib": ["ES2023", "DOM"],
+    "erasableSyntaxOnly": false
+  },
+  "include": ["netlify", "src/types/server.ts"]
+}

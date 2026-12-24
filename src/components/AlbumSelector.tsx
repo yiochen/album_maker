@@ -4,6 +4,8 @@ import { albumStorage } from '../services/storage';
 import { ChevronDownIcon } from './icons/ChevronDownIcon';
 import { PlusIcon } from './icons/PlusIcon';
 import { TrashIcon } from './icons/TrashIcon';
+import { SyncStatus } from './SyncStatus';
+import { useAlbumListVersion } from '../states/syncStore';
 
 /**
  * Props for the AlbumSelector component.
@@ -57,11 +59,11 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
         setAlbums(list);
     }, []);
 
+    // Syncing adds, renames and removes albums at any time.
+    const listVersion = useAlbumListVersion();
     useEffect(() => {
-
         loadAlbums();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [loadAlbums, listVersion]);
 
     // Handle create
     const handleCreate = async () => {
@@ -221,6 +223,7 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
                                             {formatDate(album.lastModified)}
                                         </span>
                                     </div>
+                                    <SyncStatus albumId={album.id} isCompact />
                                     <button
                                         type="button"
                                         className="album-list-item-delete"
