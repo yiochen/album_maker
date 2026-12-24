@@ -9,7 +9,7 @@ Manages integration with external image providers (e.g., Google Photos, local fi
 - **Current Providers**:
   - `dummy-colors`: deterministic local test images. Their `dummy-<hex>-<w>x<h>` IDs describe the image, and the service worker generates the bytes, so nothing is stored.
   - `uploaded`: lists assets the user uploaded from IndexedDB.
-  - `google-photos`: remote provider via Google Photos API. A worker downloads the originals and stores them as assets; each photo is reported once it is fully saved.
+  - `google-photos`: remote provider via Google Photos API. For synced albums the server imports them (`src/services/sync/googleImport.ts`). Otherwise a worker downloads the originals and stores them as assets; each photo is reported once it is fully saved.
 
 ## Rules of Engagement
 - **Do** implement the `PhotoSource` interface completely for any new source.

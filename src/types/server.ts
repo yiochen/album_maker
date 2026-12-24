@@ -6,7 +6,14 @@ export interface AccountInfo {
     email: string;
     /** Whether the image storage is set up on the server. Without it, photos stay on the device. */
     isStorageConfigured: boolean;
+    googlePhotos: GooglePhotosAccess;
 }
+
+/**
+ * Whether the server can import from the user's Google Photos. `unavailable`: it is not set up for
+ * that, so photos are imported on the device. `disconnected`: the user has to sign in to Google.
+ */
+export type GooglePhotosAccess = 'unavailable' | 'disconnected' | 'connected';
 
 /** Body of `POST /.netlify/functions/asset-upload`. */
 export interface AssetUploadRequest {
@@ -59,9 +66,63 @@ export const MAX_ASSET_URLS = 50;
 /** Largest original the server takes. */
 export const MAX_ASSET_BYTES = 200 * 1024 * 1024;
 
+/** Body of `POST /.netlify/functions/google-connect`. */
+export interface GoogleConnectRequest {
+    /** From the sign-in window of Google. */
+    code: string;
+}
+
+/** Answer of `POST /.netlify/functions/google-disconnect`. The server has forgotten the access in any case. */
+export interface GoogleDisconnectAnswer {
+    /** Whether Google was told as well. */
+    isRevoked: boolean;
+}
+
+/** Session of the Google Photos picker, as Google describes it. Answer of `POST /.netlify/functions/google-session`. */
+export interface PickerSession {
+    id?: string;
+    pickerUri?: string;
+    /** Whether the user has finished picking. */
+    mediaItemsSet?: boolean;
+    /** Durations such as "5s". */
+    pollingConfig?: { pollInterval?: string; timeoutIn?: string };
+}
+
+/** Body of `POST /.netlify/functions/google-import`, to be sent again until everything is imported. */
+export interface GoogleImportRequest {
+    /** ID of the picker session. */
+    sessionId: string;
+}
+
+export interface GoogleImportedPhoto {
+    /** ID of the photo at Google. */
+    sourceImageId: string;
+    assetId: string;
+    filename: string;
+    mimeType: string;
+    width: number;
+    height: number;
+    /** When it was taken, in ms since 1970. */
+    createdAt?: number;
+}
+
+export type GoogleImportAnswer =
+    /** The user is still picking. */
+    | { status: 'picking' }
+    /** The server does not know the session, or it has run out. */
+    | { status: 'expired' }
+    | {
+        status: 'running' | 'done';
+        /** 0 until Google has said what was picked. */
+        totalCount: number;
+        /** Those that are finished so far. */
+        photos: GoogleImportedPhoto[];
+        failedFilenames: string[];
+    };
+
 export interface ServerError {
     error: string;
     code:
         | 'not-configured' | 'not-signed-in' | 'not-enabled' | 'unavailable' | 'method-not-allowed'
-        | 'bad-request' | 'not-uploaded';
+        | 'bad-request' | 'not-uploaded' | 'google-not-connected';
 }

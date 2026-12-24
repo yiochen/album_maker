@@ -3,6 +3,7 @@
  * app gets the focus or a connection, and once a minute. The syncing itself is in `albumSync.ts`.
  */
 import { albumSyncDB, hasUnsyncedChanges } from '../../db';
+import { useAlbumStore } from '../../states/albumStore';
 import { addNotice, useSyncStore } from '../../states/syncStore';
 import type { Account } from '../../states/syncStore';
 import { onAlbumsChanged, setSyncOwner } from '../storage';
@@ -11,6 +12,7 @@ import { syncAlbums } from './albumSync';
 import { clearSyncedAssets, countPendingPhotos, findAlbumsWithPendingPhotos, onSyncNeeded, uploadPhotos } from './assetSync';
 import { answerAssetUrlQueries, checkAwaitedAssets } from './assetUrls';
 import { holdAlbum, isAlbumHeld, onHoldReleased } from './editHold';
+import { resumeGoogleImports } from './googleImport';
 import { offerLocalUpload } from './localUpload';
 import { isAccountEnabled, ServerUnavailableError } from './serverApi';
 import { onConnectionChanged } from './uploadBatch';
@@ -46,7 +48,7 @@ function setAccount(account: Account | null): void {
     setSyncOwner(account?.isEnabled ? account.id : null);
     setState(account ? { account } : {
         account: null, phase: 'idle', albums: {}, failedAlbumIds: [], photoUploads: {}, uploadPhase: 'idle',
-        localUpload: null, isLocalUploadOpen: false,
+        localUpload: null, isLocalUploadOpen: false, googleImport: null,
     });
 }
 
@@ -167,6 +169,7 @@ export function syncNow(): Promise<void> {
             void uploadPhotos();
             void checkAwaitedAssets();
             void offerLocalUpload(account.id);
+            void resumeGoogleImports();
         } catch (error) {
             if (!(error instanceof ServerUnavailableError)) console.error('Sync failed:', error);
             setState({ phase: 'waiting' });
@@ -218,6 +221,9 @@ export function startSync(onChanged: () => Promise<void>): void {
         else syncSoon();
     });
     onConnectionChanged(() => void uploadPhotos());
+    useAlbumStore.subscribe(({ album }, { album: previous }) => {
+        if (album?.id !== previous?.id) void resumeGoogleImports();
+    });
     window.addEventListener('online', syncSoon);
     window.addEventListener('offline', () => {
         if (getState().account) setState({ phase: 'waiting' });

@@ -1,7 +1,9 @@
 /** Calls to the Netlify Functions that store photos. */
 import type {
-    AccountInfo, AssetCommitRequest, AssetUploadAnswer, AssetUploadRequest, AssetUrlsAnswer, AssetUrlsRequest, ServerError,
+    AccountInfo, AssetCommitRequest, AssetUploadAnswer, AssetUploadRequest, AssetUrlsAnswer, AssetUrlsRequest,
+    GooglePhotosAccess, ServerError,
 } from '../../types/server';
+import { useSyncStore } from '../../states/syncStore';
 import { check, ServerUnavailableError } from './serverApi';
 import { getSupabase } from './supabaseClient';
 
@@ -18,7 +20,7 @@ export class ServerRefusedError extends Error {
     }
 }
 
-async function callFunction<T>(name: string, method: 'GET' | 'POST', body?: object): Promise<T> {
+export async function callFunction<T>(name: string, method: 'GET' | 'POST', body?: object): Promise<T> {
     const supabase = await getSupabase();
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) throw new ServerUnavailableError('There is no valid session');
@@ -52,12 +54,14 @@ let lastCheck: { isConfigured: boolean; time: number } | undefined;
 export async function canStoreAssets(): Promise<boolean> {
     if (lastCheck && (lastCheck.isConfigured || Date.now() - lastCheck.time < RECHECK_MS)) return lastCheck.isConfigured;
     let isConfigured = false;
+    let googlePhotos: GooglePhotosAccess = 'unavailable';
     try {
-        ({ isStorageConfigured: isConfigured } = await callFunction<AccountInfo>('account', 'GET'));
+        ({ isStorageConfigured: isConfigured, googlePhotos } = await callFunction<AccountInfo>('account', 'GET'));
     } catch (error) {
         if (!(error instanceof ServerRefusedError)) throw error;
     }
     lastCheck = { isConfigured, time: Date.now() };
+    useSyncStore.setState({ googlePhotos });
     return isConfigured;
 }
 

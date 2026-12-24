@@ -98,7 +98,8 @@ In Google Cloud Console, add these to the same OAuth client:
 
 The browser posts the Google auth `code` to:
 
-- `/.netlify/functions/auth`
+- `/.netlify/functions/auth` (import on the device)
+- `/.netlify/functions/google-connect` (import on the server, for signed-in users, see `docs/server-setup.md`)
 
 ## Project Structure
 

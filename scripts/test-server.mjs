@@ -7,10 +7,12 @@
  * precedence over a `.env` file that may point to a real project.
  */
 import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { AwsClient } from 'aws4fetch';
 
 const APP_URL = 'http://localhost:5174';
 const FUNCTIONS_PORT = 5175;
+const GOOGLE_PORT = 5176;
 const BUCKET = 'album-maker-test';
 // Services that the tests don't use. Leaving them out makes starting much faster.
 const UNUSED_SERVICES = 'studio,imgproxy,realtime,edge-runtime,logflare,vector,postgres-meta,mailpit,supavisor';
@@ -50,6 +52,12 @@ const env = {
   R2_ACCESS_KEY_ID: status.S3_PROTOCOL_ACCESS_KEY_ID,
   R2_SECRET_ACCESS_KEY: status.S3_PROTOCOL_ACCESS_KEY_SECRET,
   TEST_FUNCTIONS_URL: `http://127.0.0.1:${FUNCTIONS_PORT}`,
+  // Never the real Google, even if a `.env` file has its keys.
+  TEST_GOOGLE_URL: `http://127.0.0.1:${GOOGLE_PORT}`,
+  GOOGLE_CLIENT_ID: 'e2e',
+  GOOGLE_CLIENT_SECRET: 'e2e',
+  GOOGLE_TOKEN_KEY: randomBytes(32).toString('base64'),
+  TEST_IMPORT_RUN_MS: '4000',
 };
 
 const servers = [];
@@ -66,9 +74,11 @@ try {
     servers.push(server);
     return server;
   };
+  start('node', ['scripts/google-server.mjs', String(GOOGLE_PORT)]);
   start('node', ['scripts/functions-server.mjs', String(FUNCTIONS_PORT)]);
   const vite = start('npx', ['vite', '--port', '5174', '--strictPort']);
   // Any answer means that it is up.
+  await waitFor('The stand-in for Google', async () => Boolean(await fetch(env.TEST_GOOGLE_URL)));
   await waitFor('The functions server', async () => Boolean(await fetch(env.TEST_FUNCTIONS_URL)));
   await waitFor('The dev server', async () => {
     if (vite.exitCode !== null) throw new Error('Is port 5174 in use?');

@@ -3,7 +3,12 @@ import { SourceUserError } from './types';
 import type { SourceImage, FetchImagesResult, FetchImagesOptions, InitializableSource, PickerSource } from './types';
 import type { PoolImage } from '../types';
 import { GooglePhotosIcon } from '../components/icons/GooglePhotosIcon';
+import {
+    connectServer, createServerSession, getImportPlace, importOnServer, isServerConnected, loadImportPlace,
+} from '../services/sync/googleImport';
+import type { PickerSession } from '../types/server';
 import { THUMBNAIL_MAX_DIMENSION } from '../utils/assetSizes';
+import { parseDurationMs } from '../utils/duration';
 import type {
     GooglePhotosImportItem,
     GooglePhotosImportedAsset,
@@ -61,16 +66,6 @@ interface TokenExchangeResponse {
     error_description?: string;
 }
 
-interface PickerSessionResponse {
-    id?: string;
-    pickerUri?: string;
-    mediaItemsSet?: boolean;
-    pollingConfig?: {
-        pollInterval?: string;
-        timeoutIn?: string;
-    };
-}
-
 interface PickedMediaItem {
     id?: string;
     mediaFile?: {
@@ -89,20 +84,8 @@ let accessToken: string | null = null;
 let accessTokenExpiresAt = 0;
 let onSignInPopupError: ((error: PopupError) => void) | null = null;
 let codeClient: CodeClient | null = null;
-let pendingPickerSession: PickerSessionResponse | null = null;
-
-const parseDurationMs = (value: string | undefined): number | null => {
-    if (!value) {
-        return null;
-    }
-
-    const match = value.match(/^(\d+(?:\.\d+)?)s$/);
-    if (!match) {
-        return null;
-    }
-
-    return Math.max(0, Math.round(Number(match[1]) * 1000));
-};
+/** `isOnServer`: the server imports what is picked. Otherwise this device does. */
+let pendingPickerSession: { session: PickerSession; isOnServer: boolean } | null = null;
 
 const wait = (ms: number): Promise<void> => new Promise(resolve => window.setTimeout(resolve, ms));
 
@@ -144,6 +127,9 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
     }
 
     isAuthenticated(): boolean {
+        const place = getImportPlace();
+        if (place === 'unknown') return false;
+        if (place === 'server') return isServerConnected();
         return accessToken !== null && Date.now() < accessTokenExpiresAt - TOKEN_EXPIRY_MARGIN_MS;
     }
 
@@ -216,7 +202,10 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
             await this.initialize();
         }
 
-        await this.authorize();
+        // Waiting comes only right after the app was opened. The browser may block the window then.
+        const place = getImportPlace() === 'unknown' ? await loadImportPlace() : getImportPlace();
+        if (place === 'server' && isServerConnected()) return;
+        await this.authorize(place === 'server' ? connectServer : (code) => this.exchangeCode(code));
     }
 
     async openPicker(): Promise<void> {
@@ -228,11 +217,12 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
         }
 
         try {
-            const session = await this.createPickerSession();
+            const isOnServer = getImportPlace() === 'server';
+            const session = isOnServer ? await createServerSession() : await this.createPickerSession();
             if (!session.id || !session.pickerUri) {
                 throw new Error('Google Photos picker did not return a valid session');
             }
-            pendingPickerSession = session;
+            pendingPickerSession = { session, isOnServer };
             pickerWindow.location.href = `${session.pickerUri}/autoclose`;
         } catch (error) {
             pickerWindow.close();
@@ -252,15 +242,20 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
     }
 
     async fetchImages(options?: FetchImagesOptions): Promise<FetchImagesResult> {
-        if (!accessToken) {
-            throw new Error('Not authenticated');
-        }
-        if (!pendingPickerSession?.id) {
+        if (!pendingPickerSession?.session.id) {
             throw new Error('No Google Photos picker session is active');
         }
 
-        const session = pendingPickerSession;
+        const { session, isOnServer } = pendingPickerSession;
         pendingPickerSession = null;
+        if (isOnServer) {
+            await importOnServer(session);
+            // They are in the album already.
+            return { images: [], hasMore: false };
+        }
+        if (!accessToken) {
+            throw new Error('Not authenticated');
+        }
 
         try {
             const completedSession = await this.waitForSelection(session);
@@ -276,7 +271,8 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
         }
     }
 
-    private async authorize(): Promise<void> {
+    /** @param exchange Turns the code from Google's sign-in window into access. */
+    private async authorize(exchange: (code: string) => Promise<void>): Promise<void> {
         if (!codeClient) {
             throw new Error('Code client not initialized');
         }
@@ -304,28 +300,7 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
                 }
 
                 try {
-                    const exchangeResponse = await fetch('/.netlify/functions/auth', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-Requested-With': 'XMLHttpRequest',
-                        },
-                        body: JSON.stringify({ code }),
-                    });
-
-                    const tokenData = await exchangeResponse.json() as TokenExchangeResponse;
-                    if (!exchangeResponse.ok) {
-                        reject(new Error(tokenData.error_description ?? tokenData.error ?? `Auth exchange failed: ${exchangeResponse.status}`));
-                        return;
-                    }
-
-                    if (!tokenData.access_token) {
-                        reject(new Error('Token exchange did not return an access token'));
-                        return;
-                    }
-
-                    accessToken = tokenData.access_token;
-                    accessTokenExpiresAt = Date.now() + (tokenData.expires_in ?? DEFAULT_TOKEN_LIFETIME_S) * 1000;
+                    await exchange(code);
                     resolve();
                 } catch (error) {
                     reject(error instanceof Error ? error : new Error('Token exchange failed'));
@@ -336,7 +311,27 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
         });
     }
 
-    private async createPickerSession(): Promise<PickerSessionResponse> {
+    private async exchangeCode(code: string): Promise<void> {
+        const response = await fetch('/.netlify/functions/auth', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({ code }),
+        });
+
+        const tokenData = await response.json() as TokenExchangeResponse;
+        if (!response.ok) {
+            throw new Error(tokenData.error_description ?? tokenData.error ?? `Auth exchange failed: ${response.status}`);
+        }
+        if (!tokenData.access_token) throw new Error('Token exchange did not return an access token');
+
+        accessToken = tokenData.access_token;
+        accessTokenExpiresAt = Date.now() + (tokenData.expires_in ?? DEFAULT_TOKEN_LIFETIME_S) * 1000;
+    }
+
+    private async createPickerSession(): Promise<PickerSession> {
         const response = await fetch(`${PICKER_API_BASE}/sessions`, {
             method: 'POST',
             headers: this.getApiHeaders(),
@@ -351,10 +346,10 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
             throw new Error(`Failed to create Google Photos picker session: ${response.status}`);
         }
 
-        return await response.json() as PickerSessionResponse;
+        return await response.json() as PickerSession;
     }
 
-    private async waitForSelection(initialSession: PickerSessionResponse): Promise<PickerSessionResponse> {
+    private async waitForSelection(initialSession: PickerSession): Promise<PickerSession> {
         const timeoutMs = parseDurationMs(initialSession.pollingConfig?.timeoutIn) ?? PICKER_POLL_TIMEOUT_MS;
         const pollIntervalMs = parseDurationMs(initialSession.pollingConfig?.pollInterval) ?? DEFAULT_POLL_INTERVAL_MS;
         const deadline = Date.now() + timeoutMs;
@@ -372,7 +367,7 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
         throw new Error('Google Photos picker timed out before any images were selected');
     }
 
-    private async getPickerSession(sessionId: string): Promise<PickerSessionResponse> {
+    private async getPickerSession(sessionId: string): Promise<PickerSession> {
         const response = await fetch(`${PICKER_API_BASE}/sessions/${sessionId}`, {
             headers: this.getApiHeaders(),
         });
@@ -381,7 +376,7 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
             throw new Error(`Failed to read Google Photos picker session: ${response.status}`);
         }
 
-        return await response.json() as PickerSessionResponse;
+        return await response.json() as PickerSession;
     }
 
     private async listPickedMediaItems(sessionId: string): Promise<PickedMediaItem[]> {
