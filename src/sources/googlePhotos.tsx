@@ -3,6 +3,7 @@ import { SourceUserError } from './types';
 import type { SourceImage, FetchImagesResult, FetchImagesOptions, InitializableSource, PickerSource } from './types';
 import type { PoolImage } from '../types';
 import { GooglePhotosIcon } from '../components/icons/GooglePhotosIcon';
+import { THUMBNAIL_MAX_DIMENSION } from '../utils/assetSizes';
 import type {
     GooglePhotosImportItem,
     GooglePhotosImportedAsset,
@@ -18,8 +19,6 @@ const PICKER_API_BASE = 'https://photospicker.googleapis.com/v1';
 const PICKER_POLL_TIMEOUT_MS = 2 * 60 * 1000;
 const DEFAULT_POLL_INTERVAL_MS = 2000;
 const MAX_MEDIA_ITEMS = 50;
-const DEFAULT_THUMBNAIL_MAX_WIDTH = 512;
-const DEFAULT_THUMBNAIL_MAX_HEIGHT = 512;
 const DEFAULT_TOKEN_LIFETIME_S = 3600;
 /** Sign in again this long before the token runs out, so it lasts while photos are picked. */
 const TOKEN_EXPIRY_MARGIN_MS = 5 * 60 * 1000;
@@ -464,8 +463,8 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
         const request: GooglePhotosImportWorkerRequest = {
             accessToken,
             items: workerItems,
-            thumbnailMaxWidth: options?.thumbnailMaxWidth ?? DEFAULT_THUMBNAIL_MAX_WIDTH,
-            thumbnailMaxHeight: options?.thumbnailMaxHeight ?? DEFAULT_THUMBNAIL_MAX_HEIGHT,
+            thumbnailMaxWidth: options?.thumbnailMaxWidth ?? THUMBNAIL_MAX_DIMENSION,
+            thumbnailMaxHeight: options?.thumbnailMaxHeight ?? THUMBNAIL_MAX_DIMENSION,
         };
 
         try {

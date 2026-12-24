@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as fabric from 'fabric';
 import { APP_CONFIG } from '../../config';
+import { useImageVersion } from '../../states/syncStore';
 import type { AlbumSettings, Spread } from '../../types';
 import { renderSpread } from '../../utils/fabricRenderer';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
@@ -19,6 +20,7 @@ interface SpreadCanvasProps {
 const SpreadCanvasView: React.FC<SpreadCanvasProps> = ({ spread, settings, displayWidth }) => {
     const hostRef = useRef<HTMLDivElement>(null);
     const [canvas, setCanvas] = useState<fabric.StaticCanvas | null>(null);
+    const imageVersion = useImageVersion();
     const renderQueueRef = useRef<Promise<void>>(Promise.resolve());
     const { maxWidth, maxHeight } = calculateCanvasMaxDimensions(settings.pageWidth, settings.pageHeight);
 
@@ -53,6 +55,7 @@ const SpreadCanvasView: React.FC<SpreadCanvasProps> = ({ spread, settings, displ
                 if (isStale) return;
                 await renderSpread(spread, settings, canvas, {
                     ppi: APP_CONFIG.SCREEN_PPI,
+                    imageVersion,
                     interactivityOptions: { zoom: (displayWidth / maxWidth) * 100 },
                 });
                 if (hostRef.current) hostRef.current.dataset.renderedVersion = spread.versionId;
@@ -63,7 +66,7 @@ const SpreadCanvasView: React.FC<SpreadCanvasProps> = ({ spread, settings, displ
         return () => {
             isStale = true;
         };
-    }, [canvas, spread, settings, displayWidth, maxWidth]);
+    }, [canvas, spread, settings, displayWidth, maxWidth, imageVersion]);
 
     return <div ref={hostRef} className="m-spread-canvas" data-testid="mobile-spread-canvas" />;
 };

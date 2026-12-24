@@ -1,13 +1,16 @@
 # Sync Directory (`src/services/sync`)
 
 ## Purpose
-Signs in with Google and keeps albums the same on all devices of an account. IndexedDB is the working copy; nothing in the editor waits for the server.
+Signs in with Google and keeps albums and their photos the same on all devices of an account. IndexedDB is the working copy; nothing in the editor waits for the server.
 
 ## Structure
 - **`supabaseClient.ts`**: Whether a server is configured, and the client, which is only loaded when needed.
 - **`serverApi.ts`**: Typed calls to the database. Throws `ServerUnavailableError` when trying again later can help.
 - **`albumSync.ts`**: One sync: sends local changes, then gets those of other devices.
 - **`syncService.ts`**: Account state, and when to sync (after changes, on start, focus and reconnect, every minute, with backoff). One tab at a time, through a Web Lock.
+- **`assetApi.ts`**: Typed calls to the Netlify Functions, and the upload to the storage.
+- **`assetSync.ts`**: Uploads the photos of synced albums, a few at a time. Runs after every sync.
+- **`assetUrls.ts`**: Gives the service worker signed URLs for photos that are not on this device, and bumps `imageVersion` when photos arrive that were missing.
 - **`editHold.ts`**: Postpones syncing while something on screen depends on the open album.
 
 ## How a change travels
@@ -16,12 +19,21 @@ Signs in with Google and keeps albums the same on all devices of an account. Ind
 3. If not, the local version becomes a conflict copy and the server's version takes its place.
 4. `useAlbumSync` shows the stored version if the open album was replaced.
 
+## How a photo travels
+1. What is left to upload follows from IndexedDB: photos of synced albums whose record lacks the account in `syncedTo`. There is no separate queue to keep in step.
+2. `asset-upload` answers with an upload URL, or that the server already has the photo. The browser sends the original directly to the storage.
+3. `asset-commit` starts `asset-process-background`, which checks the hash, makes the preview and thumbnail, and marks the asset `ready`.
+4. `markSynced` records it. In the phone layout it also drops the original, and only then.
+5. On other devices, `src/remoteAssets.ts` in the service worker gets missing sizes. It keeps previews and thumbnails in a cache, but not originals.
+
 ## Rules of Engagement
 - **Never** overwrite or delete an album with unsynced changes. Check it in the same transaction that writes.
 - **Never** treat an album that the server does not list as deleted. Only `deleted_at` means that.
 - **Do** send `localVersion` as the save ID. It tells a lost answer from a real conflict.
 - Albums from before signing in are not synced. #64 will offer to upload them.
-- Photos are not synced yet (#63).
+- **Never** drop a local original before the server says `ready` for this account.
+- **Do** use `imageVersion` as the `key` of images that show assets, so that they load again when a photo arrives.
+- Without an image storage on the server, `arePhotosSynced` is false and photos stay local. That is not an error.
 
 ## Tests
-`e2e/server/` runs with `npm run test:server` against a local Supabase and a dev server on port 5174. Every test makes its own user.
+`e2e/server/` runs with `npm run test:server` against a local Supabase, the Netlify Functions on port 5175 and a dev server on port 5174. The storage of the local Supabase stands in for Cloudflare R2. Every test makes its own user.

@@ -162,9 +162,9 @@ export async function renderSpread(
                 const currentUrl = existingImage.currentUrl;
                 if (!targetUrl) {
                     existingImage.clearImage();
-                } else if (targetUrl !== currentUrl) {
+                } else if (targetUrl !== currentUrl || existingImage.shouldRetry(options.imageVersion)) {
                     existingImage.pageElement = element;
-                    loadPromises.push(existingImage.loadImage(targetUrl));
+                    loadPromises.push(existingImage.tryLoadImage(targetUrl, options.imageVersion));
                 }
             } else {
                 // Remove stale object of a different type (e.g. was text, now image)
@@ -198,7 +198,7 @@ export async function renderSpread(
                 canvas.add(canvasEl);
                 objectsById.set(element.id, canvasEl as unknown as CustomFabricObject);
                 if (targetUrl) {
-                    loadPromises.push(canvasEl.loadImage(targetUrl).then(() => {
+                    loadPromises.push(canvasEl.tryLoadImage(targetUrl, options.imageVersion).then(() => {
                         canvasEl.applyLayout(canvas.width, canvas.height);
                     }));
                 } else {

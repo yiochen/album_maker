@@ -28,7 +28,8 @@ self.onmessage = async (e: MessageEvent<ExportWorkerRequest>) => {
         const canvas = new OffscreenCanvas(spreadWidthPx, pageHeightPx);
 
         // 2. Render Spread using unified utility
-        await renderSpread(spread, settings, canvas, options);
+        const { hasUnavailableImages } = await renderSpread(spread, settings, canvas, options);
+        if (hasUnavailableImages) throw new Error('Some photos could not be loaded from the server');
 
         // 3. Handle splitting or full spread output
         let finalCanvas: OffscreenCanvas = canvas;

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import account from '../../netlify/functions/account';
+import assetUrls from '../../netlify/functions/asset-urls';
 import { collectAssetIds } from '../../src/utils/albumAssets';
 import type { Album } from '../../src/types';
 import { admin, createUser, expect, newClient, test, type TestUser } from './fixtures';
@@ -126,10 +127,27 @@ test('the server finds the same assets in an album as the app', async ({ user })
   expect(await getAssets()).toEqual(['sha256-both', 'sha256-pool']);
 });
 
+test('functions work without an image storage, and say so', async ({ user }) => {
+  for (const name of ['R2_ENDPOINT', 'SUPABASE_SERVICE_ROLE_KEY']) {
+    const value = process.env[name];
+    delete process.env[name];
+    try {
+      expect(await (await callAccount(user.session.access_token)).json()).toMatchObject({ isStorageConfigured: false });
+      const response = await assetUrls(new Request('http://localhost/', {
+        method: 'POST', headers: { Authorization: `Bearer ${user.session.access_token}` }, body: '{"items":[]}',
+      }));
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ code: 'not-configured' });
+    } finally {
+      process.env[name] = value;
+    }
+  }
+});
+
 test('functions check the token', async ({ user }) => {
   const response = await callAccount(user.session.access_token);
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ email: user.email, isStorageConfigured: false });
+  expect(await response.json()).toEqual({ email: user.email, isStorageConfigured: true });
   expect((await callAccount()).status).toBe(401);
   expect((await callAccount('not-a-token')).status).toBe(401);
   expect((await callAccount(user.session.access_token, 'POST')).status).toBe(405);

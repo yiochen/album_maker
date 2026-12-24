@@ -10,7 +10,8 @@ import { saveAs } from 'file-saver';
 import type { Album } from '../types';
 import { assetDB } from '../db';
 import type { AssetRecord } from '../db';
-import { isStoredAssetId, parseDummyAssetId } from '../utils/assets';
+import { assetUrl, isStoredAssetId, parseDummyAssetId } from '../utils/assets';
+import type { AssetSize } from '../utils/assets';
 import { collectAssetIds } from '../utils/albumAssets';
 import { albumStorage, parseAlbumDocument } from './storage';
 
@@ -21,7 +22,7 @@ const VARIANTS = ['original', 'preview', 'thumb'] as const;
 type Variant = typeof VARIANTS[number];
 
 /** Everything about an asset except its bytes, plus the mime type of each variant in the zip. */
-interface ManifestAsset extends Omit<AssetRecord, Variant | 'id' | 'legacyIds'> {
+interface ManifestAsset extends Omit<AssetRecord, Variant | 'id' | 'legacyIds' | 'pickedFile' | 'syncedTo'> {
     files: Partial<Record<Variant, string>>;
 }
 
@@ -45,6 +46,28 @@ const getPortableAssetIds = (album: Album): string[] => (
     [...collectAssetIds(album)].filter((id) => !parseDummyAssetId(id))
 );
 
+const VARIANT_SIZES: Record<Variant, AssetSize> = { original: 'full', preview: 'preview', thumb: 'thumb' };
+
+/** Bytes that may only be on the server. The service worker gets them from there. */
+async function fetchVariant(assetId: string, variant: Variant): Promise<Blob | undefined> {
+    const response = await fetch(assetUrl(assetId, VARIANT_SIZES[variant]));
+    return response.ok ? response.blob() : undefined;
+}
+
+/** Everything about an asset except its bytes. Photos from other devices have no record here. */
+function describeAsset(album: Album, assetId: string, record: AssetRecord | undefined): Omit<ManifestAsset, 'files'> {
+    const image = record ?? album.imagePool.find((candidate) => candidate.assetId === assetId);
+    return {
+        filename: image?.filename ?? assetId,
+        mimeType: image?.mimeType ?? 'image/jpeg',
+        width: image?.width ?? 0,
+        height: image?.height ?? 0,
+        sourceId: image?.sourceId ?? 'uploaded',
+        sourceImageId: image?.sourceImageId ?? assetId,
+        createdAt: image?.createdAt ?? Date.now(),
+    };
+}
+
 /** Download an album and its assets as one zip. */
 export async function exportAlbumArchive(album: Album): Promise<AlbumTransferResult> {
     const zip = new JSZip();
@@ -53,19 +76,21 @@ export async function exportAlbumArchive(album: Album): Promise<AlbumTransferRes
 
     for (const assetId of getPortableAssetIds(album)) {
         const record = await assetDB.get(assetId);
-        if (!record) {
+        // Only an original makes the photo usable elsewhere.
+        const original = record?.original ?? await fetchVariant(assetId, 'original');
+        if (!original) {
             missingAssetCount += 1;
             continue;
         }
+        const description = describeAsset(album, assetId, record);
         const files: ManifestAsset['files'] = {};
         for (const variant of VARIANTS) {
-            const blob = record[variant];
+            const blob = variant === 'original' ? original : record?.[variant] ?? await fetchVariant(assetId, variant);
             if (!blob) continue;
-            files[variant] = blob.type || record.mimeType;
+            files[variant] = blob.type || description.mimeType;
             zip.file(assetPath(assetId, variant), blob);
         }
-        const { filename, mimeType, width, height, sourceId, sourceImageId, createdAt } = record;
-        assets[assetId] = { filename, mimeType, width, height, sourceId, sourceImageId, createdAt, files };
+        assets[assetId] = { ...description, files };
     }
 
     const manifest: ArchiveManifest = {

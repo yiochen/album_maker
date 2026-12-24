@@ -3,10 +3,8 @@ import type { PoolImage } from '../types';
 import type { SourceImage } from '../sources';
 import { getSource, isPickerSource, SourceUserError } from '../sources';
 import { usePageWidth, usePageHeight } from '../states/albumStore';
-import {
-    calculateThumbnailSize,
-    calculateCanvasMaxDimensions,
-} from '../utils/imageUtils';
+import { calculateThumbnailSize } from '../utils/assetSizes';
+import { calculateCanvasMaxDimensions } from '../utils/imageUtils';
 
 export const useImageImport = (onImport: (images: PoolImage[]) => void) => {
     const [isLoading, setIsLoading] = useState(false);

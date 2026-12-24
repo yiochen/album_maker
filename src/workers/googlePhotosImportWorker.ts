@@ -1,4 +1,4 @@
-import { calculateThumbnailSize } from '../utils/imageUtils';
+import { calculateThumbnailSize, PREVIEW_MAX_DIMENSION } from '../utils/assetSizes';
 import { computeAssetId } from '../utils/assets';
 import { assetDB } from '../db';
 import type {
@@ -7,8 +7,6 @@ import type {
     GooglePhotosImportedAsset,
     GooglePhotosImportItem,
 } from './googlePhotosImportTypes';
-
-const PREVIEW_MAX_DIMENSION = 1024;
 
 const fetchBlob = async (
     url: string,

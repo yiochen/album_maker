@@ -1,6 +1,9 @@
 import type { AssetSize } from '../utils/assets';
 
-/** The stored bytes of an Asset. Variants can be absent only on records migrated from old uploads. */
+/**
+ * The stored bytes of an Asset. The original is absent once the server has it and this device keeps
+ * small versions only. Any can be absent on records migrated from old uploads.
+ */
 export interface AssetBlobs {
     original?: Blob;
     preview?: Blob;
@@ -10,7 +13,13 @@ export interface AssetBlobs {
 /** A stored Asset: original, preview and thumbnail bytes keyed by Asset ID. */
 export interface AssetRecord extends AssetBlobs {
     id: string; // Asset ID (see utils/assets.ts)
-    original: Blob;
+    /**
+     * The file as it was picked, if browsers can't show it and `original` is a JPEG version. Kept
+     * until it is uploaded, because the Asset ID and the full quality belong to it.
+     */
+    pickedFile?: Blob;
+    /** Accounts whose storage on the server has this asset in all sizes. */
+    syncedTo?: string[];
     filename: string;
     mimeType: string;
     width?: number;

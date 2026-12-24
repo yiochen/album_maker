@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { signIn, signOut } from '../services/sync/syncService';
-import { useAccount } from '../states/syncStore';
+import { useAccount, useSyncStore } from '../states/syncStore';
 
-const CLEAR_QUESTION = 'Sign out and remove your synced albums from this device? They stay on the server. '
+const CLEAR_QUESTION = 'Sign out and remove your synced albums and their photos from this device? They stay on the server. '
     + 'Albums with changes that are not synced yet stay here too.';
 
 /** Sign-in and sign-out, for the desktop settings and the phone's menu. */
 export const AccountPanel: React.FC = () => {
     const account = useAccount();
+    const arePhotosSynced = useSyncStore((state) => state.arePhotosSynced);
     const [isBusy, setIsBusy] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
 
@@ -50,8 +51,8 @@ export const AccountPanel: React.FC = () => {
                     )}
                     {account.isEnabled && (
                         <p className="account-panel-hint">
-                            Albums you create or import while signed in are synced. Photos are not synced yet, so other
-                            devices show the pages without them.
+                            Albums you create or import while signed in are synced.
+                            {arePhotosSynced === false && ' Photos are not, so other devices show the pages without them.'}
                         </p>
                     )}
                     <div className="account-panel-actions">

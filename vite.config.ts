@@ -56,5 +56,7 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,  // Fail if port is in use instead of switching
+    // Set by scripts/test-server.mjs. In development, `netlify dev` serves the functions.
+    proxy: process.env.TEST_FUNCTIONS_URL ? { '/.netlify/functions': process.env.TEST_FUNCTIONS_URL } : undefined,
   },
 })

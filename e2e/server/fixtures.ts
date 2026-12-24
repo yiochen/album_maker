@@ -95,6 +95,10 @@ export async function signInOn(page: Page, user: TestUser): Promise<void> {
   await page.reload();
   await expect(page.getByTestId('album-name-input')).toBeVisible();
   await expect(page.getByTestId('sync-status').first()).toBeVisible();
+  // Until the server has said whether the account is enabled, new albums stay on the device.
+  await expect.poll(() => page.evaluate(() => (
+    JSON.parse(localStorage.getItem('album-maker-account') ?? '{}').isEnabled ?? null
+  ))).not.toBeNull();
 }
 
 const toggleList = (page: Page) => page.locator('.album-selector-toggle').click();

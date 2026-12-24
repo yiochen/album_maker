@@ -8,6 +8,8 @@ import type { Account } from '../../states/syncStore';
 import { onAlbumsChanged, setSyncOwner } from '../storage';
 import { deleteAlbumThumbnails } from '../thumbnailCache';
 import { syncAlbums } from './albumSync';
+import { clearSyncedAssets, countPendingPhotos, findAlbumsWithPendingPhotos, uploadPhotos } from './assetSync';
+import { answerAssetUrlQueries, checkAwaitedAssets } from './assetUrls';
 import { holdAlbum, isAlbumHeld, onHoldReleased } from './editHold';
 import { isAccountEnabled, ServerUnavailableError } from './serverApi';
 import { getSupabase, hasStoredSession, isServerConfigured } from './supabaseClient';
@@ -40,7 +42,9 @@ function setAccount(account: Account | null): void {
     else localStorage.removeItem(ACCOUNT_KEY);
     // Albums of an account that can't use the server stay on this device.
     setSyncOwner(account?.isEnabled ? account.id : null);
-    setState(account ? { account } : { account: null, phase: 'idle', albums: {}, failedAlbumIds: [] });
+    setState(account ? { account } : {
+        account: null, phase: 'idle', albums: {}, failedAlbumIds: [], photoUploads: {}, uploadPhase: 'idle',
+    });
 }
 
 export async function signIn(): Promise<void> {
@@ -55,19 +59,21 @@ export async function signIn(): Promise<void> {
 
 /**
  * Signs out on this device.
- * @param shouldClear Also deletes the account's albums from this device, except those with changes
- * the server lacks. Photos stay, because the server does not have them.
+ * @param shouldClear Also deletes the account's albums and their photos from this device, except
+ * albums with changes or photos the server lacks.
  * @returns The number of albums that were kept for that reason.
  */
 export async function signOut(shouldClear: boolean): Promise<number> {
     const { account } = getState();
     let keptCount = 0;
+    let cleared: string[] = [];
     if (account && shouldClear) {
         // The click that led here may not have ended yet, and holds the album until then.
         await new Promise((resolve) => setTimeout(resolve, 0));
         await running;
         await syncNow();
-        const cleared = await navigator.locks.request(SYNC_LOCK, () => albumSyncDB.clearSynced(account.id));
+        const keptIds = await findAlbumsWithPendingPhotos(account.id);
+        cleared = await navigator.locks.request(SYNC_LOCK, () => albumSyncDB.clearSynced(account.id, keptIds));
         keptCount = (await albumSyncDB.getAll(account.id)).filter((sync) => !sync.isDeleted).length;
         await Promise.all(cleared.map(deleteAlbumThumbnails));
     }
@@ -77,6 +83,8 @@ export async function signOut(shouldClear: boolean): Promise<number> {
     const { error } = await supabase.auth.signOut({ scope: 'local' });
     if (error) console.warn('The server was not told about signing out:', error);
     await announceStoredAlbums();
+    // Last, because the editor may have shown them until now.
+    if (account && shouldClear) await clearSyncedAssets(account.id, cleared);
     return keptCount;
 }
 
@@ -125,6 +133,7 @@ async function runSync(accountId: string): Promise<void> {
     if (!isEnabled) return;
 
     const { conflictCopies, failedAlbumIds } = await syncAlbums(accountId);
+    await countPendingPhotos(accountId);
     setState({ failedAlbumIds });
     showConflict(conflictCopies);
 }
@@ -150,6 +159,8 @@ export function syncNow(): Promise<void> {
             retryMs = RETRY_MS;
             setState({ phase: 'idle' });
             schedule(POLL_MS);
+            void uploadPhotos();
+            void checkAwaitedAssets();
         } catch (error) {
             if (!(error instanceof ServerUnavailableError)) console.error('Sync failed:', error);
             setState({ phase: 'waiting' });
@@ -241,6 +252,7 @@ export function startAccount(): Promise<void> {
 let accountStart: Promise<void> | undefined;
 
 async function restoreAccount(): Promise<void> {
+    answerAssetUrlQueries();
     if (!isServerConfigured) return;
     setAccount(readRememberedAccount());
     if (sessionStorage.getItem(SIGN_IN_FAILED_KEY)) {

@@ -14,4 +14,9 @@
 - `netlify/functions/` has one file per endpoint. Shared code is in `netlify/lib/`, because every file in `functions/` becomes an endpoint.
 - Wrap every function that needs an account in `withAllowedUser`.
 - Types shared with the app are in `src/types/server.ts`.
-- Tests call the functions directly (`e2e/server/access.spec.ts`).
+- Functions for photos use `withAssets`, which adds the storage and a database client with **all** rights. Filter every query by `user.id`, and build storage paths only with `netlify/lib/storage.ts`.
+- Photos are stored privately as `u/<owner>/<assetId>/{original,preview,thumb}`, plus `full` (a JPEG) for HEIC. Clients only get signed URLs for single objects.
+- Names ending in `-background` make Netlify answer 202 at once and allow 15 minutes. The answer of such a function reaches nobody.
+- `netlify/lib/derivatives.ts` must make the same smaller versions as `src/services/imageUploadService.ts`. `sharp` can't decode HEIC, so `heic-decode` does.
+- `sharp` has a native part, so it stays outside of the bundle (`external_node_modules` in `netlify.toml`).
+- Tests call the functions directly (`e2e/server/access.spec.ts`) or through `scripts/functions-server.mjs`.

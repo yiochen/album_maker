@@ -5,6 +5,7 @@ import { isImageElement } from '../types';
 import { renderSpread } from '../utils/fabricRenderer';
 import { CustomFabricObject } from './fabricTypes';
 import { useAlbumSettings, useAlbumSpreads, useUpdateElement } from '../states/albumStore';
+import { useImageVersion } from '../states/syncStore';
 import { useUIStore, useCurrentSpreadIndex, useEditingTextElementId } from '../states/uiStore';
 
 /**
@@ -37,6 +38,7 @@ export const useReactToFabricSync = ({
     // event handlers while minimizing useEffect re-subscriptions.
     const spreadRef = useRef(spread);
     const onElementUpdateRef = useRef(onElementUpdate);
+    const imageVersion = useImageVersion();
     const syncLockRef = useRef<{ promise: Promise<void> | null }>({ promise: null });
     // Store selectedElementIds in a ref so selection restoration doesn't trigger re-renders.
     // Uses zustand subscribe for synchronous updates (React effects are async and can be stale
@@ -69,6 +71,7 @@ export const useReactToFabricSync = ({
 
             await renderSpread(spread, settings, canvas, {
                 ppi: APP_CONFIG.SCREEN_PPI,
+                imageVersion,
                 interactivityOptions: {
                     zoom,
                     showPageSeam: true,
@@ -127,5 +130,5 @@ export const useReactToFabricSync = ({
         sync();
         // NOTE: selectedElementIds is intentionally NOT in deps — it's read via ref
         // to avoid a render loop (selection change → sync → setActiveObject → selection event → repeat)
-    }, [fabricCanvas, spread, zoom, modelWidth, modelHeight, settings, editingTextElementId]);
+    }, [fabricCanvas, spread, zoom, modelWidth, modelHeight, settings, editingTextElementId, imageVersion]);
 };

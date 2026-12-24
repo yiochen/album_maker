@@ -4,9 +4,9 @@ import { CloudIcon } from './icons/CloudIcon';
 
 const TEXT: Record<AlbumSyncStatus, { label: string; description: string }> = {
     synced: { label: 'Synced', description: 'Synced. Your other devices can get this version.' },
-    syncing: { label: 'Syncing...', description: 'Syncing. Wait for this before you switch devices.' },
+    syncing: { label: 'Syncing...', description: 'Syncing the album and its photos. Wait for this before you switch devices.' },
     waiting: { label: 'Waiting', description: 'Waiting for a connection. Changes are saved on this device.' },
-    failed: { label: 'Not synced', description: 'This album could not be synced. It is saved on this device, and syncing is tried again.' },
+    failed: { label: 'Not synced', description: 'Not everything in this album could be synced. It is saved on this device.' },
     local: { label: 'This device', description: 'Only on this device. Albums you create while signed in are synced.' },
 };
 

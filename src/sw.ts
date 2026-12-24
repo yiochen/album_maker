@@ -15,8 +15,9 @@ import { renderSpread } from './utils/offscreenCanvasRenderer';
 import type { Album, Spread } from './types';
 import { APP_CONFIG } from './config';
 import { pickAssetBlob } from './db/assetTypes';
-import { readAlbumJson, readAssetBlobs } from './db/rawReader';
-import { isAssetPath, parseAssetPath, parseDummyAssetId } from './utils/assets';
+import { readAlbumJson, readAsset } from './db/rawReader';
+import { loadRemoteAsset } from './remoteAssets';
+import { isAssetPath, isStoredAssetId, parseAssetPath, parseDummyAssetId } from './utils/assets';
 import type { AssetSize } from './utils/assets';
 import { FONT_FAMILIES, FONT_PATH_PREFIX, FONT_VERSION, INTERFACE_FACES, getFamilyFaces, getWebFontUrl } from './utils/fonts';
 import { ASSET_ROUTE_READY_QUERY, CACHE_FONTS_MESSAGE, SPREAD_THUMBNAIL_CACHE } from './swMessages';
@@ -90,9 +91,10 @@ async function resolveRequest(request: Request): Promise<Response> {
 }
 
 self.addEventListener('fetch', (event) => {
-    // Requests to other servers, such as saving an album, must not depend on this worker staying alive.
-    const { origin, hostname } = new URL(event.request.url);
+    // Requests to servers, such as saving an album, must not depend on this worker staying alive.
+    const { origin, hostname, pathname } = new URL(event.request.url);
     if (origin !== self.location.origin && hostname !== GOOGLE_PHOTOS_HOST) return;
+    if (origin === self.location.origin && pathname.startsWith('/.netlify/')) return;
     event.respondWith(resolveRequest(event.request));
 });
 
@@ -110,6 +112,9 @@ async function handleAsset(url: URL): Promise<Response> {
 
     try {
         const blob = await loadAssetBlob(parsed.assetId, parsed.size);
+        if (blob === 'unavailable') {
+            return new Response('Asset not available right now', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+        }
         if (!blob) {
             return new Response('Asset not found', { status: 404 });
         }
@@ -126,10 +131,10 @@ async function handleAsset(url: URL): Promise<Response> {
 }
 
 /**
- * The single place that decides where an asset's bytes come from.
- * A remote fallback (e.g. a CDN) belongs here, after the local lookup misses.
+ * The single place that decides where an asset's bytes come from: IndexedDB, then the server.
+ * `unavailable` means that the bytes exist elsewhere, but can't be loaded right now.
  */
-async function loadAssetBlob(assetId: string, size: AssetSize): Promise<Blob | undefined> {
+async function loadAssetBlob(assetId: string, size: AssetSize): Promise<Blob | 'unavailable' | undefined> {
     const dummy = parseDummyAssetId(assetId);
     if (dummy) {
         if (size === 'thumb') return generateDummyColor(dummy.color, 400, 300);
@@ -137,8 +142,15 @@ async function loadAssetBlob(assetId: string, size: AssetSize): Promise<Blob | u
         return generateDummyColor(dummy.color, dummy.width, dummy.height);
     }
 
-    const local = await readAssetBlobs(assetId);
-    return local && pickAssetBlob(local, size);
+    const local = await readAsset(assetId);
+    // This device dropped the original after uploading it. A smaller version must not pass for it.
+    const isOriginalOnServer = size === 'full' && !!local && !local.blobs.original && local.isOnServer;
+    const blob = local && !isOriginalOnServer ? pickAssetBlob(local.blobs, size) : undefined;
+    if (blob || !isStoredAssetId(assetId)) return blob;
+
+    const remote = await loadRemoteAsset(assetId, size);
+    if (remote === 'none') return isOriginalOnServer ? 'unavailable' : undefined;
+    return remote;
 }
 
 /** Generates the PNG for a dummy color asset. */
@@ -298,7 +310,7 @@ async function handleSpreadThumbnail(url: URL): Promise<Response> {
         const spreadWidthPx = pageWidthPx * 2;
 
         const canvas = new OffscreenCanvas(spreadWidthPx, pageHeightPx);
-        await renderSpread(spread, album.settings, canvas, {
+        const { hasMissingImages } = await renderSpread(spread, album.settings, canvas, {
             ppi: THUMBNAIL_PPI,
             format: 'jpeg',
             quality: 0.8,
@@ -310,6 +322,8 @@ async function handleSpreadThumbnail(url: URL): Promise<Response> {
             }
         });
 
+        const isFinal = isCorrectVersion && !hasMissingImages;
+
         // 4. Convert to Blob
         const blob = await canvas.convertToBlob({
             type: 'image/jpeg',
@@ -319,12 +333,12 @@ async function handleSpreadThumbnail(url: URL): Promise<Response> {
         const response = new Response(blob, {
             headers: {
                 'Content-Type': 'image/jpeg',
-                'Cache-Control': 'public, max-age=31536000, immutable',
+                'Cache-Control': isFinal ? 'public, max-age=31536000, immutable' : 'no-store',
             },
         });
 
-        // 5. Cache the result ONLY if it's the correct version
-        if (isCorrectVersion) {
+        // 5. Cache the result ONLY if it will never look different
+        if (isFinal) {
             // Cleanup older versions of this same spread from cache
             // We do this asynchronously to not block the response
             eventualCacheCleanup(cache, albumId, spreadId, versionId);

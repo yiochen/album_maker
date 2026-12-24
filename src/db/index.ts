@@ -247,10 +247,14 @@ export const albumSyncDB = {
         });
     },
 
-    /** Delete an account's albums from this device, except those with changes the server lacks. Returns the deleted IDs. */
-    async clearSynced(ownerId: string): Promise<string[]> {
+    /**
+     * Delete an account's albums from this device, except those in `keptIds` and those with changes
+     * the server lacks. Returns the deleted IDs.
+     */
+    async clearSynced(ownerId: string, keptIds: string[]): Promise<string[]> {
         return db.transaction('rw', db.albums, db.albumSync, async () => {
-            const synced = (await this.getAll(ownerId)).filter((sync) => !hasUnsyncedChanges(sync));
+            const synced = (await this.getAll(ownerId))
+                .filter((sync) => !hasUnsyncedChanges(sync) && !keptIds.includes(sync.albumId));
             const ids = synced.map((sync) => sync.albumId);
             await db.albums.bulkDelete(ids);
             await db.albumSync.bulkDelete(ids);
@@ -311,6 +315,46 @@ export const assetDB = {
             if (await db.assets.where('id').equals(record.id).count() === 0) {
                 await db.assets.add(record);
             }
+        });
+    },
+
+    /** Records in the order of `ids`, undefined for those that are not stored here. */
+    async getMany(ids: string[]): Promise<(AssetRecord | undefined)[]> {
+        return db.assets.bulkGet(ids);
+    },
+
+    /**
+     * Note that the server has an asset in all sizes.
+     * @param shouldDropOriginal Keep only the small versions here. The only case in which the app
+     * deletes stored bytes by itself.
+     */
+    async markSynced(id: string, ownerId: string, shouldDropOriginal: boolean): Promise<void> {
+        await db.transaction('rw', db.assets, async () => {
+            const record = await db.assets.get(id);
+            if (!record) return;
+            const synced: AssetRecord = {
+                ...record, syncedTo: [...new Set([...(record.syncedTo ?? []), ownerId])],
+            };
+            delete synced.pickedFile;
+            // Without a preview, the original is what the editor shows.
+            if (shouldDropOriginal && synced.preview && synced.thumb) delete synced.original;
+            await db.assets.put(synced);
+        });
+    },
+
+    /** Put back the original of an asset that was picked again after this device had dropped it. */
+    async restoreOriginal(id: string, blobs: Pick<AssetRecord, 'original' | 'pickedFile'>): Promise<void> {
+        await db.transaction('rw', db.assets, async () => {
+            const record = await db.assets.get(id);
+            if (record && !record.original) await db.assets.put({ ...record, ...blobs });
+        });
+    },
+
+    /** Only for assets that the server has and no album on this device uses. */
+    async deleteSynced(ids: string[], ownerId: string): Promise<void> {
+        await db.transaction('rw', db.assets, async () => {
+            const records = await db.assets.bulkGet(ids);
+            await db.assets.bulkDelete(records.flatMap((record) => (record?.syncedTo?.includes(ownerId) ? [record.id] : [])));
         });
     },
 
