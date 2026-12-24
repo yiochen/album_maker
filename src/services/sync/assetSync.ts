@@ -8,6 +8,7 @@
 import { albumSyncDB, albumDB, assetDB } from '../../db';
 import type { AssetRecord } from '../../db';
 import { useSyncStore } from '../../states/syncStore';
+import type { LocalUploadProgress } from '../../states/syncStore';
 import type { Album } from '../../types';
 import { MAX_ASSET_BYTES } from '../../types/server';
 import { collectAssetIds } from '../../utils/albumAssets';
@@ -17,6 +18,7 @@ import { REMOTE_ASSET_CACHE } from '../../swMessages';
 import { findUnreferencedAssetIds } from '../assetUsage';
 import { canStoreAssets, commitUpload, findReadyAssets, requestUpload, uploadOriginal } from './assetApi';
 import { ServerUnavailableError } from './serverApi';
+import { finishUploadBatch, mayUploadBatch } from './uploadBatch';
 
 const UPLOAD_LOCK = 'asset-upload';
 const PARALLEL_UPLOADS = 3;
@@ -46,57 +48,124 @@ async function readAlbumAssets(albumId: string, version: string): Promise<string
     return ids;
 }
 
-/** Photos left to upload, for each synced album. */
-type PendingUploads = Map<string, Set<string>>;
+/** Photos left to upload and their sizes in bytes, for each synced album. */
+type PendingUploads = Map<string, Map<string, number>>;
 
-async function findPending(ownerId: string): Promise<PendingUploads> {
+interface UploadState {
+    pending: PendingUploads;
+    /** Albums from before signing in that the server does not have completely yet. */
+    localAlbumIds: Set<string>;
+}
+
+async function findPending(ownerId: string): Promise<UploadState> {
     if (settled.ownerId !== ownerId) settled = { ownerId, ids: new Set() };
     const pending: PendingUploads = new Map();
+    const localAlbumIds = new Set<string>();
+    /** Uploaded photos whose original is not needed on this device any more. */
+    const droppable: string[] = [];
+    /** Photos of albums that the server does not have completely. */
+    const kept = new Set<string>();
     const isPhone = isPhoneLayout();
     for (const sync of await albumSyncDB.getAll(ownerId)) {
         if (sync.isDeleted) continue;
+        if (sync.upload) {
+            localAlbumIds.add(sync.albumId);
+            (await readAlbumAssets(sync.albumId, sync.localVersion)).forEach((id) => kept.add(id));
+        }
         const ids = (await readAlbumAssets(sync.albumId, sync.localVersion)).filter((id) => !settled.ids.has(id));
         for (const record of await assetDB.getMany(ids)) {
             // Without a record, the photo came from another device.
             if (!record) continue;
             if (!record.syncedTo?.includes(ownerId)) {
-                pending.set(sync.albumId, (pending.get(sync.albumId) ?? new Set()).add(record.id));
+                pending.set(sync.albumId, (pending.get(sync.albumId) ?? new Map()).set(record.id, getUploadFile(record)?.size ?? 0));
                 continue;
             }
             // Picked again, or this device was used in the desktop layout before.
-            if (isPhone && record.original) await assetDB.markSynced(record.id, ownerId, true);
-            settled.ids.add(record.id);
+            if (isPhone && record.original) droppable.push(record.id);
+            else settled.ids.add(record.id);
         }
     }
-    return pending;
+    for (const id of droppable) {
+        if (kept.has(id)) continue;
+        await assetDB.markSynced(id, ownerId, true);
+        settled.ids.add(id);
+    }
+    return { pending, localAlbumIds };
 }
 
 /** The latest count. Uploads that finish remove themselves from it. */
-let pendingUploads: PendingUploads = new Map();
+let latest: UploadState = { pending: new Map(), localAlbumIds: new Set() };
+let isWaitingForWifi = false;
 
 function publish(): void {
     setState({
-        photoUploads: Object.fromEntries([...pendingUploads].filter(([, ids]) => ids.size > 0).map(([albumId, ids]) => {
-            const failedCount = [...ids].filter(hasFailed).length;
+        photoUploads: Object.fromEntries([...latest.pending].filter(([, ids]) => ids.size > 0).map(([albumId, ids]) => {
+            const failedCount = [...ids.keys()].filter(hasFailed).length;
             return [albumId, { pendingCount: ids.size - failedCount, failedCount }];
         })),
+        localUpload: getLocalUploadProgress(),
     });
 }
 
+function getLocalUploadProgress(): LocalUploadProgress | null {
+    const { pending, localAlbumIds } = latest;
+    if (localAlbumIds.size === 0) return null;
+    // Albums can share photos.
+    const photos = new Map([...localAlbumIds].flatMap((albumId) => [...pending.get(albumId) ?? []]));
+    const left = [...photos].filter(([id]) => !hasFailed(id));
+    return {
+        albumCount: localAlbumIds.size,
+        photoCount: left.length,
+        bytes: left.reduce((sum, [, bytes]) => sum + bytes, 0),
+        failedCount: photos.size - left.length,
+        isWaitingForWifi: isWaitingForWifi && left.length > 0,
+    };
+}
+
 /** Counts the photos left to upload. Do it before calling an album synced, which includes its photos. */
-export async function countPendingPhotos(ownerId: string): Promise<PendingUploads> {
-    const pending = await findPending(ownerId);
+export async function countPendingPhotos(ownerId: string): Promise<UploadState> {
+    const found = await findPending(ownerId);
     if (getState().account?.id === ownerId) {
-        pendingUploads = pending;
+        latest = found;
         publish();
     }
-    return pending;
+    return found;
+}
+
+let syncListener: () => void = () => {};
+/** Calls `listener` when there is something new to sync, such as an album whose photos have arrived. */
+export const onSyncNeeded = (listener: () => void): void => {
+    syncListener = listener;
+};
+export const requestSync = (): void => syncListener();
+
+/** Takes albums from before signing in to their next step, and tells the user when all are uploaded. */
+async function advanceLocalAlbums(ownerId: string): Promise<void> {
+    const { pending, localAlbumIds } = await countPendingPhotos(ownerId);
+    if (localAlbumIds.size === 0) return;
+    let areAlbumsReady = false;
+    let leftCount = localAlbumIds.size;
+    for (const albumId of localAlbumIds) {
+        const sync = await albumSyncDB.get(albumId);
+        const photoIds = [...pending.get(albumId)?.keys() ?? []];
+        // A photo that can't be uploaded must not keep the album from being saved.
+        if (sync?.upload === 'photos' && photoIds.every(hasFailed)) {
+            await albumSyncDB.setUpload(albumId, 'album');
+            areAlbumsReady = true;
+        } else if (sync?.upload === 'album' && sync.rev > 0 && photoIds.length === 0) {
+            await albumSyncDB.setUpload(albumId, undefined);
+            leftCount -= 1;
+        }
+    }
+    if (leftCount < localAlbumIds.size) await countPendingPhotos(ownerId);
+    if (leftCount === 0) await finishUploadBatch(ownerId);
+    if (areAlbumsReady) requestSync();
 }
 
 /** Albums whose photos are not all on the server. Empty if the server stores no photos. */
 export async function findAlbumsWithPendingPhotos(ownerId: string): Promise<string[]> {
-    const pending = await findPending(ownerId);
-    return getState().arePhotosSynced === false ? [] : [...pending.keys()];
+    const { pending, localAlbumIds } = await findPending(ownerId);
+    return getState().arePhotosSynced === false ? [...localAlbumIds] : [...pending.keys(), ...localAlbumIds];
 }
 
 /** Deletes the photos of albums that were just cleared from this device, if the server has them and no other album uses them. */
@@ -110,7 +179,7 @@ export async function clearSyncedAssets(ownerId: string, clearedAlbumIds: string
 }
 
 /** The best version there is to upload, or null if only the server of another account has it. */
-function getUploadFile(record: AssetRecord): Blob | null {
+export function getUploadFile(record: AssetRecord): Blob | null {
     const file = record.pickedFile ?? record.original;
     if (file) return file;
     if (record.syncedTo?.length) return null;
@@ -152,20 +221,34 @@ async function uploadAsset(id: string): Promise<void> {
 
 /** @returns Whether there is something left to try again. */
 async function uploadPending(ownerId: string): Promise<boolean> {
-    const pending = await countPendingPhotos(ownerId);
-    const queue = [...new Set([...pending.values()].flatMap((ids) => [...ids]))].filter((id) => !hasFailed(id));
+    const { pending, localAlbumIds } = await countPendingPhotos(ownerId);
+    const collect = (isLocal: boolean) => [...pending]
+        .filter(([albumId]) => localAlbumIds.has(albumId) === isLocal)
+        .flatMap(([, ids]) => [...ids.keys()]);
+    // New work first, because the user is waiting for it.
+    const newIds = new Set(collect(false));
+    const queue = [...new Set([...newIds, ...collect(true)])].filter((id) => !hasFailed(id));
     let hasMore = false;
 
     const work = async () => {
         for (let id = queue.shift(); id; id = queue.shift()) {
             const { account } = getState();
             if (account?.id !== ownerId || !account.isEnabled) return;
+            if (!newIds.has(id)) {
+                // Asked for each photo, because the connection or the choice can change at any time.
+                isWaitingForWifi = !await mayUploadBatch(ownerId);
+                if (isWaitingForWifi) {
+                    publish();
+                    continue;
+                }
+            }
             try {
                 await uploadAsset(id);
-                await assetDB.markSynced(id, ownerId, isPhoneLayout());
+                const isLocalAlbumPhoto = [...latest.localAlbumIds].some((albumId) => latest.pending.get(albumId)?.has(id));
+                await assetDB.markSynced(id, ownerId, isPhoneLayout() && !isLocalAlbumPhoto);
                 attempts.delete(id);
-                settled.ids.add(id);
-                pendingUploads.forEach((ids) => ids.delete(id));
+                if (!isLocalAlbumPhoto) settled.ids.add(id);
+                latest.pending.forEach((ids) => ids.delete(id));
             } catch (error) {
                 if (error instanceof ServerUnavailableError) {
                     queue.length = 0;
@@ -206,8 +289,8 @@ export function uploadPhotos(): Promise<void> {
         const { account } = getState();
         if (!account?.isEnabled) return;
         try {
-            const pending = await countPendingPhotos(account.id);
-            if (pending.size === 0 && getState().arePhotosSynced !== null) {
+            await advanceLocalAlbums(account.id);
+            if (latest.pending.size === 0 && getState().arePhotosSynced !== null) {
                 setState({ uploadPhase: 'idle' });
                 return;
             }
@@ -218,6 +301,7 @@ export function uploadPhotos(): Promise<void> {
             setState({ uploadPhase: 'uploading' });
             // Tabs share IndexedDB, so only one uploads at a time.
             const hasMore = await navigator.locks.request(UPLOAD_LOCK, () => uploadPending(account.id));
+            await advanceLocalAlbums(account.id);
             setState({ uploadPhase: 'idle' });
             if (hasMore) retryLater();
             else retryMs = RETRY_MS;

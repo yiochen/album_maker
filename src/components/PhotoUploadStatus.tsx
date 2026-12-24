@@ -10,14 +10,14 @@ export const PhotoUploadStatus: React.FC = () => {
     const albumId = useAlbumId();
     const uploads = useAlbumPhotoUploads(albumId);
     if (!uploads) return null;
-    const { pendingCount, failedCount, isWaiting } = uploads;
+    const { pendingCount, failedCount, waitingFor } = uploads;
 
     return (
         <div className="photo-upload-status" role="status" data-testid="photo-upload-status" data-pending={pendingCount} data-failed={failedCount}>
             {pendingCount > 0 && (
                 <span>
-                    {isWaiting
-                        ? `Waiting for a connection. ${count(pendingCount)} left to upload.`
+                    {waitingFor
+                        ? `Waiting for ${waitingFor}. ${count(pendingCount)} left to upload.`
                         : `Uploading. ${count(pendingCount)} left.`}
                 </span>
             )}

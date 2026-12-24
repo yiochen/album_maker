@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { LoadingScreen } from './components/LoadingScreen';
+import { LocalUploadDialog } from './components/LocalUploadDialog';
 import { SyncNotice } from './components/SyncNotice';
 import { AlbumEditor } from './components/AlbumEditor';
 import { ExportPage } from './components/ExportPage';
@@ -33,6 +34,7 @@ const App: React.FC = () => {
         <Route path="/export" element={<ExportPage />} />
         <Route path="/" element={<Navigate to="/edit" replace />} />
       </Routes>
+      <LocalUploadDialog />
       <SyncNotice />
     </BrowserRouter>
   );

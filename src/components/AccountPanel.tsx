@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { signIn, signOut } from '../services/sync/syncService';
+import { LocalUploadStatus } from './LocalUploadStatus';
 import { useAccount, useSyncStore } from '../states/syncStore';
 
 const CLEAR_QUESTION = 'Sign out and remove your synced albums and their photos from this device? They stay on the server. '
@@ -55,6 +56,7 @@ export const AccountPanel: React.FC = () => {
                             {arePhotosSynced === false && ' Photos are not, so other devices show the pages without them.'}
                         </p>
                     )}
+                    {account.isEnabled && arePhotosSynced !== false && <LocalUploadStatus />}
                     <div className="account-panel-actions">
                         <button type="button" className="btn btn-secondary" disabled={isBusy} onClick={() => handleSignOut(false)} data-testid="sign-out">
                             Sign out

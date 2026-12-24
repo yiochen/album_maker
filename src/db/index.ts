@@ -31,6 +31,12 @@ export interface AlbumSyncRecord {
     unconfirmedVersions: string[];
     /** Deleted here, but not on the server yet. */
     isDeleted?: boolean;
+    /**
+     * Set while an album from before signing in is uploaded. `photos`: the album is sent after its
+     * photos. `album`: it may be sent. Removed once the server has the album and every photo, and
+     * until then no original of it is dropped from this device.
+     */
+    upload?: 'photos' | 'album';
 }
 
 /** The version of an album that a tab has loaded or saved last. */
@@ -179,6 +185,27 @@ export const albumSyncDB = {
         return db.albumSync.where('ownerId').equals(ownerId).toArray();
     },
 
+    /** IDs of all albums that are synced with some account. */
+    async getAllIds(): Promise<string[]> {
+        return db.albumSync.toCollection().primaryKeys();
+    },
+
+    /** Start syncing albums that are only on this device. Their photos go first. Skips all others. */
+    async startUpload(ownerId: string, albumIds: string[]): Promise<void> {
+        await db.transaction('rw', db.albums, db.albumSync, async () => {
+            for (const albumId of albumIds) {
+                if (await db.albumSync.get(albumId) || !await db.albums.get(albumId)) continue;
+                await db.albumSync.put({
+                    albumId, ownerId, rev: 0, localVersion: crypto.randomUUID(), unconfirmedVersions: [], upload: 'photos',
+                });
+            }
+        });
+    },
+
+    async setUpload(albumId: string, upload: AlbumSyncRecord['upload']): Promise<void> {
+        await db.albumSync.update(albumId, { upload });
+    },
+
     /** The content to send, noted as sent. Undefined if there is nothing to send. */
     async startSave(albumId: string): Promise<{ sync: AlbumSyncRecord; data: string } | undefined> {
         return db.transaction('rw', db.albums, db.albumSync, async () => {
@@ -230,12 +257,13 @@ export const albumSyncDB = {
         remote: (NamedAlbumData & { rev: number; lastModified: number }) | null,
     ): Promise<string | null> {
         return db.transaction('rw', db.albums, db.albumSync, async () => {
-            const album = await db.albums.get(albumId);
+            const [album, sync] = await Promise.all([db.albums.get(albumId), db.albumSync.get(albumId)]);
             if (!album) return null;
             const copy = toCopy(album.data);
             await db.albums.put(copy);
             await db.albumSync.put({
                 albumId: copy.id, ownerId, rev: 0, localVersion: crypto.randomUUID(), unconfirmedVersions: [],
+                ...(sync?.upload && { upload: 'album' as const }),
             });
             if (remote) {
                 await putRemote(ownerId, albumId, remote.rev, remote, remote.lastModified);

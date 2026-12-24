@@ -11,6 +11,7 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 - **`assetApi.ts`**: Typed calls to the Netlify Functions, and the upload to the storage.
 - **`assetSync.ts`**: Uploads the photos of synced albums, a few at a time. Runs after every sync.
 - **`assetUrls.ts`**: Gives the service worker signed URLs for photos that are not on this device, and bumps `imageVersion` when photos arrive that were missing.
+- **`localUpload.ts`**, **`uploadBatch.ts`**: Upload of albums from before signing in, which the user picks, and what they chose for it (Wi-Fi only).
 - **`editHold.ts`**: Postpones syncing while something on screen depends on the open album.
 
 ## How a change travels
@@ -26,11 +27,17 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 4. `markSynced` records it. In the phone layout it also drops the original, and only then.
 5. On other devices, `src/remoteAssets.ts` in the service worker gets missing sizes. It keeps previews and thumbnails in a cache, but not originals.
 
+## How a local album is uploaded
+1. The user is asked once per device and account, right after the app opens. Later, the entry is in the account panel.
+2. `startUpload` gives the album a sync record with `upload: 'photos'`. `albumSync.ts` does not send it yet.
+3. Once its photos are uploaded or given up, it becomes `upload: 'album'` and is sent like a new album. If the server has other content under that ID, the local version becomes a conflict copy.
+4. `upload` is removed when the server has the album and every photo. Until then phones keep all its originals. When no album has it any more, the user is told.
+
 ## Rules of Engagement
 - **Never** overwrite or delete an album with unsynced changes. Check it in the same transaction that writes.
 - **Never** treat an album that the server does not list as deleted. Only `deleted_at` means that.
 - **Do** send `localVersion` as the save ID. It tells a lost answer from a real conflict.
-- Albums from before signing in are not synced. #64 will offer to upload them.
+- Albums from before signing in are not synced until the user uploads them.
 - **Never** drop a local original before the server says `ready` for this account.
 - **Do** use `imageVersion` as the `key` of images that show assets, so that they load again when a photo arrives.
 - Without an image storage on the server, `arePhotosSynced` is false and photos stay local. That is not an error.

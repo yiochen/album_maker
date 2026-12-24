@@ -111,6 +111,7 @@ Do this on a deploy preview or `npm run dev` before you set the production varia
 2. Create an album. The cloud next to its name should say "Synced" after a few seconds.
 3. Sign in on another device. The album should be in the list.
 4. Add a photo to the album. The photo panel counts it until it is uploaded, and then the cloud should say "Synced". The other device should show the photo. If it does not, look at the log of the function `asset-process-background` in Netlify.
-5. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
+5. Sign in on a device that has albums from before. It should offer to upload them, and say "All uploaded" at the end.
+6. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
 
 If signing in ends on the wrong site, the address is missing from the redirect URLs in step 2.

@@ -3,15 +3,17 @@
  * app gets the focus or a connection, and once a minute. The syncing itself is in `albumSync.ts`.
  */
 import { albumSyncDB, hasUnsyncedChanges } from '../../db';
-import { useSyncStore } from '../../states/syncStore';
+import { addNotice, useSyncStore } from '../../states/syncStore';
 import type { Account } from '../../states/syncStore';
 import { onAlbumsChanged, setSyncOwner } from '../storage';
 import { deleteAlbumThumbnails } from '../thumbnailCache';
 import { syncAlbums } from './albumSync';
-import { clearSyncedAssets, countPendingPhotos, findAlbumsWithPendingPhotos, uploadPhotos } from './assetSync';
+import { clearSyncedAssets, countPendingPhotos, findAlbumsWithPendingPhotos, onSyncNeeded, uploadPhotos } from './assetSync';
 import { answerAssetUrlQueries, checkAwaitedAssets } from './assetUrls';
 import { holdAlbum, isAlbumHeld, onHoldReleased } from './editHold';
+import { offerLocalUpload } from './localUpload';
 import { isAccountEnabled, ServerUnavailableError } from './serverApi';
+import { onConnectionChanged } from './uploadBatch';
 import { getSupabase, hasStoredSession, isServerConfigured } from './supabaseClient';
 
 const ACCOUNT_KEY = 'album-maker-account';
@@ -44,6 +46,7 @@ function setAccount(account: Account | null): void {
     setSyncOwner(account?.isEnabled ? account.id : null);
     setState(account ? { account } : {
         account: null, phase: 'idle', albums: {}, failedAlbumIds: [], photoUploads: {}, uploadPhase: 'idle',
+        localUpload: null, isLocalUploadOpen: false,
     });
 }
 
@@ -108,7 +111,9 @@ async function updateAlbumStates(): Promise<void> {
     if (!account) return;
     const albums = Object.fromEntries((await albumSyncDB.getAll(account.id))
         .filter((sync) => !sync.isDeleted)
-        .map((sync) => [sync.albumId, { isSynced: !hasUnsyncedChanges(sync) }]));
+        .map((sync) => [sync.albumId, {
+            isSynced: !hasUnsyncedChanges(sync), isAwaitingPhotos: sync.upload === 'photos',
+        }]));
     if (getState().account?.id === account.id) setState({ albums });
 }
 
@@ -122,7 +127,7 @@ async function announceStoredAlbums(): Promise<void> {
 const showConflict = (copyNames: string[]) => {
     if (copyNames.length === 0) return;
     const names = copyNames.map((name) => `“${name}”`).join(', ');
-    setState({ notice: `Another device changed the same album. Your version was kept as ${names}.` });
+    addNotice(`Another device changed the same album. Your version was kept as ${names}.`);
 };
 
 async function runSync(accountId: string): Promise<void> {
@@ -161,6 +166,7 @@ export function syncNow(): Promise<void> {
             schedule(POLL_MS);
             void uploadPhotos();
             void checkAwaitedAssets();
+            void offerLocalUpload(account.id);
         } catch (error) {
             if (!(error instanceof ServerUnavailableError)) console.error('Sync failed:', error);
             setState({ phase: 'waiting' });
@@ -171,7 +177,7 @@ export function syncNow(): Promise<void> {
         await announceStoredAlbums();
         // Something was edited while this was running.
         const hasMore = Object.entries(getState().albums)
-            .some(([id, { isSynced }]) => !isSynced && !getState().failedAlbumIds.includes(id));
+            .some(([id, { isSynced, isAwaitingPhotos }]) => !isSynced && !isAwaitingPhotos && !getState().failedAlbumIds.includes(id));
         if (hasMore && getState().phase === 'idle') schedule(AFTER_CHANGE_MS);
     })()
         .catch((error) => console.error('Failed to update after syncing:', error))
@@ -206,6 +212,12 @@ export function startSync(onChanged: () => Promise<void>): void {
     });
     if (!isServerConfigured) return;
 
+    onSyncNeeded(() => {
+        // A sync that is already running may be past the point where it would notice.
+        if (running) void running.then(syncSoon);
+        else syncSoon();
+    });
+    onConnectionChanged(() => void uploadPhotos());
     window.addEventListener('online', syncSoon);
     window.addEventListener('offline', () => {
         if (getState().account) setState({ phase: 'waiting' });

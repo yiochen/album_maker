@@ -101,28 +101,33 @@ export async function signInOn(page: Page, user: TestUser): Promise<void> {
   ))).not.toBeNull();
 }
 
-const toggleList = (page: Page) => page.locator('.album-selector-toggle').click();
+const list = (page: Page) => page.locator('.album-selector-dropdown');
+/** Clicks until the list is open or closed, because a click during a re-render can get lost. */
+const setListOpen = (page: Page, isOpen: boolean) => expect(async () => {
+  if (await list(page).isVisible() !== isOpen) await page.locator('.album-selector-toggle').click();
+  await expect(list(page)).toBeVisible({ visible: isOpen, timeout: 1000 });
+}).toPass({ timeout: 15_000 });
 
 export async function createAlbum(page: Page, name: string): Promise<void> {
-  await toggleList(page);
+  await setListOpen(page, true);
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await page.locator('.album-name-input').fill(name);
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(page.getByTestId('album-name-input')).toHaveValue(name);
-  await toggleList(page);
+  await setListOpen(page, false);
 }
 
 export async function openAlbum(page: Page, name: string): Promise<void> {
-  await toggleList(page);
+  await setListOpen(page, true);
   await page.getByTestId('album-list-item').filter({ has: page.getByText(name, { exact: true }) }).click();
   await expect(page.getByTestId('album-name-input')).toHaveValue(name);
 }
 
 export async function listAlbumNames(page: Page): Promise<string[]> {
-  await toggleList(page);
+  await setListOpen(page, true);
   await expect(page.getByTestId('album-list-item').first()).toBeVisible();
   const names = await page.locator('.album-list-item-name').allTextContents();
-  await toggleList(page);
+  await setListOpen(page, false);
   return names.sort();
 }
 
