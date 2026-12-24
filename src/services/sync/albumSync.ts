@@ -6,7 +6,6 @@
  * are sent, the local version is kept as a conflict copy and the server's version takes its place.
  */
 import { albumSyncDB, hasUnsyncedChanges } from '../../db';
-import type { AlbumSyncRecord } from '../../db';
 import { parseAlbumDocument, toConflictCopy } from '../storage';
 import * as api from './serverApi';
 import type { RemoteAlbum } from './serverApi';
@@ -66,13 +65,37 @@ async function pushChanges(ownerId: string, albumId: string): Promise<string | n
     throw new Error(`Album ${albumId} could not be saved in ${MAX_ATTEMPTS} attempts`);
 }
 
-async function pushDeletion({ albumId, rev, unconfirmedVersions }: AlbumSyncRecord): Promise<void> {
+/**
+ * Sends changes that the server lacks before the deletion, so that the album in the trash has them.
+ * @returns False if another device has changed the album too.
+ */
+async function pushLastChanges(albumId: string): Promise<boolean> {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        const deletion = await albumSyncDB.startDeletion(albumId);
+        if (!deletion?.data) return true;
+        const { sync, data } = deletion;
+        const { isSaved, current } = await api.saveAlbum(albumId, JSON.parse(data), sync.rev, sync.localVersion);
+        const isOwnVersion = !current.isDeleted && !!current.version && sync.unconfirmedVersions.includes(current.version);
+        if (!isSaved && !isOwnVersion) return false;
+        await albumSyncDB.confirmSave(albumId, current.rev, isSaved ? sync.localVersion : current.version!);
+    }
+    throw new Error(`Album ${albumId} could not be saved in ${MAX_ATTEMPTS} attempts`);
+}
+
+async function pushDeletion(albumId: string): Promise<void> {
+    if (!await pushLastChanges(albumId)) {
+        await albumSyncDB.finishDeletion(albumId, toConflictCopy);
+        return;
+    }
+    const sync = await albumSyncDB.get(albumId);
+    if (!sync) return;
+    const { rev, unconfirmedVersions } = sync;
     let result = await api.deleteAlbum(albumId, rev);
     if (!result.isDeleted && result.version && unconfirmedVersions.includes(result.version)) {
         result = await api.deleteAlbum(albumId, result.rev);
     }
     // If another device has changed the album since, it comes back with the next pull instead of being lost.
-    await albumSyncDB.forget(albumId);
+    await albumSyncDB.finishDeletion(albumId);
 }
 
 /** Sends local changes, then gets those of other devices. */
@@ -94,7 +117,7 @@ export async function syncAlbums(ownerId: string): Promise<SyncResult> {
         if (!hasUnsyncedChanges(sync) || (sync.upload === 'photos' && !sync.isDeleted)) continue;
         await attempt(sync.albumId, async () => {
             if (sync.isDeleted) {
-                await pushDeletion(sync);
+                await pushDeletion(sync.albumId);
                 return;
             }
             const copyName = await pushChanges(ownerId, sync.albumId);

@@ -20,7 +20,14 @@
 - `export_jobs` and `export_items` are only for functions. A job has a copy of the spreads, so later edits don't change a running export.
 - `export-run-background` works like the import: `netlify/lib/jobRuns.ts` lets one run at a time work on a job, and the next call of `export-list` starts a dead one again.
 - Files are in the storage as `u/<owner>/exports/<job>.zip`, and as `<job>/<position>` until the ZIP is done. Delete them before the rows, or nobody finds them again.
-- `cleanup` runs daily, in production only, and deletes exports after 7 days.
+
+### Trash and cleanup
+- `deleted_at` puts an album in the trash. `purge_album` deletes its content for good, but keeps the row with `purged_at`: without it, devices would keep the album.
+- Triggers on `album_assets` keep `assets.last_used_at` up to date. Albums in the trash still count as using their photos.
+- `cleanup` runs daily, in production only, for at most 30 seconds (`netlify/lib/cleanup.ts`). It deletes albums after 30 days in the trash, exports and import jobs after 7 days, and photos that no album has used for 7 days. What is left over waits for the next day.
+- An asset is `deleting` while its files are removed, and its row goes last. Never use or revive one in that state.
+- `find_*` functions only select, for the dry run and the tests. Pass an owner in tests, because they run at the same time.
+- Notes that only the cleanup needs go through `noteAsset`, which never makes an upload fail.
 
 ## Netlify Functions
 - `netlify/functions/` has one file per endpoint. Shared code is in `netlify/lib/`, because every file in `functions/` becomes an endpoint.

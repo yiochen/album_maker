@@ -34,6 +34,8 @@ const { getState, setState } = useSyncStore;
 /** Photos that need nothing more in this session, per account. Saves reading their records again. */
 let settled: { ownerId: string; ids: Set<string> } = { ownerId: '', ids: new Set() };
 const attempts = new Map<string, number>();
+/** Uploads these photos again if an album uses them, because the server has deleted them. */
+export const forgetUploads = (ids: string[]): void => ids.forEach((id) => settled.ids.delete(id));
 const hasFailed = (id: string) => (attempts.get(id) ?? 0) >= MAX_ATTEMPTS;
 /** Assets used by each album, so that only changed albums are read again. */
 const albumAssets = new Map<string, { version: string; ids: string[] }>();

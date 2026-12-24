@@ -9,7 +9,8 @@ import type { Account } from '../../states/syncStore';
 import { onAlbumsChanged, setSyncOwner } from '../storage';
 import { deleteAlbumThumbnails } from '../thumbnailCache';
 import { syncAlbums } from './albumSync';
-import { clearSyncedAssets, countPendingPhotos, findAlbumsWithPendingPhotos, onSyncNeeded, uploadPhotos } from './assetSync';
+import { clearSyncedAssets, countPendingPhotos, findAlbumsWithPendingPhotos, forgetUploads, onSyncNeeded, uploadPhotos } from './assetSync';
+import { checkServerAssets, deleteUnusedAssets } from './assetCleanup';
 import { answerAssetUrlQueries, checkAwaitedAssets } from './assetUrls';
 import { holdAlbum, isAlbumHeld, onHoldReleased } from './editHold';
 import { resumeGoogleImports } from './googleImport';
@@ -17,6 +18,7 @@ import { offerLocalUpload } from './localUpload';
 import { isAccountEnabled, ServerUnavailableError } from './serverApi';
 import { onConnectionChanged } from './uploadBatch';
 import { getSupabase, hasStoredSession, isServerConfigured } from './supabaseClient';
+import { clearLocalTrash, removeExpiredTrash } from './trash';
 
 const ACCOUNT_KEY = 'album-maker-account';
 const SIGN_IN_FAILED_KEY = 'album-maker-sign-in-failed';
@@ -73,12 +75,10 @@ export async function signOut(shouldClear: boolean): Promise<number> {
     let keptCount = 0;
     let cleared: string[] = [];
     if (account && shouldClear) {
-        // The click that led here may not have ended yet, and holds the album until then.
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        await running;
-        await syncNow();
+        await syncAfresh();
         const keptIds = await findAlbumsWithPendingPhotos(account.id);
-        cleared = await navigator.locks.request(SYNC_LOCK, () => albumSyncDB.clearSynced(account.id, keptIds));
+        cleared = await withSyncLock(() => albumSyncDB.clearSynced(account.id, keptIds));
+        await clearLocalTrash(account.id);
         keptCount = (await albumSyncDB.getAll(account.id)).filter((sync) => !sync.isDeleted).length;
         await Promise.all(cleared.map(deleteAlbumThumbnails));
     }
@@ -92,6 +92,9 @@ export async function signOut(shouldClear: boolean): Promise<number> {
     if (account && shouldClear) await clearSyncedAssets(account.id, cleared);
     return keptCount;
 }
+
+/** Keeps other tabs from syncing, and waits until none does. */
+export const withSyncLock = <T>(run: () => Promise<T>): Promise<T> => navigator.locks.request(SYNC_LOCK, run) as Promise<T>;
 
 // ─── Scheduling ──────────────────────────────────────────────────────
 
@@ -120,7 +123,7 @@ async function updateAlbumStates(): Promise<void> {
 }
 
 /** Lets the editor and lists catch up with IndexedDB. */
-async function announceStoredAlbums(): Promise<void> {
+export async function announceStoredAlbums(): Promise<void> {
     if (isAlbumHeld()) isPostponed = true;
     else await onStoredAlbumsChanged();
     setState({ listVersion: getState().listVersion + 1 });
@@ -162,11 +165,11 @@ export function syncNow(): Promise<void> {
         setState({ phase: 'syncing' });
         try {
             // Tabs share IndexedDB, so only one may sync at a time.
-            await navigator.locks.request(SYNC_LOCK, () => runSync(account.id));
+            await withSyncLock(() => runSync(account.id));
             retryMs = RETRY_MS;
             setState({ phase: 'idle' });
             schedule(POLL_MS);
-            void uploadPhotos();
+            void uploadMissingPhotos(account.id);
             void checkAwaitedAssets();
             void offerLocalUpload(account.id);
             void resumeGoogleImports();
@@ -190,6 +193,19 @@ export function syncNow(): Promise<void> {
     return running;
 }
 
+/** Syncs from the start, not as part of a sync that may already have passed what has just changed. */
+export async function syncAfresh(): Promise<void> {
+    // The click that led here may not have ended yet, and holds the album until then.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await running;
+    await syncNow();
+}
+
+async function uploadMissingPhotos(accountId: string): Promise<void> {
+    await checkServerAssets(accountId).then(forgetUploads).catch((error) => console.warn('The photos on the server were not checked:', error));
+    await uploadPhotos();
+}
+
 function syncSoon(): void {
     retryMs = RETRY_MS;
     void syncNow();
@@ -203,6 +219,8 @@ export function startSync(onChanged: () => Promise<void>): void {
     onStoredAlbumsChanged = onChanged;
     if (hasStarted) return;
     hasStarted = true;
+    void removeExpiredTrash().then(deleteUnusedAssets)
+        .catch((error) => console.warn('Deleted albums were not tidied up:', error));
     onAlbumsChanged(({ conflictCopyName }) => {
         if (conflictCopyName) {
             showConflict([conflictCopyName]);

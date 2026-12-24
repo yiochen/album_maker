@@ -14,6 +14,8 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 - **`localUpload.ts`**, **`uploadBatch.ts`**: Upload of albums from before signing in, which the user picks, and what they chose for it (Wi-Fi only).
 - **`googleImport.ts`**: Imports from Google Photos on the server, and decides whether the server or this device does it.
 - **`serverExport.ts`**: Starts and lists exports on the server. It first waits until the server has the album and its photos as they are here.
+- **`trash.ts`**: The trash of the server and of this device as one list: restore, delete forever, expiry.
+- **`assetCleanup.ts`**: Deletes photos on this device that nothing uses any more, and notices when the server has deleted one that is still needed.
 - **`editHold.ts`**: Postpones syncing while something on screen depends on the open album.
 
 ## How a change travels
@@ -28,6 +30,12 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 3. `asset-commit` starts `asset-process-background`, which checks the hash, makes the preview and thumbnail, and marks the asset `ready`.
 4. `markSynced` records it. In the phone layout it also drops the original, and only then.
 5. On other devices, `src/remoteAssets.ts` in the service worker gets missing sizes. It keeps previews and thumbnails in a cache, but not originals.
+
+## How an album is deleted
+1. It goes to the `trash` table on this device, and its sync record gets `isDeleted`.
+2. The next sync sends changes that the server lacks, and then the deletion. From then on it is in the trash of the server, for all devices, and leaves the one here. If another device has changed the album too, that version comes back, and unsent changes stay in the trash here as a conflict copy.
+3. After 30 days, or with "Delete forever", the server drops the content but keeps the row, so that devices that were away learn about it.
+4. The server deletes photos a week after the last album stopped using them. `checkServerAssets` compares once an hour: photos without use are deleted here too, and others are uploaded again.
 
 ## How a local album is uploaded
 1. The user is asked once per device and account, right after the app opens. Later, the entry is in the account panel.

@@ -1,7 +1,7 @@
 /** The work of `google-import-background`: gets picked photos from Google and stores them as assets. */
 import { createHash } from 'node:crypto'
 import { MAX_ASSET_BYTES } from '../../src/types/server'
-import { storeDerivatives, type AssetContext } from './assets'
+import { noteAsset, storeDerivatives, sumDerivatives, touchAsset, type AssetContext } from './assets'
 import { makeDerivatives, type Derivatives } from './derivatives'
 import { deletePickerSession, downloadPhoto, getGoogleToken, GoogleRefusedError, listPickedPhotos, NotConnectedError } from './google'
 import {
@@ -39,6 +39,8 @@ async function storePhoto(context: AssetContext, sourceImageId: string, original
   const assetId = `sha256-${createHash('sha256').update(original).digest('hex')}`
   const { data: existing } = await admin.from('assets').select('status, mime_type, width, height')
     .eq('owner_id', user.id).eq('id', assetId).maybeSingle().throwOnError()
+  if (existing?.status === 'deleting') throw new Error('The same photo is just being deleted')
+  if (existing) await touchAsset(context, assetId)
   if (existing?.status === 'ready') {
     return { assetId, mimeType: existing.mime_type, width: existing.width, height: existing.height }
   }
@@ -53,6 +55,7 @@ async function storePhoto(context: AssetContext, sourceImageId: string, original
   await storage.write(user.id, assetId, 'original', original, mimeType)
   await storeDerivatives(context, assetId, derivatives)
   await admin.from('assets').update({ ...values, status: 'ready' }).eq('owner_id', user.id).eq('id', assetId).throwOnError()
+  await noteAsset(context, assetId, { derivative_bytes: sumDerivatives(derivatives) })
   return { assetId, mimeType, width, height }
 }
 

@@ -65,6 +65,9 @@ export interface AssetUrlsAnswer {
 /** Most items in one request for URLs. More IDs would not fit in the address of the database query. */
 export const MAX_ASSET_URLS = 50;
 
+/** Deleted albums can be restored for this long, on the server and on the device. */
+export const TRASH_DAYS = 30;
+
 /** Largest original the server takes. */
 export const MAX_ASSET_BYTES = 200 * 1024 * 1024;
 

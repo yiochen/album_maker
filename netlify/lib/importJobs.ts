@@ -1,4 +1,5 @@
 /** Import jobs in the database. */
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { GoogleImportAnswer } from '../../src/types/server'
 import type { PickedPhoto } from './google'
 import type { Job, JobContext } from './jobRuns'
@@ -26,10 +27,15 @@ export async function findJob({ admin, user }: JobContext, sessionId: string): P
   return data as ImportJob | null
 }
 
+/** Deletes old jobs of one user or of all. */
+export async function removeExpiredImports(admin: SupabaseClient, now: Date, ownerId: string | null): Promise<void> {
+  const query = admin.from('import_jobs').delete().lt('created_at', new Date(now.getTime() - KEEP_JOBS_MS).toISOString())
+  await (ownerId ? query.eq('owner_id', ownerId) : query).throwOnError()
+}
+
 export async function createJob(context: JobContext, sessionId: string): Promise<ImportJob> {
   const { admin, user } = context
-  await admin.from('import_jobs').delete().eq('owner_id', user.id)
-    .lt('created_at', new Date(Date.now() - KEEP_JOBS_MS).toISOString()).throwOnError()
+  await removeExpiredImports(admin, new Date(), user.id)
   // Another tab may have been faster.
   await admin.from('import_jobs')
     .upsert({ owner_id: user.id, session_id: sessionId }, { onConflict: 'owner_id,session_id', ignoreDuplicates: true })

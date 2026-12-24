@@ -41,6 +41,16 @@ export interface AlbumSyncRecord {
     upload?: 'photos' | 'album';
 }
 
+/**
+ * A deleted album. Those that the server has are in here only until it knows about the deletion.
+ * After that, they are in its trash, which all devices share.
+ */
+export interface TrashRecord extends AlbumRecord {
+    deletedAt: number;
+    /** Goes back with the album. While the deletion is not on the server, the one in `albumSync` is newer. */
+    sync?: AlbumSyncRecord;
+}
+
 /** The version of an album that a tab has loaded or saved last. */
 export interface AlbumBase {
     origin?: string;
@@ -59,6 +69,7 @@ class AlbumDatabase extends Dexie {
     uploadedImages!: Table<LegacyUploadedImageRecord, string>;
     assets!: Table<AssetRecord, string>;
     albumSync!: Table<AlbumSyncRecord, string>;
+    trash!: Table<TrashRecord, string>;
 
     constructor() {
         super(DB_NAME);
@@ -75,6 +86,9 @@ class AlbumDatabase extends Dexie {
         });
         this.version(3).stores({
             albumSync: 'albumId, ownerId',
+        });
+        this.version(4).stores({
+            trash: 'id, deletedAt',
         });
     }
 }
@@ -156,14 +170,15 @@ export const albumDB = {
     },
 
     /**
-     * Delete an album from this device.
+     * Move an album to the trash.
      * @param ownerId The signed-in account. Its server copy is deleted with the next sync. Without
      * one, only the local copy goes away.
      */
     async delete(id: string, ownerId: string | null = null): Promise<void> {
-        await db.transaction('rw', db.albums, db.albumSync, async () => {
+        await db.transaction('rw', db.albums, db.albumSync, db.trash, async () => {
+            const [album, sync] = await Promise.all([db.albums.get(id), db.albumSync.get(id)]);
+            if (album) await db.trash.put({ ...album, deletedAt: Date.now(), ...(sync && { sync }) });
             await db.albums.delete(id);
-            const sync = await db.albumSync.get(id);
             if (!sync) return;
             const mayBeOnServer = sync.rev > 0 || sync.unconfirmedVersions.length > 0;
             if (sync.ownerId === ownerId && mayBeOnServer) await db.albumSync.update(id, { isDeleted: true });
@@ -181,6 +196,50 @@ export const albumDB = {
 export const hasUnsyncedChanges = (sync: AlbumSyncRecord): boolean => (
     !!sync.isDeleted || sync.localVersion !== sync.syncedVersion
 );
+
+// Helper functions for the trash on this device
+export const trashDB = {
+    async get(id: string): Promise<TrashRecord | undefined> {
+        return db.trash.get(id);
+    },
+
+    /** Latest deletion first. */
+    async getAll(): Promise<TrashRecord[]> {
+        return db.trash.orderBy('deletedAt').reverse().toArray();
+    },
+
+    /**
+     * Put an album back as it was. If its ID is in use again, it becomes a copy.
+     * @returns Whether it was in the trash of this device.
+     */
+    async restore(id: string, toCopy: (data: string) => AlbumRecord): Promise<boolean> {
+        return db.transaction('rw', db.albums, db.albumSync, db.trash, async () => {
+            const record = await db.trash.get(id);
+            if (!record) return false;
+            await db.trash.delete(id);
+            const { name, data, lastModified, origin, sync: syncThen } = record;
+            if (await db.albums.get(id)) {
+                const copy = toCopy(data);
+                await db.albums.put(copy);
+                if (syncThen) {
+                    await db.albumSync.put({
+                        albumId: copy.id, ownerId: syncThen.ownerId, rev: 0, localVersion: crypto.randomUUID(), unconfirmedVersions: [],
+                    });
+                }
+                return true;
+            }
+            await db.albums.put({ id, name, data, lastModified, origin });
+            const sync = await db.albumSync.get(id) ?? syncThen;
+            if (sync) await db.albumSync.put({ ...sync, isDeleted: undefined });
+            return true;
+        });
+    },
+
+    /** Delete albums for good. Not for those whose deletion the server does not know about. */
+    async remove(ids: string[]): Promise<void> {
+        await db.trash.bulkDelete(ids);
+    },
+};
 
 /** An album document together with the name it is listed under. */
 interface NamedAlbumData {
@@ -235,8 +294,30 @@ export const albumSyncDB = {
         await db.albumSync.update(albumId, { rev, syncedVersion: version, unconfirmedVersions: [] });
     },
 
-    async forget(albumId: string): Promise<void> {
-        await db.albumSync.delete(albumId);
+    /** A deletion to send. `data` is set if the server lacks the latest changes, which are then noted as sent. */
+    async startDeletion(albumId: string): Promise<{ sync: AlbumSyncRecord; data?: string } | undefined> {
+        return db.transaction('rw', db.albumSync, db.trash, async () => {
+            const [trashed, sync] = await Promise.all([db.trash.get(albumId), db.albumSync.get(albumId)]);
+            if (!sync?.isDeleted) return undefined;
+            if (!trashed || sync.localVersion === sync.syncedVersion) return { sync };
+            const unconfirmedVersions = [...new Set([...sync.unconfirmedVersions, sync.localVersion])];
+            await db.albumSync.update(albumId, { unconfirmedVersions });
+            return { sync, data: trashed.data };
+        });
+    },
+
+    /**
+     * The server has dealt with a deletion, so its version counts from now on.
+     * @param toCopy Set if the server lacks changes that were made here. They stay in the trash of
+     * this device, as an album of their own.
+     */
+    async finishDeletion(albumId: string, toCopy?: (data: string) => AlbumRecord): Promise<void> {
+        await db.transaction('rw', db.albumSync, db.trash, async () => {
+            const trashed = await db.trash.get(albumId);
+            await db.albumSync.delete(albumId);
+            await db.trash.delete(albumId);
+            if (trashed && toCopy) await db.trash.put({ ...toCopy(trashed.data), deletedAt: trashed.deletedAt });
+        });
     },
 
     /** Store the server's version, unless there are local changes to it. */
@@ -381,6 +462,26 @@ export const assetDB = {
             if (shouldDropOriginal && synced.preview && synced.thumb) delete synced.original;
             await db.assets.put(synced);
         });
+    },
+
+    /** IDs of all assets that an account's storage on the server should have. */
+    async getSyncedIds(ownerId: string): Promise<string[]> {
+        return db.assets.filter((record) => !!record.syncedTo?.includes(ownerId)).primaryKeys();
+    },
+
+    /** The server has deleted these assets, so they have to be uploaded again if they are needed. */
+    async unmarkSynced(ids: string[], ownerId: string): Promise<void> {
+        await db.transaction('rw', db.assets, async () => {
+            for (const id of ids) {
+                const record = await db.assets.get(id);
+                if (record) await db.assets.put({ ...record, syncedTo: record.syncedTo?.filter((owner) => owner !== ownerId) });
+            }
+        });
+    },
+
+    /** Only for assets that nothing on this device uses. See `services/sync/assetCleanup.ts`. */
+    async deleteUnused(ids: string[]): Promise<void> {
+        await db.assets.bulkDelete(ids);
     },
 
     /** Put back the original of an asset that was picked again after this device had dropped it. */

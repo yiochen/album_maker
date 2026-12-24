@@ -42,6 +42,24 @@ export async function storeDerivatives({ user, storage }: AssetContext, id: stri
   await storage.write(user.id, id, 'thumb', thumb.data, thumb.mimeType)
 }
 
+/**
+ * Notes something about an asset that only the cleanup and the usage display need. A failure must not
+ * stop an upload, for example while the newest migration is missing. The cleanup measures again.
+ */
+export async function noteAsset(
+  { admin, user }: Pick<AssetContext, 'admin' | 'user'>, id: string, values: { last_used_at?: string; derivative_bytes?: number },
+): Promise<void> {
+  const { error } = await admin.from('assets').update(values).eq('owner_id', user.id).eq('id', id)
+  if (error) console.warn(`Asset ${id} was not updated:`, error)
+}
+
+/** Keeps the cleanup away from an asset that is about to be used again. */
+export const touchAsset = (context: Pick<AssetContext, 'admin' | 'user'>, id: string): Promise<void> =>
+  noteAsset(context, id, { last_used_at: new Date().toISOString() })
+
+export const sumDerivatives = ({ full, preview, thumb }: Derivatives): number =>
+  (full?.data.length ?? 0) + preview.data.length + thumb.data.length
+
 /** Has all rights. Always filter by the owner. */
 export const createAdminClient = (): SupabaseClient =>
   createClient(process.env.VITE_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {

@@ -117,6 +117,27 @@ Do this on a deploy preview or `npm run dev` before you set the production varia
 5. Sign in on a device that has albums from before. It should offer to upload them, and say "All uploaded" at the end.
 6. Import from Google Photos. The image panel should show "Importing from Google Photos", and the settings a button to disconnect it. Google only accepts addresses that are listed as **Authorized JavaScript origins** and **Authorized redirect URIs** of the Google Photos client, so add the address of the deploy preview there first.
 7. Export the album. The export page should offer "On the server", and show a download when it is done. If the choice is missing, the tables from `supabase db push` are missing. If the export fails, look at the log of `export-run-background`.
-8. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
+8. Delete the album, open **Trash** at the bottom of the album list on another device, and restore it. The settings should show how much storage is used.
+9. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
+
+## 6. Cleanup
+
+In production, the function `cleanup` runs once a day by itself. It deletes albums that have been in the trash for 30 days, photos that no album has used for a week, and exports older than a week. Its log in Netlify lists every photo it deletes.
+
+Try it on dev first. Previews never run it by themselves. This only logs what would be deleted:
+
+```bash
+CLEANUP_DRY_RUN=1 npm run dev
+```
+
+And in a second terminal:
+
+```bash
+npx netlify functions:invoke cleanup --port 8888
+```
+
+Without `CLEANUP_DRY_RUN=1`, the same command deletes. In production, the variable `CLEANUP_DRY_RUN` with the value `1` switches the deleting off.
+
+## Problems
 
 If signing in ends on the wrong site, the address is missing from the redirect URLs in step 2.
