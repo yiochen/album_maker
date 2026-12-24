@@ -1,4 +1,4 @@
-import { ImageContent } from '../types';
+import type { ImageContent } from '../types';
 
 export interface InteractivityOptions {
     zoom: number;

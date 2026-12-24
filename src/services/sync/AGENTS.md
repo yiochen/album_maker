@@ -13,6 +13,7 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 - **`assetUrls.ts`**: Gives the service worker signed URLs for photos that are not on this device, and bumps `imageVersion` when photos arrive that were missing.
 - **`localUpload.ts`**, **`uploadBatch.ts`**: Upload of albums from before signing in, which the user picks, and what they chose for it (Wi-Fi only).
 - **`googleImport.ts`**: Imports from Google Photos on the server, and decides whether the server or this device does it.
+- **`serverExport.ts`**: Starts and lists exports on the server. It first waits until the server has the album and its photos as they are here.
 - **`editHold.ts`**: Postpones syncing while something on screen depends on the open album.
 
 ## How a change travels

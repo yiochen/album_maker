@@ -2,7 +2,8 @@ import type { GoogleImportAnswer } from '../../src/types/server'
 import { startBackground } from '../lib/assets'
 import { json, refuse } from '../lib/auth'
 import { getGoogleToken, GoogleRefusedError, readPickerSession } from '../lib/google'
-import { createJob, findJob, isStalled, readProgress } from '../lib/importJobs'
+import { createJob, findJob, readProgress } from '../lib/importJobs'
+import { isStalled } from '../lib/jobRuns'
 import { withGoogle } from '../lib/withGoogle'
 
 /**

@@ -8,10 +8,29 @@ import { TokenHighlightInput } from './TokenHighlightInput';
 import { ExportSelectionGrid } from './ExportSelectionGrid';
 import { APP_CONFIG } from '../config';
 import { useIsMobileLayout } from '../hooks/useLayoutMode';
+import { useServerExports } from '../hooks/useServerExports';
+import { loadServerAbilities, startServerExport, useCanExportOnServer } from '../services/sync/serverExport';
+import { SourceUserError } from '../sources/types';
+import { ServerExportList } from './ServerExportList';
 import { ExportWorkerRequest, ExportWorkerResponse } from '../workers/exportProcessor';
 
 /** Workers on phones. One full spread at print resolution takes tens of MB, and Chrome closes tabs that use too much. */
 const MOBILE_WORKER_COUNT = 1;
+
+/** Adds a number to names that come up again, for example if the template has no page number. */
+function makeUnique(filenames: string[]): string[] {
+    const used = new Set<string>();
+    return filenames.map((filename) => {
+        const [, base, extension] = /^(.*?)(\.[^.]*)?$/.exec(filename)!;
+        let name = filename;
+        for (let count = 2; used.has(name.toLowerCase()); count++) name = `${base} (${count})${extension ?? ''}`;
+        used.add(name.toLowerCase());
+        return name;
+    });
+}
+
+/** ZIP files made by the server have no folders. */
+const toPlainName = (name: string) => name.replace(/[/\\]/g, '-').trim();
 
 export const ExportPage: React.FC = () => {
     const navigate = useNavigate();
@@ -33,6 +52,19 @@ export const ExportPage: React.FC = () => {
     const [progress, setProgress] = useState(0);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+    // Where to export
+    const canUseServer = useCanExportOnServer(album?.id);
+    const [isDeviceChosen, setIsDeviceChosen] = useState(false);
+    const isOnServer = !!canUseServer && !isDeviceChosen;
+    const [isStartingOnServer, setIsStartingOnServer] = useState(false);
+    /** The server refused, so the same export can be made on this device instead. */
+    const [hasServerFailed, setHasServerFailed] = useState(false);
+    const serverExports = useServerExports(album?.id, !!canUseServer);
+
+    useEffect(() => {
+        if (canUseServer === null) void loadServerAbilities();
+    }, [canUseServer]);
+
     // Sync template default when unit or format changes, unless user edited it
     useEffect(() => {
         if (!isTemplateUserEdited) {
@@ -43,7 +75,7 @@ export const ExportPage: React.FC = () => {
     }, [exportUnit, format, isTemplateUserEdited]);
 
     const handleBack = () => {
-        if (isGenerating) return;
+        if (isGenerating || isStartingOnServer) return;
         if (step === 'selection') {
             setStep('settings');
         } else {
@@ -85,10 +117,42 @@ export const ExportPage: React.FC = () => {
         return name;
     };
 
+    const handleGenerateOnServer = async () => {
+        if (!album || selectedIds.size === 0) return;
+        setErrorMessage(null);
+        setHasServerFailed(false);
+        setIsStartingOnServer(true);
+        try {
+            const files = album.spreads.flatMap((spread, index) => (
+                exportUnit === 'page' ? [`${spread.id}:left`, `${spread.id}:right`] : [spread.id]
+            ).filter((id) => selectedIds.has(id)).map((id) => ({
+                spreadId: spread.id,
+                side: (id.split(':')[1] ?? null) as 'left' | 'right' | null,
+                filename: toPlainName(getFilename(id, index, format === 'jpeg' ? 'jpeg' : 'png')),
+            })));
+            const names = makeUnique(files.map(({ filename }) => filename));
+            serverExports.add(await startServerExport(album.id, {
+                name: toPlainName(zipName) || 'album',
+                format,
+                quality: quality / 100,
+                files: files.map((file, index) => ({ ...file, filename: names[index] })),
+            }));
+            // The list with the progress is there.
+            setStep('settings');
+        } catch (error) {
+            console.error('The export on the server did not start:', error);
+            setErrorMessage(error instanceof SourceUserError ? error.message : 'The server could not start the export.');
+            setHasServerFailed(true);
+        } finally {
+            setIsStartingOnServer(false);
+        }
+    };
+
     const handleGenerate = async () => {
         if (!album || selectedIds.size === 0) return;
 
         setErrorMessage(null);
+        setHasServerFailed(false);
         setIsGenerating(true);
         setProgress(0);
 
@@ -206,7 +270,7 @@ export const ExportPage: React.FC = () => {
                 <button
                     className="btn btn-ghost btn-icon"
                     onClick={handleBack}
-                    disabled={isGenerating}
+                    disabled={isGenerating || isStartingOnServer}
                     title={step === 'selection' ? 'Back to Settings' : 'Back to Editor'}
                     data-testid="export-back-button"
                 >
@@ -220,13 +284,27 @@ export const ExportPage: React.FC = () => {
                     <div className="inline-error-banner" role="alert" data-testid="export-error-banner">
                         <span className="inline-error-banner-text">{errorMessage}</span>
                         <div style={{ display: 'flex', gap: '0.5rem' }}>
+                            {hasServerFailed && (
+                                <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => {
+                                        setIsDeviceChosen(true);
+                                        void handleGenerate();
+                                    }}
+                                    data-testid="export-on-device-instead"
+                                >
+                                    Export on this device
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 className="btn btn-ghost btn-sm"
                                 onClick={() => {
                                     setErrorMessage(null);
-                                    if (!isGenerating && selectedIds.size > 0) {
-                                        handleGenerate();
+                                    if (!isGenerating && !isStartingOnServer && selectedIds.size > 0) {
+                                        if (isOnServer) handleGenerateOnServer();
+                                        else handleGenerate();
                                     }
                                 }}
                             >
@@ -244,6 +322,7 @@ export const ExportPage: React.FC = () => {
                 )}
                 {step === 'settings' ? (
                     <div className="export-card">
+                        <ServerExportList exports={serverExports.exports} onDelete={serverExports.remove} />
                         <section className="export-section">
                             <h2>Download Package</h2>
                             <div className="form-group">
@@ -260,6 +339,32 @@ export const ExportPage: React.FC = () => {
                                 </div>
                             </div>
                         </section>
+
+                        {canUseServer && (
+                            <section className="export-section" data-testid="export-place">
+                                <h2>Where to Export</h2>
+                                <div className="radio-group">
+                                    {[
+                                        { isDevice: false, title: 'On the server', description: 'Goes on when you close the app' },
+                                        { isDevice: true, title: 'On this device', description: 'Needs the app to stay open' },
+                                    ].map(({ isDevice, title, description }) => (
+                                        <label key={title} className={`radio-card ${isDeviceChosen === isDevice ? 'active' : ''}`}>
+                                            <input
+                                                type="radio"
+                                                name="exportPlace"
+                                                checked={isDeviceChosen === isDevice}
+                                                onChange={() => setIsDeviceChosen(isDevice)}
+                                            />
+                                            <div className="radio-content">
+                                                <span className="radio-title">{title}</span>
+                                                <br />
+                                                <span className="radio-desc">{description}</span>
+                                            </div>
+                                        </label>
+                                    ))}
+                                </div>
+                            </section>
+                        )}
 
                         <hr className="divider" />
 
@@ -392,10 +497,10 @@ export const ExportPage: React.FC = () => {
                         <footer className="export-footer" style={{ maxWidth: '400px', alignSelf: 'center', width: '100%' }}>
                             <button
                                 className="btn btn-primary btn-lg btn-block"
-                                disabled={selectedIds.size === 0 || isGenerating}
-                                onClick={handleGenerate}
+                                disabled={selectedIds.size === 0 || isGenerating || isStartingOnServer}
+                                onClick={isOnServer ? handleGenerateOnServer : handleGenerate}
                             >
-                                {isGenerating ? (
+                                {isStartingOnServer ? 'Starting on the server…' : isGenerating ? (
                                     progress >= 100 ? 'Export Complete!' : `Generating... ${progress}%`
                                 ) : (
                                     `Generate Export (${selectedIds.size})`

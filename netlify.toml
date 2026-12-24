@@ -10,8 +10,12 @@
 
 [functions]
   directory = "netlify/functions"
-  # Has a native part, which can't be bundled.
-  external_node_modules = ["sharp"]
+  # They have a native part, which can't be bundled.
+  external_node_modules = ["sharp", "@napi-rs/canvas"]
+
+# Drawing text needs the font files.
+[functions."export-*"]
+  included_files = ["fonts/**/*.ttf"]
 
 # Client-side routes from src/App.tsx, so they can be reloaded or opened directly.
 # Listed one by one: a catch-all would answer missing scripts and images with HTML.

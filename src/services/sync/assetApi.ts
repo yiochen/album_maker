@@ -13,10 +13,13 @@ const RECHECK_MS = 5 * 60_000;
 /** The server refused for a reason that waiting alone does not fix. */
 export class ServerRefusedError extends Error {
     readonly code: ServerError['code'] | undefined;
+    /** What the server said about it. */
+    readonly detail: string;
 
-    constructor(message: string, code?: ServerError['code']) {
+    constructor(message: string, code?: ServerError['code'], detail = '') {
         super(message);
         this.code = code;
+        this.detail = detail;
     }
 }
 
@@ -45,7 +48,7 @@ export async function callFunction<T>(name: string, method: 'GET' | 'POST', body
         throw new ServerRefusedError(message, 'not-configured');
     }
     if ([401, 408, 429].includes(response.status) || response.status >= 500) throw new ServerUnavailableError(message);
-    throw new ServerRefusedError(message, code);
+    throw new ServerRefusedError(message, code, error);
 }
 
 let lastCheck: { isConfigured: boolean; time: number } | undefined;
@@ -55,13 +58,14 @@ export async function canStoreAssets(): Promise<boolean> {
     if (lastCheck && (lastCheck.isConfigured || Date.now() - lastCheck.time < RECHECK_MS)) return lastCheck.isConfigured;
     let isConfigured = false;
     let googlePhotos: GooglePhotosAccess = 'unavailable';
+    let canExport = false;
     try {
-        ({ isStorageConfigured: isConfigured, googlePhotos } = await callFunction<AccountInfo>('account', 'GET'));
+        ({ isStorageConfigured: isConfigured, googlePhotos, canExport } = await callFunction<AccountInfo>('account', 'GET'));
     } catch (error) {
         if (!(error instanceof ServerRefusedError)) throw error;
     }
     lastCheck = { isConfigured, time: Date.now() };
-    useSyncStore.setState({ googlePhotos });
+    useSyncStore.setState({ googlePhotos, canExport });
     return isConfigured;
 }
 

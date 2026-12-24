@@ -1,6 +1,7 @@
 import type { Spread, AlbumSettings } from '../types';
 import { renderSpread } from '../utils/offscreenCanvasRenderer';
 import { OffscreenRenderOptions } from '../utils/rendererTypes';
+import { getSpreadSize } from '../utils/spreadRenderer';
 
 export interface ExportWorkerRequest {
     spread: Spread;
@@ -19,10 +20,7 @@ self.onmessage = async (e: MessageEvent<ExportWorkerRequest>) => {
     const { spread, settings, options } = e.data;
 
     try {
-        const ppi = options.ppi;
-        const pageWidthPx = Math.round(settings.pageWidth * ppi);
-        const pageHeightPx = Math.round(settings.pageHeight * ppi);
-        const spreadWidthPx = pageWidthPx * 2;
+        const { width: spreadWidthPx, pageWidth: pageWidthPx, pageHeight: pageHeightPx } = getSpreadSize(settings, options.ppi);
 
         // 1. Create OffscreenCanvas for the full spread
         const canvas = new OffscreenCanvas(spreadWidthPx, pageHeightPx);

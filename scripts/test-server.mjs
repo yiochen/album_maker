@@ -58,6 +58,8 @@ const env = {
   GOOGLE_CLIENT_SECRET: 'e2e',
   GOOGLE_TOKEN_KEY: randomBytes(32).toString('base64'),
   TEST_IMPORT_RUN_MS: '4000',
+  // Every spread gets a run of its own.
+  TEST_EXPORT_RUN_MS: '1',
 };
 
 const servers = [];

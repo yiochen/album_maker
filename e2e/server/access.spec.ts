@@ -157,7 +157,7 @@ test('without the key for Google tokens, photos are imported on the device', asy
 test('functions check the token', async ({ user }) => {
   const response = await callAccount(user.session.access_token);
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ email: user.email, isStorageConfigured: true, googlePhotos: 'disconnected' });
+  expect(await response.json()).toEqual({ email: user.email, isStorageConfigured: true, googlePhotos: 'disconnected', canExport: true });
   expect((await callAccount()).status).toBe(401);
   expect((await callAccount('not-a-token')).status).toBe(401);
   expect((await callAccount(user.session.access_token, 'POST')).status).toBe(405);

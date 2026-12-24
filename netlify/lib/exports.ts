@@ -1,0 +1,106 @@
+/** Exports in the database and in the storage. The drawing is in `exportRun.ts`, because it needs a large library. */
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { AlbumSettings, Spread } from '../../src/types'
+import type { ServerExport } from '../../src/types/server'
+import type { AssetContext } from './assets'
+import type { Job } from './jobRuns'
+import type { Storage } from './storage'
+
+const URL_SECONDS = 60 * 60
+
+export interface ExportJob extends Job {
+  owner_id: string
+  settings: AlbumSettings
+  spreads: Spread[]
+  name: string
+  format: 'jpeg' | 'png'
+  quality: number
+  bytes: number | null
+  created_at: string
+  expires_at: string
+}
+
+export type PageSide = 'left' | 'right'
+
+export interface ExportItem {
+  position: number
+  spread_id: string
+  side: PageSide | null
+  filename: string
+  status: 'pending' | 'done' | 'failed'
+  attempts: number
+}
+
+export const zipName = (jobId: string) => `${jobId}.zip`
+export const pageName = (jobId: string, position: number) => `${jobId}/${position}`
+
+export async function canExport(admin: SupabaseClient): Promise<boolean> {
+  // The migration may be missing. Albums are then exported on the device.
+  const { error } = await admin.from('export_jobs').select('id').limit(1)
+  if (error) console.error('Albums are exported on the device, because the tables for exports can not be read:', error)
+  return !error
+}
+
+const LIST_COLUMNS = 'id, name, status, run_id, runs, updated_at, bytes, created_at, expires_at, export_items(position, filename, status)'
+
+export type ListedJob = Pick<ExportJob, 'id' | 'name' | 'status' | 'run_id' | 'runs' | 'updated_at' | 'bytes' | 'created_at' | 'expires_at'>
+  & { export_items: Pick<ExportItem, 'position' | 'filename' | 'status'>[] }
+
+/** Exports of an album that have not expired, newest first. */
+export async function listExports({ admin, user }: AssetContext, albumId: string): Promise<ListedJob[]> {
+  const { data } = await admin.from('export_jobs').select(LIST_COLUMNS)
+    .eq('owner_id', user.id).eq('album_id', albumId).gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false }).throwOnError()
+  return data as ListedJob[]
+}
+
+export async function describeExport({ user, storage }: AssetContext, job: ListedJob): Promise<ServerExport> {
+  const items = [...job.export_items].sort((a, b) => a.position - b.position)
+  return {
+    id: job.id,
+    name: job.name,
+    status: job.status,
+    doneCount: items.filter(({ status }) => status !== 'pending').length,
+    totalCount: items.length,
+    failedFilenames: items.filter(({ status }) => status === 'failed').map(({ filename }) => filename),
+    createdAt: Date.parse(job.created_at),
+    ...(job.status === 'done' && {
+      download: {
+        url: await storage.exports.signDownload(user.id, zipName(job.id), URL_SECONDS, `${job.name}.zip`),
+        bytes: job.bytes ?? 0,
+        expiresAt: Date.parse(job.expires_at),
+      },
+    }),
+  }
+}
+
+// ─── Deleting ────────────────────────────────────────────────────────
+
+export async function removePages(storage: Storage, ownerId: string, jobId: string, positions: number[]): Promise<void> {
+  for (let start = 0; start < positions.length; start += 10) {
+    await Promise.all(positions.slice(start, start + 10).map((position) => storage.exports.remove(ownerId, pageName(jobId, position))))
+  }
+}
+
+/** Deletes files first: if that fails, the job is still there for the next attempt. */
+async function removeExport({ admin, storage }: Pick<AssetContext, 'admin' | 'storage'>, ownerId: string, jobId: string): Promise<void> {
+  // Ends a run before its files are deleted, so that it does not write new ones.
+  await admin.from('export_jobs').update({ status: 'failed', run_id: null }).eq('id', jobId).eq('status', 'running').throwOnError()
+  const { data } = await admin.from('export_items').select('position').eq('job_id', jobId).throwOnError()
+  await removePages(storage, ownerId, jobId, data.map(({ position }) => position))
+  await storage.exports.remove(ownerId, zipName(jobId))
+  await admin.from('export_jobs').delete().eq('id', jobId).throwOnError()
+}
+
+export async function deleteExport(context: AssetContext, jobId: string): Promise<void> {
+  const { data } = await context.admin.from('export_jobs').select('id')
+    .eq('owner_id', context.user.id).eq('id', jobId).throwOnError()
+  if (data.length > 0) await removeExport(context, context.user.id, jobId)
+}
+
+/** Deletes exports of all users whose time is over. Returns how many. */
+export async function removeExpiredExports(context: Pick<AssetContext, 'admin' | 'storage'>, now: Date): Promise<number> {
+  const { data } = await context.admin.from('export_jobs').select('id, owner_id').lt('expires_at', now.toISOString()).throwOnError()
+  for (const { id, owner_id: ownerId } of data) await removeExport(context, ownerId, id)
+  return data.length
+}
