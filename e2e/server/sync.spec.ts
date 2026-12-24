@@ -72,6 +72,16 @@ test('an album made on one device appears and updates on another', async ({ user
   await expect(laptop.getByTestId('sync-notice')).toHaveCount(0);
 });
 
+test('after a failed sign-in on a phone, the message does not cover the button to try again', async ({ openDevice }) => {
+  const { page } = await openDevice(null, phone);
+  await page.goto('/?error=access_denied&error_description=Denied');
+  await expect(page.getByTestId('sync-notice')).toContainText('Signing in did not work');
+  await page.getByTestId('mobile-menu').tap();
+  await page.route('**/auth/v1/authorize**', (route) => route.fulfill({ body: 'Google' }));
+  await page.getByTestId('sign-in').tap({ timeout: 5000 });
+  await page.waitForURL('**/auth/v1/authorize**');
+});
+
 test('albums from before signing in stay on the device', async ({ user, openDevice }) => {
   const { page } = await openDevice(null);
   await createAlbum(page, 'Before');

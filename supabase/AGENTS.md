@@ -3,6 +3,7 @@
 ## Database
 - `migrations/` is the schema and the access rules. The owner applies it to the real projects with `supabase db push`, so never change a migration that has been merged: add a new one.
 - `config.toml` is only for the local Supabase. Its ports differ from the defaults, so that it can run next to another project.
+- `supabase link` also changes the version of the local Postgres. Run `supabase unlink` after `db push`, before running the tests.
 
 ### Access rules
 - Clients can only read their own rows, and only while their address is in `allowed_emails`. `is_allowed()` checks that, and that the account has no other way to sign in than Google.

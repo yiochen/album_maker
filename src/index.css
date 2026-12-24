@@ -3208,6 +3208,14 @@ body {
   box-shadow: var(--shadow-xl);
 }
 
+/* Phones, as in useLayoutMode.ts: sheets open at the bottom, so the notice stays clear of their buttons. */
+@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  .sync-notice {
+    top: 64px;
+    bottom: auto;
+  }
+}
+
 .sync-notice button {
   flex: none;
   min-width: 44px;
