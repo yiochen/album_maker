@@ -13,6 +13,7 @@ import { isAccountEnabled, ServerUnavailableError } from './serverApi';
 import { getSupabase, hasStoredSession, isServerConfigured } from './supabaseClient';
 
 const ACCOUNT_KEY = 'album-maker-account';
+const SIGN_IN_FAILED_KEY = 'album-maker-sign-in-failed';
 const SYNC_LOCK = 'album-sync';
 const AFTER_CHANGE_MS = 1500;
 const POLL_MS = 60_000;
@@ -229,7 +230,8 @@ function holdWhilePointerIsDown(): void {
 
 /**
  * Restores the account of the last visit, and finishes signing in when the page was opened by the
- * redirect from Google. Call it before routing, which drops the code from the URL.
+ * redirect from Google. In that case it opens the app anew and never resolves. Call it before
+ * routing, which drops the code from the URL.
  */
 export function startAccount(): Promise<void> {
     accountStart ??= restoreAccount();
@@ -241,6 +243,10 @@ let accountStart: Promise<void> | undefined;
 async function restoreAccount(): Promise<void> {
     if (!isServerConfigured) return;
     setAccount(readRememberedAccount());
+    if (sessionStorage.getItem(SIGN_IN_FAILED_KEY)) {
+        sessionStorage.removeItem(SIGN_IN_FAILED_KEY);
+        setState({ notice: 'Signing in did not work. Please try again.' });
+    }
 
     const params = new URLSearchParams(window.location.search);
     const isSigningIn = params.has('code') || params.has('error_description');
@@ -262,16 +268,22 @@ async function restoreAccount(): Promise<void> {
         const { error } = await supabase.auth.initialize();
         if (error && isSigningIn) throw error;
     });
-    const showFailure = (error: unknown) => {
+    const reportFailure = (error: unknown) => {
         console.error('Failed to sign in:', error);
-        if (isSigningIn) setState({ notice: 'Signing in did not work. Please try again.' });
+        if (isSigningIn) sessionStorage.setItem(SIGN_IN_FAILED_KEY, '1');
     };
     if (!isSigningIn) {
-        isReady.catch(showFailure);
+        isReady.catch(reportFailure);
         return;
     }
     const timeout = new Promise<never>((_, reject) => {
         setTimeout(() => reject(new Error('Signing in timed out')), SIGN_IN_TIMEOUT_MS);
     });
-    await Promise.race([isReady, timeout]).catch(showFailure);
+    await Promise.race([isReady, timeout]).catch(reportFailure);
+
+    // To Chrome, this page still belongs to the visit that began at Google. Switching "Desktop site"
+    // would repeat that visit with a used code, and Google's own setting would apply to the app.
+    // `/edit`, because replacing an address with the same one only reloads it.
+    window.location.replace('/edit');
+    await new Promise<never>(() => {});
 }

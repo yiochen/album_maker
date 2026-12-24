@@ -39,6 +39,31 @@ test('signing in goes to Google and lets the user pick an account', async ({ ope
   await page.goto('/?error=access_denied&error_description=Denied');
   await expect(page.getByTestId('sync-notice')).toContainText('Signing in did not work');
   await expect(page.getByTestId('album-name-input')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('album-name-input')).toBeVisible();
+  await expect(page.getByTestId('sync-notice')).toHaveCount(0);
+});
+
+test('returning from Google signs in, and opens the app as a visit of its own', async ({ user, openDevice }) => {
+  const { page } = await openDevice(null, phone);
+  // Google and the callback of Supabase can't run here, so they are replaced from the redirect on.
+  await page.route('**/auth/v1/authorize**', (route) => route.fulfill({
+    status: 302, headers: { location: 'http://localhost:5174/?code=test-code' },
+  }));
+  await page.route('**/auth/v1/token?grant_type=pkce', (route) => route.fulfill({
+    json: user.session, headers: { 'access-control-allow-origin': '*' },
+  }));
+  const visits: string[] = [];
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && !request.redirectedFrom()) visits.push(new URL(request.url()).pathname);
+  });
+  await page.getByTestId('mobile-menu').tap();
+  await page.getByTestId('sign-in').tap();
+  await page.waitForURL('**/m');
+  await page.getByTestId('mobile-menu').tap();
+  await expect(page.getByTestId('account-email')).toHaveText(user.email);
+  await expect(page.getByTestId('sync-notice')).toHaveCount(0);
+  expect(visits.at(-1)).toBe('/edit');
 });
 
 test('an album made on one device appears and updates on another', async ({ user, openDevice }) => {
