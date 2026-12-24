@@ -1,15 +1,19 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { AllowedUser } from './auth'
 import { refuse, withAllowedUser } from './auth'
-import { getStorage, isStorageConfigured, type Storage } from './storage'
+import { getStorage, findMissingVariables, type Storage } from './storage'
 
 const ASSET_ID = /^sha256-[0-9a-f]{64}$/
 
 export const isAssetId = (value: unknown): value is string => typeof value === 'string' && ASSET_ID.test(value)
 
 /** Whether photos can be stored. Functions need the secret key because users can't write asset records. */
-export const areAssetsConfigured = (): boolean =>
-  isStorageConfigured() && Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)
+export function areAssetsConfigured(): boolean {
+  const missing = findMissingVariables()
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) missing.push('SUPABASE_SERVICE_ROLE_KEY')
+  if (missing.length > 0) console.warn(`Photos are not stored, because these variables are not set: ${missing.join(', ')}`)
+  return missing.length === 0
+}
 
 export interface AssetContext {
   user: AllowedUser

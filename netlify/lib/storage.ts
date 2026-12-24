@@ -28,7 +28,7 @@ export interface Storage {
   remove: (ownerId: string, assetId: string, variant: AssetVariant) => Promise<void>
 }
 
-export const isStorageConfigured = (): boolean => VARIABLES.every((name) => Boolean(process.env[name]))
+export const findMissingVariables = (): string[] => VARIABLES.filter((name) => !process.env[name])
 
 export function getStorage(): Storage {
   const [endpoint, bucket, accessKeyId, secretAccessKey] = VARIABLES.map((name) => process.env[name] ?? '')
