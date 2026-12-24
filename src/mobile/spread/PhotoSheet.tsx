@@ -10,6 +10,7 @@ import { useImageVersion } from '../../states/syncStore';
 import type { AlbumSettings, ImagePageElement, PoolImage } from '../../types';
 import { assetUrl } from '../../utils/assets';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
+import { GoogleImportStatus } from '../../components/GoogleImportStatus';
 import { PhotoUploadStatus } from '../../components/PhotoUploadStatus';
 import { BottomSheet } from '../components/BottomSheet';
 import { getLayouts, MAX_PHOTOS_PER_PAGE } from './layoutChoices';
@@ -203,6 +204,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
                 </div>
             )}
             <PhotoUploadStatus />
+            <GoogleImportStatus />
             {isBusy && <p className="m-hint" role="status">Adding photos…</p>}
             {errorMessage && <p className="m-error" role="alert">{errorMessage}</p>}
             {visible.length === 0 && !isBusy && (

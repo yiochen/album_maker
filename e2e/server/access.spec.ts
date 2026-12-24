@@ -144,10 +144,20 @@ test('functions work without an image storage, and say so', async ({ user }) => 
   }
 });
 
+test('without the key for Google tokens, photos are imported on the device', async ({ user }) => {
+  const key = process.env.GOOGLE_TOKEN_KEY;
+  process.env.GOOGLE_TOKEN_KEY = 'c2hvcnQ=';
+  try {
+    expect(await (await callAccount(user.session.access_token)).json()).toMatchObject({ isStorageConfigured: true, googlePhotos: 'unavailable' });
+  } finally {
+    process.env.GOOGLE_TOKEN_KEY = key;
+  }
+});
+
 test('functions check the token', async ({ user }) => {
   const response = await callAccount(user.session.access_token);
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ email: user.email, isStorageConfigured: true });
+  expect(await response.json()).toEqual({ email: user.email, isStorageConfigured: true, googlePhotos: 'disconnected' });
   expect((await callAccount()).status).toBe(401);
   expect((await callAccount('not-a-token')).status).toBe(401);
   expect((await callAccount(user.session.access_token, 'POST')).status).toBe(405);

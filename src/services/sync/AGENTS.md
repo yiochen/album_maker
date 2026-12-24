@@ -12,6 +12,7 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 - **`assetSync.ts`**: Uploads the photos of synced albums, a few at a time. Runs after every sync.
 - **`assetUrls.ts`**: Gives the service worker signed URLs for photos that are not on this device, and bumps `imageVersion` when photos arrive that were missing.
 - **`localUpload.ts`**, **`uploadBatch.ts`**: Upload of albums from before signing in, which the user picks, and what they chose for it (Wi-Fi only).
+- **`googleImport.ts`**: Imports from Google Photos on the server, and decides whether the server or this device does it.
 - **`editHold.ts`**: Postpones syncing while something on screen depends on the open album.
 
 ## How a change travels
@@ -32,6 +33,12 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 2. `startUpload` gives the album a sync record with `upload: 'photos'`. `albumSync.ts` does not send it yet.
 3. Once its photos are uploaded or given up, it becomes `upload: 'album'` and is sent like a new album. If the server has other content under that ID, the local version becomes a conflict copy.
 4. `upload` is removed when the server has the album and every photo. Until then phones keep all its originals. When no album has it any more, the user is told.
+
+## How a photo from Google Photos travels
+1. The server does it if it is set up for that and the open album is synced (or still empty). Otherwise the device imports, as without an account.
+2. `google-connect` keeps the tokens, encrypted. `google-session` opens a picker session with them. The browser never gets a token.
+3. The app calls `google-import` with the session until it is `done`. That one call waits for the end of picking, starts `google-import-background`, and starts it again if it has died.
+4. Finished photos are added to the pool of the album they were picked for. Running imports are listed in `settingsDB`, and resumed after a reload or when the album is opened again. One tab at a time, through a Web Lock.
 
 ## Rules of Engagement
 - **Never** overwrite or delete an album with unsynced changes. Check it in the same transaction that writes.

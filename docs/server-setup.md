@@ -92,6 +92,7 @@ Photos are stored here. Until this is set up, albums sync without their photos, 
 | `VITE_SUPABASE_URL` | Supabase → Project Settings → Data API | no |
 | `VITE_SUPABASE_ANON_KEY` | Supabase → Project Settings → API Keys, the publishable (or `anon`) key | no |
 | `SUPABASE_SERVICE_ROLE_KEY` | same page, the secret (or `service_role`) key | **yes** |
+| `GOOGLE_TOKEN_KEY` | make one with `openssl rand -base64 32`, a different one for dev and prod | **yes** |
 | `R2_ENDPOINT` | `https://<Cloudflare account ID>.r2.cloudflarestorage.com` | no |
 | `R2_BUCKET` | name of the bucket | no |
 | `R2_ACCESS_KEY_ID` | shown once when the R2 token is created | **yes** |
@@ -100,6 +101,8 @@ Photos are stored here. Until this is set up, albums sync without their photos, 
 - **Netlify** (Project configuration → Environment variables): give each variable **different values per deploy context**. *Production* gets the prod values. *Deploy Previews*, *Branch deploys* and *Local development* get the dev values. Mark the secret ones as "Contains secret values".
 - **Your computer**: copy `.env.example` to `.env` and fill in the dev values.
 - **GitHub Actions**: nothing. The tests make their own keys.
+
+`GOOGLE_TOKEN_KEY` encrypts the access to Google Photos in the database. If you lose or change it, everybody just has to connect Google Photos again. Without it, or without the tables from `supabase db push`, photos from Google Photos are imported by the device, as without an account. The functions also need `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` of the Google Photos client (see README.md).
 
 The names that start with `VITE_` are built into the app, so a change to them only shows after a new deploy. Never give a secret such a name.
 
@@ -112,6 +115,7 @@ Do this on a deploy preview or `npm run dev` before you set the production varia
 3. Sign in on another device. The album should be in the list.
 4. Add a photo to the album. The photo panel counts it until it is uploaded, and then the cloud should say "Synced". The other device should show the photo. If it does not, look at the log of the function `asset-process-background` in Netlify.
 5. Sign in on a device that has albums from before. It should offer to upload them, and say "All uploaded" at the end.
-6. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
+6. Import from Google Photos. The image panel should show "Importing from Google Photos", and the settings a button to disconnect it. Google only accepts addresses that are listed as **Authorized JavaScript origins** and **Authorized redirect URIs** of the Google Photos client, so add the address of the deploy preview there first.
+7. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
 
 If signing in ends on the wrong site, the address is missing from the redirect URLs in step 2.

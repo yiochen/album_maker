@@ -10,13 +10,21 @@
 - Clients can't write to tables. Every write is a `security definer` function that starts with `require_allowed_user()` and filters by that owner. Set `search_path = ''` in it, and revoke it from `public`, because Postgres lets everybody run new functions.
 - `album_asset_ids` must find the same assets as `collectAssetIds` (`src/utils/albumAssets.ts`).
 
+### Google Photos
+- `google_connections`, `import_jobs` and `import_items` are only for functions. Clients can't even read their own rows.
+- Tokens are encrypted by `netlify/lib/tokenCrypto.ts`. Never log or return one, and only send them to Google (`isGoogleAddress`).
+- One run at a time works on a job: `claimJob` sets `run_id`, and a heartbeat keeps `updated_at` fresh. A job without a run, or without a sign of life for a minute, is started again by the next call of `google-import`.
+- Jobs older than a week are deleted when the next import starts.
+
 ## Netlify Functions
 - `netlify/functions/` has one file per endpoint. Shared code is in `netlify/lib/`, because every file in `functions/` becomes an endpoint.
 - Wrap every function that needs an account in `withAllowedUser`.
 - Types shared with the app are in `src/types/server.ts`.
+- Functions for Google Photos use `withGoogle`, which builds on `withAssets`.
 - Functions for photos use `withAssets`, which adds the storage and a database client with **all** rights. Filter every query by `user.id`, and build storage paths only with `netlify/lib/storage.ts`.
 - Photos are stored privately as `u/<owner>/<assetId>/{original,preview,thumb}`, plus `full` (a JPEG) for HEIC. Clients only get signed URLs for single objects.
 - Names ending in `-background` make Netlify answer 202 at once and allow 15 minutes. The answer of such a function reaches nobody.
 - `netlify/lib/derivatives.ts` must make the same smaller versions as `src/services/imageUploadService.ts`. `sharp` can't decode HEIC, so `heic-decode` does.
 - `sharp` has a native part, so it stays outside of the bundle (`external_node_modules` in `netlify.toml`).
+- Tests never talk to Google: `scripts/google-server.mjs` stands in for it, through `TEST_GOOGLE_URL`.
 - Tests call the functions directly (`e2e/server/access.spec.ts`) or through `scripts/functions-server.mjs`.

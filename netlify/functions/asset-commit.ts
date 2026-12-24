@@ -1,5 +1,5 @@
 import type { AssetCommitRequest } from '../../src/types/server'
-import { isAssetId, withAssets } from '../lib/assets'
+import { isAssetId, startBackground, withAssets } from '../lib/assets'
 import { json, refuse } from '../lib/auth'
 
 /**
@@ -15,12 +15,6 @@ export default withAssets(async ({ user, storage, request }, body) => {
     return refuse(409, 'not-uploaded', 'The original has not arrived')
   }
 
-  const started = await fetch(new URL('/.netlify/functions/asset-process-background', request.url), {
-    method: 'POST',
-    // It runs with the rights of the same user, so it needs no secret of its own.
-    headers: { Authorization: request.headers.get('Authorization') ?? '', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, bytes, contentId } satisfies AssetCommitRequest),
-  })
-  if (!started.ok) throw new Error(`The background function answered ${started.status}`)
+  await startBackground(request, 'asset-process-background', { id, bytes, contentId } satisfies AssetCommitRequest)
   return json(202, {})
 })

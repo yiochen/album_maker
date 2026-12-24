@@ -3,6 +3,7 @@ import type { PoolImage } from '../types';
 import { getAllSources } from '../sources';
 import { useImageImport } from '../hooks/useImageImport';
 import { useImageUpload } from '../hooks/useImageUpload';
+import { GoogleImportStatus } from './GoogleImportStatus';
 import { PhotoUploadStatus } from './PhotoUploadStatus';
 import { DraggablePoolImage } from './DraggablePoolImage';
 import { UploadIcon } from './icons/UploadIcon';
@@ -142,6 +143,7 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
 
             <div className="image-pool-content">
                 <PhotoUploadStatus />
+                <GoogleImportStatus />
                 {signedInSourceId && (
                     <div className="image-pool-next-step" role="status">
                         <span>You're signed in to Google Photos.</span>

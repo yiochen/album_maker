@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { disconnectServer } from '../services/sync/googleImport';
 import { signIn, signOut } from '../services/sync/syncService';
 import { LocalUploadStatus } from './LocalUploadStatus';
 import { useAccount, useSyncStore } from '../states/syncStore';
@@ -10,6 +11,7 @@ const CLEAR_QUESTION = 'Sign out and remove your synced albums and their photos 
 export const AccountPanel: React.FC = () => {
     const account = useAccount();
     const arePhotosSynced = useSyncStore((state) => state.arePhotosSynced);
+    const googlePhotos = useSyncStore((state) => state.googlePhotos);
     const [isBusy, setIsBusy] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
 
@@ -30,6 +32,12 @@ export const AccountPanel: React.FC = () => {
         await signIn();
         return null;
     }, 'Google sign-in could not be opened. Please try again.');
+
+    const handleDisconnect = () => run(async () => (
+        await disconnectServer()
+            ? 'Google Photos is disconnected. Photos you have imported stay in your albums.'
+            : 'The server has forgotten its access to Google Photos, but Google could not be told. You can end it in your Google Account under “Third-party apps & services”.'
+    ), 'Google Photos could not be disconnected. Please try again.');
 
     const handleSignOut = (shouldClear: boolean) => {
         if (shouldClear && !confirm(CLEAR_QUESTION)) return;
@@ -57,6 +65,11 @@ export const AccountPanel: React.FC = () => {
                         </p>
                     )}
                     {account.isEnabled && arePhotosSynced !== false && <LocalUploadStatus />}
+                    {googlePhotos === 'connected' && (
+                        <button type="button" className="btn btn-secondary" disabled={isBusy} onClick={handleDisconnect} data-testid="disconnect-google-photos">
+                            Disconnect Google Photos
+                        </button>
+                    )}
                     <div className="account-panel-actions">
                         <button type="button" className="btn btn-secondary" disabled={isBusy} onClick={() => handleSignOut(false)} data-testid="sign-out">
                             Sign out

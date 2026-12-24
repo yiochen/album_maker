@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { MAX_ASSET_BYTES } from '../../src/types/server'
-import { isAssetId, withAssets } from '../lib/assets'
+import { isAssetId, storeDerivatives, withAssets } from '../lib/assets'
 import { json, refuse } from '../lib/auth'
 import { makeDerivatives } from '../lib/derivatives'
 
@@ -10,9 +10,10 @@ import { makeDerivatives } from '../lib/derivatives'
  *
  * Doing it twice does no harm. If it fails, the asset stays pending and the app commits it again.
  */
-export default withAssets(async ({ user, admin, storage }, { id, contentId = id }) => {
+export default withAssets(async (context, { id, contentId = id }) => {
   if (!isAssetId(id) || !isAssetId(contentId)) return refuse(400, 'bad-request', 'Not an Asset ID')
 
+  const { user, admin, storage } = context
   const existing = await admin.from('assets').select('status').eq('owner_id', user.id).eq('id', id).maybeSingle()
   if (existing.error) throw existing.error
   if (existing.data?.status !== 'pending') return json(200, {})
@@ -26,10 +27,9 @@ export default withAssets(async ({ user, admin, storage }, { id, contentId = id 
     return refuse(409, 'not-uploaded', 'The original has other content than announced')
   }
 
-  const { mimeType, width, height, full, preview, thumb } = await makeDerivatives(original)
-  if (full) await storage.write(user.id, id, 'full', full.data, full.mimeType)
-  await storage.write(user.id, id, 'preview', preview.data, preview.mimeType)
-  await storage.write(user.id, id, 'thumb', thumb.data, thumb.mimeType)
+  const derivatives = await makeDerivatives(original)
+  await storeDerivatives(context, id, derivatives)
+  const { mimeType, width, height } = derivatives
 
   const { error } = await admin.from('assets')
     .update({ status: 'ready', mime_type: mimeType, width, height, bytes: original.length })

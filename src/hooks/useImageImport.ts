@@ -80,11 +80,13 @@ export const useImageImport = (onImport: (images: PoolImage[]) => void) => {
                 };
             });
 
-            onImport(poolImages);
+            if (poolImages.length > 0) onImport(poolImages);
             return true;
         } catch (error) {
             console.error('Failed to import from source:', error);
-            setErrorMessage(`Import from ${activeSource.name} failed. Please retry in a moment.`);
+            setErrorMessage(error instanceof SourceUserError
+                ? error.message
+                : `Import from ${activeSource.name} failed. Please retry in a moment.`);
             return false;
         } finally {
             setIsLoading(false);
