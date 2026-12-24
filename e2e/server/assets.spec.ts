@@ -186,7 +186,7 @@ test('a phone drops uploaded originals, and still shows and crops them and warns
   expect(await loadFull()).toEqual({ status: 200, bytes: small.length });
 });
 
-test('exports get the originals from the server', async ({ user, openDevice }) => {
+test('exports on the device get the originals from the server', async ({ user, openDevice }) => {
   const photo = await createPng();
   const laptop = (await openDevice(user)).page;
   await createAlbum(laptop, 'Trip');
@@ -199,6 +199,7 @@ test('exports get the originals from the server', async ({ user, openDevice }) =
   await openAlbum(other, 'Trip');
   await openNonImagePanel(other, 'navigator');
   await other.getByTestId('export-album-button').click();
+  await other.getByText('On this device', { exact: true }).click();
   await other.getByText('Each Spread', { exact: true }).click();
   await other.getByRole('button', { name: 'PNG' }).click();
   await other.getByRole('button', { name: 'Next' }).click();

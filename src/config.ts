@@ -1,4 +1,4 @@
-import { AlbumSettings } from './types';
+import type { AlbumSettings } from './types';
 
 // App Configuration
 export const APP_CONFIG = {

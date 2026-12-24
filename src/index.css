@@ -2955,6 +2955,50 @@ body {
   margin-top: var(--space-4);
 }
 
+.server-export-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.server-export {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--color-bg-tertiary);
+  border-radius: var(--radius-lg);
+}
+
+.server-export-name {
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.server-export-status {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.server-export progress {
+  width: 100%;
+  accent-color: var(--color-accent);
+}
+
+.server-export-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.server-export-actions a {
+  text-decoration: none;
+}
+
 .btn-block {
   width: 100%;
 }

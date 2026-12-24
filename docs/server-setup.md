@@ -116,6 +116,7 @@ Do this on a deploy preview or `npm run dev` before you set the production varia
 4. Add a photo to the album. The photo panel counts it until it is uploaded, and then the cloud should say "Synced". The other device should show the photo. If it does not, look at the log of the function `asset-process-background` in Netlify.
 5. Sign in on a device that has albums from before. It should offer to upload them, and say "All uploaded" at the end.
 6. Import from Google Photos. The image panel should show "Importing from Google Photos", and the settings a button to disconnect it. Google only accepts addresses that are listed as **Authorized JavaScript origins** and **Authorized redirect URIs** of the Google Photos client, so add the address of the deploy preview there first.
-7. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
+7. Export the album. The export page should offer "On the server", and show a download when it is done. If the choice is missing, the tables from `supabase db push` are missing. If the export fails, look at the log of `export-run-background`.
+8. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
 
 If signing in ends on the wrong site, the address is missing from the redirect URLs in step 2.

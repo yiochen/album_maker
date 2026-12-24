@@ -16,6 +16,12 @@
 - One run at a time works on a job: `claimJob` sets `run_id`, and a heartbeat keeps `updated_at` fresh. A job without a run, or without a sign of life for a minute, is started again by the next call of `google-import`.
 - Jobs older than a week are deleted when the next import starts.
 
+### Exports
+- `export_jobs` and `export_items` are only for functions. A job has a copy of the spreads, so later edits don't change a running export.
+- `export-run-background` works like the import: `netlify/lib/jobRuns.ts` lets one run at a time work on a job, and the next call of `export-list` starts a dead one again.
+- Files are in the storage as `u/<owner>/exports/<job>.zip`, and as `<job>/<position>` until the ZIP is done. Delete them before the rows, or nobody finds them again.
+- `cleanup` runs daily, in production only, and deletes exports after 7 days.
+
 ## Netlify Functions
 - `netlify/functions/` has one file per endpoint. Shared code is in `netlify/lib/`, because every file in `functions/` becomes an endpoint.
 - Wrap every function that needs an account in `withAllowedUser`.
@@ -25,6 +31,8 @@
 - Photos are stored privately as `u/<owner>/<assetId>/{original,preview,thumb}`, plus `full` (a JPEG) for HEIC. Clients only get signed URLs for single objects.
 - Names ending in `-background` make Netlify answer 202 at once and allow 15 minutes. The answer of such a function reaches nobody.
 - `netlify/lib/derivatives.ts` must make the same smaller versions as `src/services/imageUploadService.ts`. `sharp` can't decode HEIC, so `heic-decode` does.
-- `sharp` has a native part, so it stays outside of the bundle (`external_node_modules` in `netlify.toml`).
+- `sharp` and `@napi-rs/canvas` have a native part, so they stay outside of the bundle (`external_node_modules` in `netlify.toml`). Only `spreadExport.ts` and `exportRun.ts` may import the canvas, because it is large.
+- The canvas ignores weight and style when several files share a family name. `spreadExport.ts` therefore gives every font file a name of its own.
+- Functions have 1 GB of memory. A 12x12 inch spread needs about 500 MB with 12 MP photos and 750 MB with 50 MP photos. Load one photo at a time.
 - Tests never talk to Google: `scripts/google-server.mjs` stands in for it, through `TEST_GOOGLE_URL`.
 - Tests call the functions directly (`e2e/server/access.spec.ts`) or through `scripts/functions-server.mjs`.

@@ -7,6 +7,8 @@ export interface AccountInfo {
     /** Whether the image storage is set up on the server. Without it, photos stay on the device. */
     isStorageConfigured: boolean;
     googlePhotos: GooglePhotosAccess;
+    /** Whether the server can export albums. */
+    canExport: boolean;
 }
 
 /**
@@ -120,9 +122,56 @@ export type GoogleImportAnswer =
         failedFilenames: string[];
     };
 
+/** Body of `POST /.netlify/functions/export-create`. Answered with a `ServerExport`. */
+export interface ExportCreateRequest {
+    albumId: string;
+    /** Revision of the album to export. It must still be the current one. */
+    rev: number;
+    /** Name of the ZIP file, without extension. */
+    name: string;
+    format: 'jpeg' | 'png';
+    /** 0 to 1. Only for JPEG. */
+    quality: number;
+    files: { spreadId: string; side: 'left' | 'right' | null; filename: string }[];
+}
+
+/** Body of `POST /.netlify/functions/export-list`. */
+export interface ExportListRequest {
+    albumId: string;
+}
+
+/** Newest first. */
+export interface ExportListAnswer {
+    exports: ServerExport[];
+}
+
+/** Body of `POST /.netlify/functions/export-delete`. Also stops an export that is still running. */
+export interface ExportDeleteRequest {
+    id: string;
+}
+
+export interface ServerExport {
+    id: string;
+    name: string;
+    /** `failed`: there is no ZIP file. With `done`, single files may still be missing. */
+    status: 'running' | 'done' | 'failed';
+    /** Pages or spreads, including failed ones. */
+    doneCount: number;
+    totalCount: number;
+    failedFilenames: string[];
+    /** In ms since 1970. */
+    createdAt: number;
+    /** Only when it is done. The URL works for an hour, and the file is deleted at `expiresAt`. */
+    download?: { url: string; bytes: number; expiresAt: number };
+}
+
+/** Most pages or spreads in one export. */
+export const MAX_EXPORT_FILES = 400;
+
 export interface ServerError {
     error: string;
     code:
         | 'not-configured' | 'not-signed-in' | 'not-enabled' | 'unavailable' | 'method-not-allowed'
-        | 'bad-request' | 'not-uploaded' | 'google-not-connected';
+        | 'bad-request' | 'not-uploaded' | 'google-not-connected'
+        | 'album-changed' | 'unsupported-text';
 }

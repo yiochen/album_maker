@@ -5,8 +5,9 @@ import { storeDerivatives, type AssetContext } from './assets'
 import { makeDerivatives, type Derivatives } from './derivatives'
 import { deletePickerSession, downloadPhoto, getGoogleToken, GoogleRefusedError, listPickedPhotos, NotConnectedError } from './google'
 import {
-  addItems, claimJob, failPendingItems, readPendingItems, updateItem, type ImportItem, type ImportJob, type JobRun,
+  addItems, failPendingItems, readPendingItems, updateItem, type ImportItem, type ImportJob,
 } from './importJobs'
+import { claimJob, type JobRun } from './jobRuns'
 
 /** Netlify stops background functions after 15 minutes. No new photo is started after this time. */
 const RUN_MS = 10 * 60_000
@@ -75,7 +76,7 @@ async function importItem(context: AssetContext, job: ImportJob, item: ImportIte
 }
 
 /** @returns Whether everything is over, and not left to another run. */
-async function importPhotos(context: AssetContext, { job, isLost }: JobRun): Promise<boolean> {
+async function importPhotos(context: AssetContext, { job, isLost }: JobRun<ImportJob>): Promise<boolean> {
   const deadline = Date.now() + (Number(process.env.TEST_IMPORT_RUN_MS) || RUN_MS)
   // Asked for in each run, because the addresses only work for an hour.
   const photos = await listPickedPhotos(await getGoogleToken(context.admin, context.user.id), job.session_id)
@@ -100,7 +101,7 @@ async function importPhotos(context: AssetContext, { job, isLost }: JobRun): Pro
 
 /** Works on a job until it is done or time is up. Does nothing if another run is on it. */
 export async function runImport(context: AssetContext, jobId: string): Promise<'over' | 'unfinished'> {
-  const run = await claimJob(context, jobId)
+  const run = await claimJob<ImportJob>(context, 'import_jobs', jobId)
   if (!run) return 'over'
   try {
     const isDone = await importPhotos(context, run)
