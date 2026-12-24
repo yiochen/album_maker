@@ -37,7 +37,7 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 - **Never** overwrite or delete an album with unsynced changes. Check it in the same transaction that writes.
 - **Never** treat an album that the server does not list as deleted. Only `deleted_at` means that.
 - **Do** send `localVersion` as the save ID. It tells a lost answer from a real conflict.
-- Albums from before signing in are not synced until the user uploads them.
+- Albums from before signing in are not synced until the user uploads them. One that was still empty is synced once something is added to it.
 - **Never** drop a local original before the server says `ready` for this account.
 - **Do** use `imageVersion` as the `key` of images that show assets, so that they load again when a photo arrives.
 - Without an image storage on the server, `arePhotosSynced` is false and photos stay local. That is not an error.

@@ -14,3 +14,8 @@ export function collectAssetIds(album: Album): Set<string> {
     }
     return ids;
 }
+
+/** Whether nothing has been added yet, as in the album that a new device starts with. */
+export const isEmptyAlbum = (album: Album): boolean => (
+    album.imagePool.length === 0 && album.spreads.every(({ elements }) => elements.length === 0)
+);

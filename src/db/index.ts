@@ -1,4 +1,6 @@
 import Dexie, { Table } from 'dexie';
+import type { Album } from '../types';
+import { isEmptyAlbum } from '../utils/albumAssets';
 import { DB_NAME, LEGACY_DB_NAMES } from './constants';
 import type { AssetRecord, LegacyUploadedImageRecord } from './assetTypes';
 
@@ -93,6 +95,14 @@ export const deleteLegacyDatabases = async (): Promise<void> => {
     );
 };
 
+const isEmptyData = (data: string): boolean => {
+    try {
+        return isEmptyAlbum(JSON.parse(data) as Album);
+    } catch {
+        return false; // Unreadable, so it may have content.
+    }
+};
+
 // Helper functions for album operations
 export const albumDB = {
     async getAll(): Promise<AlbumRecord[]> {
@@ -106,7 +116,8 @@ export const albumDB = {
     /**
      * Save an album that a tab has open, unless it was replaced or deleted since the tab loaded it.
      * @param base What the tab loaded, or undefined for an album it has not read before.
-     * @param ownerId Account that a new album is synced to, or null to keep it on this device.
+     * @param ownerId Account that a new album is synced to, or null to keep it on this device. An album
+     * that was still empty counts as new, because all its content was made while signed in.
      * @returns The stored record, or null if nothing was saved.
      */
     async save(
@@ -120,7 +131,9 @@ export const albumDB = {
 
             const record: AlbumRecord = { ...current, id, name, data, lastModified: Date.now() };
             await db.albums.put(record);
-            if (!current && ownerId) {
+            const isNew = !current || (current.data !== data && !await db.albumSync.get(id)
+                && isEmptyData(current.data) && !isEmptyData(data));
+            if (isNew && ownerId) {
                 await db.albumSync.put({
                     albumId: id, ownerId, rev: 0, localVersion: crypto.randomUUID(), unconfirmedVersions: [],
                 });

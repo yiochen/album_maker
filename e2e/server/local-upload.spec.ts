@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { devices, type Page } from 'playwright/test';
 import { dragFirstPoolImageToCanvas, openImagePool } from '../fixtures';
 import {
-  addFrame, admin, createAlbum, expect, expectStatus, focusWindow, getServerAlbums, listAlbumNames, openAlbum, signInOn, test, type TestUser,
+  admin, createAlbum, expect, expectStatus, focusWindow, getServerAlbums, listAlbumNames, openAlbum, signInOn, test, type TestUser,
 } from './fixtures';
 import { createPng, expectLoaded, getServerAssets, idOf, isQuadrants, pickPhoto, readLocalAssets, sampleCanvas, watchUploads } from './photos';
 
@@ -258,10 +258,8 @@ test('nothing is offered without local work, or while the server stores no photo
   const empty = (await openDevice(user)).page;
   await empty.waitForTimeout(3000);
   await expect(dialog(empty)).toHaveCount(0);
-  // Working on a local album must not bring up the question.
-  await addFrame(empty);
   await focusWindow(empty);
-  await empty.waitForTimeout(3000);
+  await empty.waitForTimeout(1000);
   await expect(dialog(empty)).toHaveCount(0);
 
   const { page } = await openDevice(null);
@@ -311,4 +309,21 @@ test('an album deleted during its upload is not uploaded or mentioned later', as
   await expect(notice(page)).toContainText('All uploaded', { timeout: 40_000 });
   await expect(notice(page)).not.toContainText('Gone');
   expect((await getServerAlbums(user)).map(({ name }) => name)).toEqual(['Kept']);
+});
+
+test('the empty album from before signing in is synced once it gets a photo', async ({ user, openDevice }) => {
+  const photo = await createPng();
+  const { page } = await openDevice(null);
+  await expect(page.getByTestId('album-name-input')).toBeVisible();
+  await signInOn(page, user);
+  await expectStatus(page, 'local');
+  await page.waitForTimeout(2000);
+  expect(await getServerAlbums(user)).toEqual([]);
+
+  await pickPhoto(page, 'photo.png', photo);
+  await dragFirstPoolImageToCanvas(page);
+  await expectStatus(page, 'synced');
+  await expect(dialog(page)).toHaveCount(0);
+  expect((await getServerAlbums(user)).map(({ frames }) => frames)).toEqual([1]);
+  expect((await getServerAssets(user)).map(({ status }) => status)).toEqual(['ready']);
 });

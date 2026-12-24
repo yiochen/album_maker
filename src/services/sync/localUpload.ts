@@ -6,7 +6,7 @@ import { albumDB, albumSyncDB, assetDB, settingsDB } from '../../db';
 import { useSyncStore } from '../../states/syncStore';
 import type { Album } from '../../types';
 import { MAX_ASSET_URLS } from '../../types/server';
-import { collectAssetIds } from '../../utils/albumAssets';
+import { collectAssetIds, isEmptyAlbum } from '../../utils/albumAssets';
 import { isStoredAssetId, parseDummyAssetId } from '../../utils/assets';
 import { canStoreAssets, findReadyAssets } from './assetApi';
 import { getUploadFile, requestSync } from './assetSync';
@@ -41,8 +41,7 @@ export async function listLocalAlbums(): Promise<LocalAlbum[]> {
         try {
             const album = JSON.parse(data) as Album;
             const photoIds = [...collectAssetIds(album)].filter((assetId) => !parseDummyAssetId(assetId));
-            const isEmpty = album.imagePool.length === 0 && album.spreads.every(({ elements }) => elements.length === 0);
-            return [{ id, name, photoIds, isEmpty }];
+            return [{ id, name, photoIds, isEmpty: isEmptyAlbum(album) }];
         } catch (error) {
             console.error(`Skipping unreadable album ${id}:`, error);
             return [];
