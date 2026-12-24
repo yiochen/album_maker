@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { MAX_ASSET_BYTES } from '../../src/types/server'
-import { isAssetId, storeDerivatives, withAssets } from '../lib/assets'
+import { isAssetId, noteAsset, storeDerivatives, sumDerivatives, withAssets } from '../lib/assets'
 import { json, refuse } from '../lib/auth'
 import { makeDerivatives } from '../lib/derivatives'
 
@@ -35,5 +35,6 @@ export default withAssets(async (context, { id, contentId = id }) => {
     .update({ status: 'ready', mime_type: mimeType, width, height, bytes: original.length })
     .eq('owner_id', user.id).eq('id', id)
   if (error) throw error
+  await noteAsset(context, id, { derivative_bytes: sumDerivatives(derivatives) })
   return json(200, {})
 })

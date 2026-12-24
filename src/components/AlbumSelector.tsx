@@ -5,6 +5,8 @@ import { ChevronDownIcon } from './icons/ChevronDownIcon';
 import { PlusIcon } from './icons/PlusIcon';
 import { TrashIcon } from './icons/TrashIcon';
 import { SyncStatus } from './SyncStatus';
+import { TrashDialog } from './TrashDialog';
+import { TRASH_DAYS } from '../types/server';
 import { useAlbumListVersion } from '../states/syncStore';
 
 /**
@@ -51,6 +53,8 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
     const [newAlbumName, setNewAlbumName] = useState('');
     const [transfer, setTransfer] = useState<'import' | 'export' | null>(null);
     const [transferMessage, setTransferMessage] = useState<string | null>(null);
+    const [isTrashOpen, setIsTrashOpen] = useState(false);
+    const closeTrash = useCallback(() => setIsTrashOpen(false), []);
     const importInputRef = useRef<HTMLInputElement>(null);
 
     // Load albums list
@@ -78,7 +82,7 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
     // Handle delete
     const handleDelete = async (id: string, name: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
+        if (!confirm(`Delete "${name}"? You can restore it from the trash for ${TRASH_DAYS} days.`)) return;
         setTransferMessage(null);
         try {
             await onDeleteAlbum(id);
@@ -266,6 +270,15 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
                             >
                                 {transfer === 'export' ? 'Exporting...' : 'Export album'}
                             </button>
+                            <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => setIsTrashOpen(true)}
+                                title="Restore deleted albums"
+                                data-testid="open-trash"
+                            >
+                                Trash
+                            </button>
                         </div>
                         <input
                             ref={importInputRef}
@@ -278,6 +291,7 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
                     </div>
                 </div>
             )}
+            {isTrashOpen && <TrashDialog onClose={closeTrash} />}
         </div>
     );
 };

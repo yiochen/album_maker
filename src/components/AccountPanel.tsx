@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { disconnectServer } from '../services/sync/googleImport';
 import { signIn, signOut } from '../services/sync/syncService';
 import { LocalUploadStatus } from './LocalUploadStatus';
+import { StorageUsage } from './StorageUsage';
 import { useAccount, useSyncStore } from '../states/syncStore';
 
 const CLEAR_QUESTION = 'Sign out and remove your synced albums and their photos from this device? They stay on the server. '
-    + 'Albums with changes that are not synced yet stay here too.';
+    + 'Albums with changes that are not synced yet stay here too. Deleted albums that were never synced can’t be restored after this.';
 
 /** Sign-in and sign-out, for the desktop settings and the phone's menu. */
 export const AccountPanel: React.FC = () => {
@@ -65,6 +66,7 @@ export const AccountPanel: React.FC = () => {
                         </p>
                     )}
                     {account.isEnabled && arePhotosSynced !== false && <LocalUploadStatus />}
+                    {account.isEnabled && arePhotosSynced !== false && <StorageUsage />}
                     {googlePhotos === 'connected' && (
                         <button type="button" className="btn btn-secondary" disabled={isBusy} onClick={handleDisconnect} data-testid="disconnect-google-photos">
                             Disconnect Google Photos

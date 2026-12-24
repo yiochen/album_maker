@@ -154,3 +154,16 @@ export function getStorage(): Storage {
     },
   }
 }
+
+const DERIVATIVES = ['full', 'preview', 'thumb'] as const
+
+/** Deletes a photo in all sizes. Files that do not exist are fine. */
+export async function removeAssetFiles(storage: Storage, ownerId: string, assetId: string): Promise<void> {
+  await Promise.all((['original', ...DERIVATIVES] as const).map((variant) => storage.remove(ownerId, assetId, variant)))
+}
+
+/** Size of all smaller versions together. */
+export async function measureDerivatives(storage: Storage, ownerId: string, assetId: string): Promise<number> {
+  const sizes = await Promise.all(DERIVATIVES.map((variant) => storage.getSize(ownerId, assetId, variant)))
+  return sizes.reduce<number>((sum, size) => sum + (size ?? 0), 0)
+}

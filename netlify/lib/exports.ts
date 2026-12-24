@@ -98,9 +98,17 @@ export async function deleteExport(context: AssetContext, jobId: string): Promis
   if (data.length > 0) await removeExport(context, context.user.id, jobId)
 }
 
-/** Deletes exports of all users whose time is over. Returns how many. */
-export async function removeExpiredExports(context: Pick<AssetContext, 'admin' | 'storage'>, now: Date): Promise<number> {
-  const { data } = await context.admin.from('export_jobs').select('id, owner_id').lt('expires_at', now.toISOString()).throwOnError()
-  for (const { id, owner_id: ownerId } of data) await removeExport(context, ownerId, id)
-  return data.length
+async function findExpired(admin: SupabaseClient, now: Date, ownerId: string | null): Promise<{ id: string; owner_id: string }[]> {
+  const query = admin.from('export_jobs').select('id, owner_id').lte('expires_at', now.toISOString())
+  return (await (ownerId ? query.eq('owner_id', ownerId) : query).throwOnError()).data
+}
+
+export const countExpiredExports = async (admin: SupabaseClient, now: Date, ownerId: string | null): Promise<number> =>
+  (await findExpired(admin, now, ownerId)).length
+
+/** Deletes exports whose time is over, of one user or of all. Returns how many. */
+export async function removeExpiredExports(context: Pick<AssetContext, 'admin' | 'storage'>, now: Date, ownerId: string | null): Promise<number> {
+  const expired = await findExpired(context.admin, now, ownerId)
+  for (const { id, owner_id: owner } of expired) await removeExport(context, owner, id)
+  return expired.length
 }

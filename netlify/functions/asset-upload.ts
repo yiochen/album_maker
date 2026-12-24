@@ -1,6 +1,6 @@
 import type { AssetUploadAnswer } from '../../src/types/server'
 import { MAX_ASSET_BYTES } from '../../src/types/server'
-import { isAssetId, withAssets } from '../lib/assets'
+import { isAssetId, touchAsset, withAssets } from '../lib/assets'
 import { json, refuse } from '../lib/auth'
 
 const isCount = (value: unknown, max: number): value is number =>
@@ -9,7 +9,8 @@ const isText = (value: unknown, maxLength: number): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= maxLength
 
 /** Tells whether an original has to be uploaded, and where to. */
-export default withAssets(async ({ user, admin, storage }, body) => {
+export default withAssets(async (context, body) => {
+  const { user, admin, storage } = context
   const { id, mimeType, bytes, width, height, sourceId, sourceImageId } = body
   if (!isAssetId(id) || !isCount(bytes, MAX_ASSET_BYTES) || !isText(mimeType, 100) || !mimeType.startsWith('image/')) {
     return refuse(400, 'bad-request', 'Not a photo that can be stored')
@@ -18,6 +19,9 @@ export default withAssets(async ({ user, admin, storage }, body) => {
   const answer = (content: AssetUploadAnswer) => json(200, content)
   const existing = await admin.from('assets').select('status').eq('owner_id', user.id).eq('id', id).maybeSingle()
   if (existing.error) throw existing.error
+  // The app tries again later. By then the files are gone, and it can upload them anew.
+  if (existing.data?.status === 'deleting') return refuse(503, 'unavailable', 'The photo is being deleted')
+  if (existing.data) await touchAsset(context, id)
   if (existing.data?.status === 'ready') return answer({ status: 'ready' })
 
   // Leaves an existing record alone: by now, another device may have finished it.

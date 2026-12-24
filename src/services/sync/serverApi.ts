@@ -20,6 +20,12 @@ export interface RemoteAlbum {
     data: unknown;
 }
 
+export interface RemoteTrashedAlbum {
+    id: string;
+    name: string;
+    deletedAt: number;
+}
+
 const LIST_PAGE_SIZE = 500;
 
 /** Returns the data of an answer from the database, or throws. */
@@ -102,4 +108,51 @@ export async function deleteAlbum(
         await supabase.rpc('delete_album', { p_id: id, p_expected_rev: expectedRev }),
     );
     return { isDeleted: row.deleted, rev: row.rev, version: row.save_id };
+}
+
+// ─── Trash ───────────────────────────────────────────────────────────
+
+/** Albums in the trash of the account, latest deletion first. */
+export async function listTrash(): Promise<RemoteTrashedAlbum[]> {
+    const supabase = await getSupabase();
+    const rows: { id: string; name: string; deleted_at: string }[] = check(
+        await supabase.from('albums').select('id, name, deleted_at')
+            .not('deleted_at', 'is', null).is('purged_at', null).order('deleted_at', { ascending: false }),
+    );
+    return rows.map(({ id, name, deleted_at }) => ({ id, name, deletedAt: Date.parse(deleted_at) }));
+}
+
+/** False if the album is not in the trash any more. */
+export async function restoreAlbum(id: string): Promise<boolean> {
+    const supabase = await getSupabase();
+    return check(await supabase.rpc('restore_album', { p_id: id })) === true;
+}
+
+/** Deletes albums in the trash for good. */
+export async function purgeAlbums(ids: string[]): Promise<void> {
+    const supabase = await getSupabase();
+    check(await supabase.rpc('purge_albums', { p_ids: ids }));
+}
+
+// ─── Photos ──────────────────────────────────────────────────────────
+
+/** IDs of all photos that the server has in all sizes. */
+export async function listReadyAssetIds(): Promise<Set<string>> {
+    const supabase = await getSupabase();
+    const ids = new Set<string>();
+    for (let last = ''; ;) {
+        const rows: { id: string }[] = check(
+            await supabase.from('assets').select('id').eq('status', 'ready').gt('id', last).order('id').limit(LIST_PAGE_SIZE),
+        );
+        rows.forEach(({ id }) => ids.add(id));
+        if (rows.length < LIST_PAGE_SIZE) return ids;
+        last = rows[rows.length - 1].id;
+    }
+}
+
+/** What the photos on the server take up, with their smaller versions. */
+export async function getStorageUsage(): Promise<{ bytes: number; photoCount: number }> {
+    const supabase = await getSupabase();
+    const [row]: { bytes: number; photo_count: number }[] = check(await supabase.rpc('storage_usage'));
+    return { bytes: row.bytes, photoCount: row.photo_count };
 }
