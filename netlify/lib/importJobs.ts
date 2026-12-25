@@ -1,6 +1,7 @@
 /** Import jobs in the database. */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { GoogleImportAnswer } from '../../src/types/server'
+import type { GoogleImportAnswer, GoogleImportedPhoto, PickerSession } from '../../src/types/server'
+import { parseDurationMs } from '../../src/utils/duration'
 import type { PickedPhoto } from './google'
 import type { Job, JobContext } from './jobRuns'
 
@@ -9,6 +10,11 @@ const KEEP_JOBS_MS = 7 * 24 * 60 * 60_000
 
 export interface ImportJob extends Job {
   session_id: string
+  album_id: string | null
+  /** Null while the picker is open. */
+  picked_at: string | null
+  picking_ends_at: string
+  is_in_album: boolean
 }
 
 export interface ImportItem {
@@ -18,7 +24,7 @@ export interface ImportItem {
   attempts: number
 }
 
-const JOB_COLUMNS = 'id, session_id, status, run_id, updated_at'
+const JOB_COLUMNS = 'id, session_id, album_id, status, run_id, updated_at, picked_at, picking_ends_at, is_in_album'
 
 export async function findJob({ admin, user }: JobContext, sessionId: string): Promise<ImportJob | null> {
   const { data, error } = await admin.from('import_jobs').select(JOB_COLUMNS)
@@ -33,22 +39,44 @@ export async function removeExpiredImports(admin: SupabaseClient, now: Date, own
   await (ownerId ? query.eq('owner_id', ownerId) : query).throwOnError()
 }
 
-export async function createJob(context: JobContext, sessionId: string): Promise<ImportJob> {
+/** How long a function waits for the user to pick. While the app is open, it starts another one after that. */
+const MAX_PICKING_MS = 10 * 60_000
+
+export async function createJob(context: JobContext, session: PickerSession & { id: string }, albumId: string | null): Promise<ImportJob> {
+  const pickingMs = Math.min(parseDurationMs(session.pollingConfig?.timeoutIn) || MAX_PICKING_MS, MAX_PICKING_MS)
   const { admin, user } = context
   await removeExpiredImports(admin, new Date(), user.id)
   // Another tab may have been faster.
   await admin.from('import_jobs')
-    .upsert({ owner_id: user.id, session_id: sessionId }, { onConflict: 'owner_id,session_id', ignoreDuplicates: true })
+    .upsert({
+      owner_id: user.id, session_id: session.id, album_id: albumId,
+      picked_at: session.mediaItemsSet ? new Date().toISOString() : null,
+      picking_ends_at: new Date(Date.now() + pickingMs).toISOString(),
+    }, { onConflict: 'owner_id,session_id', ignoreDuplicates: true })
     .throwOnError()
-  return (await findJob(context, sessionId))!
+  return (await findJob(context, session.id))!
+}
+
+export async function notePicked({ admin }: JobContext, jobId: string): Promise<void> {
+  await admin.from('import_jobs').update({ picked_at: new Date().toISOString() }).eq('id', jobId).throwOnError()
+}
+
+export async function noteInAlbum({ admin }: JobContext, jobId: string): Promise<void> {
+  await admin.from('import_jobs').update({ is_in_album: true }).eq('id', jobId).throwOnError()
+}
+
+export async function deleteJob({ admin }: JobContext, jobId: string): Promise<void> {
+  await admin.from('import_jobs').delete().eq('id', jobId).throwOnError()
 }
 
 export async function readProgress({ admin }: JobContext, job: ImportJob): Promise<GoogleImportAnswer> {
+  if (job.status === 'running' && !job.picked_at) return { status: 'picking' }
   const { data } = await admin.from('import_items')
     .select('id, filename, taken_at, status, asset_id, mime_type, width, height')
     .eq('job_id', job.id).order('position').throwOnError()
   return {
     status: job.status === 'running' ? 'running' : 'done',
+    isInAlbum: job.is_in_album,
     totalCount: data.length,
     photos: data.filter(({ status }) => status === 'done').map((item) => ({
       sourceImageId: item.id,
@@ -61,6 +89,12 @@ export async function readProgress({ admin }: JobContext, job: ImportJob): Promi
     })),
     failedFilenames: data.filter(({ status }) => status === 'failed').map(({ filename }) => filename),
   }
+}
+
+/** The photos that the server has stored. */
+export async function readImportedPhotos(context: JobContext, job: ImportJob): Promise<GoogleImportedPhoto[]> {
+  const progress = await readProgress(context, { ...job, status: 'done' })
+  return 'photos' in progress ? progress.photos : []
 }
 
 export async function addItems({ admin }: JobContext, jobId: string, photos: PickedPhoto[]): Promise<void> {

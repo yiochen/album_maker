@@ -1,5 +1,6 @@
 /** Types shared by the app and the Netlify Functions. */
 import type { AssetSize } from '../utils/assets';
+import type { PoolImage } from './index';
 
 /** Answer of `GET /.netlify/functions/account`. */
 export interface AccountInfo {
@@ -97,6 +98,18 @@ export interface PickerSession {
 export interface GoogleImportRequest {
     /** ID of the picker session. */
     sessionId: string;
+    /** The album the photos are for. The server adds them to it when it has them all. */
+    albumId: string;
+}
+
+/** Column `imported` of an album. While `rev` is its revision, nothing but imports has changed it since `baseRev`. */
+export interface AlbumImport {
+    rev: number;
+    baseRev: number;
+    /** The client-made version that `baseRev` was saved as. */
+    baseSaveId: string | null;
+    /** What was added since. */
+    photos: PoolImage[];
 }
 
 export interface GoogleImportedPhoto {
@@ -118,6 +131,8 @@ export type GoogleImportAnswer =
     | { status: 'expired' }
     | {
         status: 'running' | 'done';
+        /** Whether the server has added the photos to the album. */
+        isInAlbum: boolean;
         /** 0 until Google has said what was picked. */
         totalCount: number;
         /** Those that are finished so far. */

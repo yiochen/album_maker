@@ -28,6 +28,8 @@ import {
     SetSettingsCommand
 } from '../commands/albumCommands';
 import { CommandManager } from '../commands/commandManager';
+import { mergeIntoPool, updatePlaced } from '../utils/importedPhotos';
+import type { PhotoVersion } from '../utils/importedPhotos';
 import { setVal } from '../utils/typeUtil';
 
 
@@ -37,10 +39,6 @@ const commandManager = new CommandManager<Album>();
 /** Whether one more spread fits within the album's page limit. */
 const hasRoomForSpread = (album: Album): boolean =>
     album.spreads.length < Math.ceil((album.settings?.maxPages ?? 40) / 2);
-
-type PhotoVersion = Pick<PoolImage, 'sourceId' | 'sourceImageId' | 'assetId' | 'width' | 'height'>;
-
-const photoKey = ({ sourceId, sourceImageId }: Pick<PoolImage, 'sourceId' | 'sourceImageId'>) => `${sourceId}/${sourceImageId}`;
 
 interface AlbumState {
     album: Album | null;
@@ -317,24 +315,9 @@ export const useAlbumStore = create<AlbumState>((set, get) => {
             const album = get().album;
             if (!album) return;
 
-            // Deduplicate and reorder:
-            // 1. Identify which images are already in the pool based on (sourceId, sourceImageId)
-            const newImageMap = new Map<string, PoolImage>();
-            images.forEach(img => {
-                const key = `${img.sourceId}/${img.sourceImageId}`;
-                newImageMap.set(key, img);
-            });
-
-            // 2. Remove any existing versions of these images from the current pool
-            const filteredPool = album.imagePool.filter(img => {
-                const key = `${img.sourceId}/${img.sourceImageId}`;
-                return !newImageMap.has(key);
-            });
-
-            // 3. Prepend the new images (which includes updated versions of re-added ones)
             const newAlbum = {
                 ...album,
-                imagePool: [...images, ...filteredPool],
+                imagePool: mergeIntoPool(album.imagePool, images),
                 updatedAt: Date.now(),
             };
 
@@ -345,32 +328,11 @@ export const useAlbumStore = create<AlbumState>((set, get) => {
         updatePlacedPhotos: (photos: PhotoVersion[]) => {
             const album = get().album;
             if (!album) return 0;
-            const latest = new Map(photos.map((photo) => [photoKey(photo), photo]));
-            const newElements = new Map<string, PageElement>();
-            const oldElements = new Map<string, PageElement>();
-            const changedKeys = new Set<string>();
-            for (const element of album.spreads.flatMap(({ elements }) => elements)) {
-                if (!isImageElement(element) || element.content.isPlaceholder) continue;
-                const photo = latest.get(photoKey(element.content));
-                if (!photo || photo.assetId === element.content.assetId) continue;
-                const { assetId, width, height } = photo;
-                oldElements.set(element.id, element);
-                newElements.set(element.id, {
-                    ...element,
-                    content: {
-                        ...element.content,
-                        assetId,
-                        originalWidth: width,
-                        originalHeight: height,
-                        originalAspectRatio: (width || 1) / (height || 1),
-                    },
-                });
-                changedKeys.add(photoKey(photo));
-            }
-            if (newElements.size === 0) return 0;
+            const { oldElements, newElements, photoCount } = updatePlaced(album.spreads, photos);
+            if (photoCount === 0) return 0;
             commandManager.execute(new ReplaceElementsCommand(newElements, oldElements));
             syncState();
-            return changedKeys.size;
+            return photoCount;
         },
 
         removeFromPool: (imageId: string) => {
