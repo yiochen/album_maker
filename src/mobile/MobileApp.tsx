@@ -23,7 +23,7 @@ export const MobileApp: React.FC = () => {
 
     return (
         <div
-            className="m-app"
+            className={`m-app${visibleArea ? ' keyboard-open' : ''}`}
             style={visibleArea ? { height: visibleArea.height, transform: `translateY(${visibleArea.top}px)` } : undefined}
             data-testid="mobile-app"
         >

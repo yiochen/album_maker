@@ -144,7 +144,17 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
                     >
                         <em>I</em>
                     </button>
-                    <span className="m-tool-gap" />
+                    <button
+                        type="button"
+                        className="m-font-button"
+                        aria-haspopup="dialog"
+                        aria-label={`Font: ${activeFont.label}`}
+                        onClick={() => setIsPickingFont(true)}
+                        data-testid="mobile-text-font"
+                    >
+                        <span className="m-font-name" style={{ fontFamily: getLabelFontFamily(activeFont) }}>{activeFont.label}</span>
+                        <ChevronDownIcon />
+                    </button>
                     {ALIGNMENTS.map((align) => (
                         <button
                             key={align}
@@ -174,17 +184,6 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
                     />
                     <output>{fontSize} pt</output>
                 </label>
-                <button
-                    type="button"
-                    className="m-font-button"
-                    aria-haspopup="dialog"
-                    onClick={() => setIsPickingFont(true)}
-                    data-testid="mobile-text-font"
-                >
-                    <span>Font</span>
-                    <span className="m-font-name" style={{ fontFamily: getLabelFontFamily(activeFont) }}>{activeFont.label}</span>
-                    <ChevronDownIcon />
-                </button>
                 <div>
                     <Swatches
                         label="Text color"

@@ -214,7 +214,7 @@ test.describe('Mobile text', () => {
     await page.getByTestId('mobile-tool-text').tap();
     await expect(field(page)).toBeFocused();
     // What Chrome on Android reports when the keyboard opens: only the visual viewport shrinks.
-    const visibleHeight = 500;
+    const visibleHeight = 472;
     await page.evaluate((height) => {
       Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => height });
       window.visualViewport!.dispatchEvent(new Event('resize'));
@@ -226,5 +226,8 @@ test.describe('Mobile text', () => {
     const paper = (await page.getByTestId('mobile-page-left').boundingBox())!;
     expect(paper.height).toBeGreaterThan(100);
     expect(paper.y + paper.height).toBeLessThan((await page.getByTestId('mobile-text-sheet').boundingBox())!.y);
+    // Nothing of the sheet has to be scrolled into view.
+    const colors = (await page.getByRole('group', { name: 'Text color' }).boundingBox())!;
+    expect(colors.y + colors.height).toBeLessThanOrEqual(visibleHeight);
   });
 });
