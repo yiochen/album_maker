@@ -9,7 +9,7 @@ import type { PageSide } from './exports'
 import { getFontPath } from './fontFiles'
 import { setDpi } from './imageDpi'
 
-export interface ExportFormat {
+export interface ImageFormat {
   format: 'jpeg' | 'png'
   /** 0 to 1. Only for JPEG. */
   quality: number
@@ -68,7 +68,7 @@ const createPlatform = (loadPhoto: (assetId: string) => Promise<Buffer>): Render
   maxLoadedImages: 1,
 })
 
-const encode = async (canvas: Canvas, { format, quality }: ExportFormat): Promise<Buffer> => setDpi(
+const encode = async (canvas: Canvas, { format, quality }: ImageFormat): Promise<Buffer> => setDpi(
   format === 'png' ? await canvas.encode('png') : await canvas.encode('jpeg', Math.round(quality * 100)),
   APP_CONFIG.PPI,
 )
@@ -81,7 +81,7 @@ export async function exportSpread(
   spread: Spread,
   settings: AlbumSettings,
   parts: (PageSide | null)[],
-  format: ExportFormat,
+  format: ImageFormat,
   loadPhoto: (assetId: string) => Promise<Buffer>,
 ): Promise<Buffer[]> {
   const { width, pageWidth, pageHeight } = getSpreadSize(settings, APP_CONFIG.PPI)

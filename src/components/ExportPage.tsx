@@ -12,6 +12,8 @@ import { useServerExports } from '../hooks/useServerExports';
 import { loadServerAbilities, startServerExport, useCanExportOnServer } from '../services/sync/serverExport';
 import { SourceUserError } from '../sources/types';
 import { ServerExportList } from './ServerExportList';
+import type { ExportFormat } from '../types/server';
+import { createPdf } from '../utils/pdf';
 import { ExportWorkerRequest, ExportWorkerResponse } from '../workers/exportProcessor';
 
 /** Workers on phones. One full spread at print resolution takes tens of MB, and Chrome closes tabs that use too much. */
@@ -32,18 +34,30 @@ function makeUnique(filenames: string[]): string[] {
 /** ZIP files made by the server have no folders. */
 const toPlainName = (name: string) => name.replace(/[/\\]/g, '-').trim();
 
+/** Puts pages into one PDF file. Each piece goes into a blob at once, which Chrome can keep outside of memory. */
+async function createPdfBlob(pages: Blob[], title: string): Promise<Blob> {
+    async function* readPages() {
+        for (const page of pages) yield new Uint8Array(await page.arrayBuffer());
+    }
+    const parts: Blob[] = [];
+    for await (const chunk of createPdf(readPages(), { title, ppi: APP_CONFIG.PPI })) parts.push(new Blob([chunk]));
+    return new Blob(parts, { type: 'application/pdf' });
+}
+
 export const ExportPage: React.FC = () => {
     const navigate = useNavigate();
     const isMobile = useIsMobileLayout();
     const album = useAlbum();
 
     // Form state
-    const [zipName, setZipName] = useState(album?.name ? album.name.replace(/[^a-z0-9]/gi, '_') : 'my_album');
+    const [outputName, setOutputName] = useState(album?.name ? album.name.replace(/[^\p{L}\p{N}]/gu, '_') : 'my_album');
     const [exportUnit, setExportUnit] = useState<'page' | 'spread'>('page');
-    const [format, setFormat] = useState<'jpeg' | 'png'>('jpeg');
+    const [format, setFormat] = useState<ExportFormat>('jpeg');
     const [template, setTemplate] = useState('{page}.jpeg');
     const [isTemplateUserEdited, setIsTemplateUserEdited] = useState(false);
     const [quality, setQuality] = useState(85);
+    const isPdf = format === 'pdf';
+    const outputType = isPdf ? 'PDF' : 'ZIP';
 
     // Multi-step state
     const [step, setStep] = useState<'settings' | 'selection'>('settings');
@@ -69,7 +83,7 @@ export const ExportPage: React.FC = () => {
     useEffect(() => {
         if (!isTemplateUserEdited) {
             const unitKey = exportUnit === 'page' ? '{page}' : '{spread}';
-            const extension = format === 'jpeg' ? 'jpeg' : 'png';
+            const extension = format === 'png' ? 'png' : 'jpeg';
             setTemplate(`${unitKey}.${extension}`);
         }
     }, [exportUnit, format, isTemplateUserEdited]);
@@ -98,8 +112,9 @@ export const ExportPage: React.FC = () => {
         setStep('selection');
     };
 
-    const getFilename = (id: string, index: number, extension: string) => {
-        let name = template;
+    /** For a PDF, only the numbers of the pages. */
+    const getFilename = (id: string, index: number) => {
+        let name = isPdf ? '{page}' : template;
         if (exportUnit === 'page') {
             const side = id.split(':')[1];
             const pageNum = index * 2 + (side === 'left' ? 1 : 2);
@@ -111,11 +126,21 @@ export const ExportPage: React.FC = () => {
         }
 
         // Ensure extension matches format
-        if (!name.toLowerCase().endsWith(extension)) {
-            name = name + '.' + extension;
+        if (!isPdf && !name.toLowerCase().endsWith(format)) {
+            name = name + '.' + format;
         }
         return name;
     };
+
+    /** What is selected, in the order of the album. */
+    const getSelectedFiles = () => (album?.spreads ?? []).flatMap((spread, index) => (
+        exportUnit === 'page' ? [`${spread.id}:left`, `${spread.id}:right`] : [spread.id]
+    ).filter((id) => selectedIds.has(id)).map((id) => ({
+        id,
+        spread,
+        side: (id.split(':')[1] ?? null) as 'left' | 'right' | null,
+        filename: getFilename(id, index),
+    })));
 
     const handleGenerateOnServer = async () => {
         if (!album || selectedIds.size === 0) return;
@@ -123,19 +148,13 @@ export const ExportPage: React.FC = () => {
         setHasServerFailed(false);
         setIsStartingOnServer(true);
         try {
-            const files = album.spreads.flatMap((spread, index) => (
-                exportUnit === 'page' ? [`${spread.id}:left`, `${spread.id}:right`] : [spread.id]
-            ).filter((id) => selectedIds.has(id)).map((id) => ({
-                spreadId: spread.id,
-                side: (id.split(':')[1] ?? null) as 'left' | 'right' | null,
-                filename: toPlainName(getFilename(id, index, format === 'jpeg' ? 'jpeg' : 'png')),
-            })));
-            const names = makeUnique(files.map(({ filename }) => filename));
+            const files = getSelectedFiles();
+            const names = makeUnique(files.map(({ filename }) => toPlainName(filename)));
             serverExports.add(await startServerExport(album.id, {
-                name: toPlainName(zipName) || 'album',
+                name: toPlainName(outputName) || 'album',
                 format,
                 quality: quality / 100,
-                files: files.map((file, index) => ({ ...file, filename: names[index] })),
+                files: files.map(({ spread, side }, index) => ({ spreadId: spread.id, side, filename: names[index] })),
             }));
             // The list with the progress is there.
             setStep('settings');
@@ -157,9 +176,9 @@ export const ExportPage: React.FC = () => {
         setProgress(0);
 
         try {
-            const zip = new JSZip();
-            const selectedArray = Array.from(selectedIds);
-            const total = selectedArray.length;
+            const files = getSelectedFiles();
+            const total = files.length;
+            const images = new Map<string, Blob>();
             let finishedCount = 0;
 
             // Use a worker pool based on CPU cores (max 4 to stay safe)
@@ -167,7 +186,7 @@ export const ExportPage: React.FC = () => {
                 ? MOBILE_WORKER_COUNT
                 : Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 4));
             const failedFiles: string[] = [];
-            const queue = [...selectedArray];
+            const queue = [...files];
 
             const runWorker = (): Promise<void> => {
                 return new Promise((resolve) => {
@@ -175,17 +194,14 @@ export const ExportPage: React.FC = () => {
                     let worker = createWorker();
 
                     const processNext = () => {
-                        const id = queue.shift();
-                        if (!id) {
+                        const file = queue.shift();
+                        if (!file) {
                             worker.terminate();
                             resolve();
                             return;
                         }
 
-                        const [spreadId, side] = id.split(':');
-                        const spreadIdx = album.spreads.findIndex(s => s.id === spreadId);
-                        const spread = album.spreads[spreadIdx];
-                        const filename = getFilename(id, spreadIdx, format === 'jpeg' ? 'jpeg' : 'png');
+                        const { id, spread, side, filename } = file;
 
                         const finishFile = () => {
                             finishedCount++;
@@ -205,7 +221,7 @@ export const ExportPage: React.FC = () => {
                         worker.onmessage = (e: MessageEvent<ExportWorkerResponse>) => {
                             const { blob, error } = e.data;
                             if (blob) {
-                                zip.file(filename, blob);
+                                images.set(id, blob);
                             } else {
                                 console.error(`Error exporting ${id}:`, error);
                                 failedFiles.push(filename);
@@ -218,9 +234,9 @@ export const ExportPage: React.FC = () => {
                             settings: album.settings,
                             options: {
                                 ppi: APP_CONFIG.PPI,
-                                format,
+                                format: format === 'png' ? 'png' : 'jpeg',
                                 quality: quality / 100,
-                                splitPage: side as 'left' | 'right',
+                                splitPage: side ?? undefined,
                             }
                         } as ExportWorkerRequest);
                     };
@@ -233,12 +249,17 @@ export const ExportPage: React.FC = () => {
 
             if (failedFiles.length === total) throw new Error('No page could be exported');
 
-            // Generate Final ZIP
             setProgress(99); // Finalizing
-            const content = await zip.generateAsync({ type: 'blob' });
-            saveAs(content, `${zipName}.zip`);
+            const finished = files.filter(({ id }) => images.has(id));
+            if (isPdf) {
+                saveAs(await createPdfBlob(finished.map(({ id }) => images.get(id)!), album.name), `${outputName}.pdf`);
+            } else {
+                const zip = new JSZip();
+                for (const { id, filename } of finished) zip.file(filename, images.get(id)!);
+                saveAs(await zip.generateAsync({ type: 'blob' }), `${outputName}.zip`);
+            }
             if (failedFiles.length > 0) {
-                setErrorMessage(`The ZIP is incomplete. These files could not be created: ${failedFiles.sort().join(', ')}. Check your connection and retry, or export fewer pages at a time.`);
+                setErrorMessage(`The ${outputType} is incomplete. These ${isPdf ? 'pages' : 'files'} could not be created: ${failedFiles.sort().join(', ')}. Check your connection and retry, or export fewer pages at a time.`);
             }
 
         } catch (err) {
@@ -326,16 +347,16 @@ export const ExportPage: React.FC = () => {
                         <section className="export-section">
                             <h2>Download Package</h2>
                             <div className="form-group">
-                                <label htmlFor="zipName">ZIP Filename</label>
+                                <label htmlFor="outputName">{outputType} Filename</label>
                                 <div className="input-with-suffix">
                                     <input
-                                        id="zipName"
+                                        id="outputName"
                                         type="text"
-                                        value={zipName}
-                                        onChange={(e) => setZipName(e.target.value)}
+                                        value={outputName}
+                                        onChange={(e) => setOutputName(e.target.value)}
                                         placeholder="Enter filename"
                                     />
-                                    <span className="input-suffix">.zip</span>
+                                    <span className="input-suffix">.{outputType.toLowerCase()}</span>
                                 </div>
                             </div>
                         </section>
@@ -385,7 +406,7 @@ export const ExportPage: React.FC = () => {
                                         <div className="radio-content">
                                             <span className="radio-title">Each Page</span>
                                             <br />
-                                            <span className="radio-desc">Split spreads into two separate files</span>
+                                            <span className="radio-desc">{isPdf ? 'Each page is a page of the PDF' : 'Split spreads into two separate files'}</span>
                                         </div>
                                     </label>
                                     <label className={`radio-card ${exportUnit === 'spread' ? 'active' : ''}`}>
@@ -399,7 +420,7 @@ export const ExportPage: React.FC = () => {
                                         <div className="radio-content">
                                             <span className="radio-title">Each Spread</span>
                                             <br />
-                                            <span className="radio-desc">Export each spread as one single image</span>
+                                            <span className="radio-desc">{isPdf ? 'Two facing pages are one wide page of the PDF' : 'Export each spread as one single image'}</span>
                                         </div>
                                     </label>
                                 </div>
@@ -420,13 +441,20 @@ export const ExportPage: React.FC = () => {
                                     >
                                         PNG
                                     </button>
+                                    <button
+                                        className={`segment ${isPdf ? 'active' : ''}`}
+                                        onClick={() => setFormat('pdf')}
+                                    >
+                                        PDF
+                                    </button>
                                 </div>
+                                {isPdf && <p className="form-help">One file with all pages at their printed size, for reading, sharing or a print shop.</p>}
                             </div>
 
-                            {format === 'jpeg' && (
+                            {format !== 'png' && (
                                 <div className="form-group slide-fade-in" style={{ marginTop: '1.5rem', padding: '1.25rem', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)' }}>
                                     <label htmlFor="quality" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
-                                        <span>JPEG Quality</span>
+                                        <span>{isPdf ? 'Image Quality' : 'JPEG Quality'}</span>
                                         <span style={{ color: 'var(--color-accent)', fontWeight: 600 }}>{quality}%</span>
                                     </label>
                                     <input
@@ -445,21 +473,23 @@ export const ExportPage: React.FC = () => {
                                 </div>
                             )}
 
-                            <div className="form-group">
-                                <label htmlFor="filenameTemplate">Individual Filename Template</label>
-                                <TokenHighlightInput
-                                    id="filenameTemplate"
-                                    value={template}
-                                    onChange={(val) => {
-                                        setTemplate(val);
-                                        setIsTemplateUserEdited(true);
-                                    }}
-                                    placeholder="{page}.jpeg"
-                                />
-                                <p className="form-help">
-                                    Use <code>{"{spread}"}</code> for spread index and <code>{"{page}"}</code> for page index.
-                                </p>
-                            </div>
+                            {!isPdf && (
+                                <div className="form-group">
+                                    <label htmlFor="filenameTemplate">Individual Filename Template</label>
+                                    <TokenHighlightInput
+                                        id="filenameTemplate"
+                                        value={template}
+                                        onChange={(val) => {
+                                            setTemplate(val);
+                                            setIsTemplateUserEdited(true);
+                                        }}
+                                        placeholder="{page}.jpeg"
+                                    />
+                                    <p className="form-help">
+                                        Use <code>{"{spread}"}</code> for spread index and <code>{"{page}"}</code> for page index.
+                                    </p>
+                                </div>
+                            )}
                         </section>
 
                         <footer className="export-footer">

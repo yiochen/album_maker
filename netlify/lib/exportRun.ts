@@ -1,6 +1,8 @@
-/** The work of `export-run-background`: draws the pages of an export, and puts them into a ZIP file. */
+/** The work of `export-run-background`: draws the pages of an export, and puts them into a ZIP or PDF file. */
+import { APP_CONFIG } from '../../src/config'
+import { createPdf } from '../../src/utils/pdf'
 import type { AssetContext } from './assets'
-import { pageName, removePages, zipName, type ExportItem, type ExportJob } from './exports'
+import { outputName, pageName, removePages, type ExportItem, type ExportJob } from './exports'
 import { hasFullVersion } from './imageTypes'
 import { claimJob, type JobRun } from './jobRuns'
 import { exportSpread } from './spreadExport'
@@ -36,7 +38,9 @@ async function processSpread(context: AssetContext, { job, checkIsLost }: JobRun
   try {
     const spread = job.spreads.find(({ id }) => id === items[0].spread_id)
     if (!spread) throw new Error(`The spread ${items[0].spread_id} is missing`)
-    const files = await exportSpread(spread, job.settings, items.map(({ side }) => side), job, createPhotoLoader(context))
+    const files = await exportSpread(spread, job.settings, items.map(({ side }) => side), {
+      format: job.format === 'png' ? 'png' : 'jpeg', quality: job.quality,
+    }, createPhotoLoader(context))
     for (const [index, file] of files.entries()) {
       if (await checkIsLost()) return
       await storage.exports.write(user.id, pageName(job.id, positions[index]), file)
@@ -54,8 +58,8 @@ async function readItems({ admin }: AssetContext, jobId: string): Promise<Export
   return data as ExportItem[]
 }
 
-/** Puts the finished files into one ZIP file. Returns its size. */
-async function storeZip({ user, storage }: AssetContext, { job, isLost }: JobRun<ExportJob>, items: ExportItem[]): Promise<number> {
+/** Puts the finished pages into one ZIP or PDF file. Returns its size. */
+async function storeOutput({ user, storage }: AssetContext, { job, isLost }: JobRun<ExportJob>, items: ExportItem[]): Promise<number> {
   let bytes = 0
   async function* readFiles() {
     for (const { position, filename } of items) {
@@ -63,13 +67,18 @@ async function storeZip({ user, storage }: AssetContext, { job, isLost }: JobRun
       yield { filename, data: await storage.exports.read(user.id, pageName(job.id, position)) }
     }
   }
-  async function* count(chunks: AsyncIterable<Buffer>) {
+  async function* readPages() {
+    for await (const { data } of readFiles()) yield new Uint8Array(data)
+  }
+  async function* count(chunks: AsyncIterable<Uint8Array>) {
     for await (const chunk of chunks) {
       bytes += chunk.length
-      yield chunk
+      yield Buffer.from(chunk.buffer, chunk.byteOffset, chunk.length)
     }
   }
-  await storage.exports.writeZip(user.id, zipName(job.id), count(createZip(readFiles())))
+  const isPdf = job.format === 'pdf'
+  const chunks = isPdf ? createPdf(readPages(), { title: job.name, ppi: APP_CONFIG.PPI }) : createZip(readFiles())
+  await storage.exports.writeLarge(user.id, outputName(job), isPdf ? 'application/pdf' : 'application/zip', count(chunks))
   return bytes
 }
 
@@ -78,7 +87,7 @@ async function removeIfDeleted({ admin, user, storage }: AssetContext, job: Expo
   const { data } = await admin.from('export_jobs').select('id').eq('id', job.id).throwOnError()
   if (data.length > 0) return
   await removePages(storage, user.id, job.id, positions)
-  await storage.exports.remove(user.id, zipName(job.id))
+  await storage.exports.remove(user.id, outputName(job))
 }
 
 /** Works on an export until it is done or time is up. Does nothing if another run is on it. */
@@ -100,7 +109,7 @@ export async function runExport(context: AssetContext, jobId: string): Promise<'
       const pending = items.filter(({ status }) => status === 'pending')
       if (pending.length === 0) {
         const done = items.filter(({ status }) => status === 'done')
-        const bytes = done.length > 0 ? await storeZip(context, run, done) : null
+        const bytes = done.length > 0 ? await storeOutput(context, run, done) : null
         await end(bytes === null ? 'failed' : 'done', { bytes })
         // They are deleted with the export at the latest.
         await removePages(context.storage, context.user.id, job.id, positions)
