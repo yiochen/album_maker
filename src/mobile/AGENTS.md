@@ -30,7 +30,7 @@ The phone layout: its own screens and components on top of the same stores, comm
 - A layout change keeps photos in order and keeps written text (`layoutPageWithPhotos`). Say so in a toast with Undo when photos are dropped.
 - Text has a fixed size in points, so it needs `fitText` (`services/textFit.ts`) whenever its box or the page changes size.
 - Text lines are broken by `textLayoutMeasurementService`, the same layout as on desktop. Never store text runs that it has not measured.
-- The app shrinks to `visualViewport` while the keyboard is open (`useVisibleArea`). Styling buttons in the text sheet take the focus on purpose, so the keyboard closes and stays closed. Do not chain `.focus()` in their commands.
+- The app shrinks to `visualViewport` while the keyboard is open (`useVisibleArea`). It then has the class `keyboard-open`, which makes the text sheet compact, so that all its tools stay visible. Styling buttons in the text sheet take the focus on purpose, so the keyboard closes and stays closed. Do not chain `.focus()` in their commands.
 - Delete elements by saving the remaining ones with `setElements`. Undoing `deleteElement` puts the element on top of all others.
 - A sheet can open under a finger that is still down. `BottomSheet` ignores the click from that press.
 - New top-level routes need a rewrite in `netlify.toml`. Anything under `/m/` is already covered.
