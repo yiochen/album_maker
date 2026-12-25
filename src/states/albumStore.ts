@@ -23,6 +23,7 @@ import {
 } from '../commands/spreadCommands';
 import type { LogicalPage } from '../commands/spreadCommands';
 import {
+    ReplaceElementsCommand,
     SetAlbumNameCommand,
     SetSettingsCommand
 } from '../commands/albumCommands';
@@ -36,6 +37,10 @@ const commandManager = new CommandManager<Album>();
 /** Whether one more spread fits within the album's page limit. */
 const hasRoomForSpread = (album: Album): boolean =>
     album.spreads.length < Math.ceil((album.settings?.maxPages ?? 40) / 2);
+
+type PhotoVersion = Pick<PoolImage, 'sourceId' | 'sourceImageId' | 'assetId' | 'width' | 'height'>;
+
+const photoKey = ({ sourceId, sourceImageId }: Pick<PoolImage, 'sourceId' | 'sourceImageId'>) => `${sourceId}/${sourceImageId}`;
 
 interface AlbumState {
     album: Album | null;
@@ -65,6 +70,11 @@ interface AlbumState {
     updateElementTransient: (spreadId: string, elementId: string, updates: Partial<PageElement>) => void;
     deleteElement: (spreadId: string, elementId: string) => void;
     addToPool: (images: PoolImage[]) => void;
+    /**
+     * Shows these versions of the photos wherever the album has another version of them, in one undo step.
+     * Frames keep their size, crop and rotation. Returns how many photos have changed.
+     */
+    updatePlacedPhotos: (photos: PhotoVersion[]) => number;
     removeFromPool: (imageId: string) => void;
     clearPool: () => void;
     moveElement: (fromSpreadId: string, toSpreadId: string, elementId: string, updates?: Partial<PageElement>) => void;
@@ -330,6 +340,37 @@ export const useAlbumStore = create<AlbumState>((set, get) => {
 
             commandManager.updatePresent(newAlbum);
             syncState();
+        },
+
+        updatePlacedPhotos: (photos: PhotoVersion[]) => {
+            const album = get().album;
+            if (!album) return 0;
+            const latest = new Map(photos.map((photo) => [photoKey(photo), photo]));
+            const newElements = new Map<string, PageElement>();
+            const oldElements = new Map<string, PageElement>();
+            const changedKeys = new Set<string>();
+            for (const element of album.spreads.flatMap(({ elements }) => elements)) {
+                if (!isImageElement(element) || element.content.isPlaceholder) continue;
+                const photo = latest.get(photoKey(element.content));
+                if (!photo || photo.assetId === element.content.assetId) continue;
+                const { assetId, width, height } = photo;
+                oldElements.set(element.id, element);
+                newElements.set(element.id, {
+                    ...element,
+                    content: {
+                        ...element.content,
+                        assetId,
+                        originalWidth: width,
+                        originalHeight: height,
+                        originalAspectRatio: (width || 1) / (height || 1),
+                    },
+                });
+                changedKeys.add(photoKey(photo));
+            }
+            if (newElements.size === 0) return 0;
+            commandManager.execute(new ReplaceElementsCommand(newElements, oldElements));
+            syncState();
+            return changedKeys.size;
         },
 
         removeFromPool: (imageId: string) => {

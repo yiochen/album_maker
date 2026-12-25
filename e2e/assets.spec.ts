@@ -538,6 +538,65 @@ test.describe('Assets', () => {
     expect(assets[0]).toMatchObject({ sourceId: 'google-photos', sourceImageId: 'g1' });
   });
 
+  test('an import updates other versions of its photos on all pages, but not while something is being edited', async ({ appPage }) => {
+    const result = await appPage.evaluate(async () => {
+      const [storePath, updatePath, holdPath] = ['/src/states/albumStore.ts', '/src/services/photoUpdate.ts', '/src/services/sync/editHold.ts'];
+      const { useAlbumStore } = await import(/* @vite-ignore */ storePath);
+      const { updatePlacedPhotos } = await import(/* @vite-ignore */ updatePath);
+      const { holdAlbum } = await import(/* @vite-ignore */ holdPath);
+      const store = useAlbumStore.getState;
+      const box = { x1: 0.1, y1: 0.1, x2: 0.3, y2: 0.4 };
+      const place = (spreadId: string, id: string, content: object) => store().addElement(spreadId, {
+        id, type: 'image', rotation: 10, box,
+        content: { sourceId: 'google-photos', originalWidth: 600, originalHeight: 400, contentTransform: { zoom: 2, panX: 0.1, panY: 0.9 }, ...content },
+      });
+      store().addSpread();
+      const [first, second] = store().album.spreads;
+      place(first.id, 'edited', { sourceImageId: 'a', assetId: 'dummy-ff0000-600x400' });
+      place(second.id, 'edited-again', { sourceImageId: 'a', assetId: 'dummy-ff0000-600x400' });
+      place(first.id, 'same', { sourceImageId: 'b', assetId: 'dummy-00ff00-600x400' });
+      place(first.id, 'not-imported', { sourceImageId: 'c', assetId: 'dummy-ff0000-600x400' });
+      place(first.id, 'other-source', { sourceId: 'dummy-colors', sourceImageId: 'a', assetId: 'dummy-ff0000-600x400' });
+      place(first.id, 'empty', { sourceImageId: 'a', assetId: null, isPlaceholder: true });
+
+      const read = () => Object.fromEntries(store().album.spreads.flatMap((spread: Json) => spread.elements)
+        .map(({ id, ...element }: Json) => [id, element]));
+      const versions = () => store().album.spreads.map((spread: Json) => spread.versionId);
+      const before = read();
+      const oldVersions = versions();
+      const photos = [
+        { sourceId: 'google-photos', sourceImageId: 'a', assetId: 'dummy-0000ff-300x400', width: 300, height: 400 },
+        { sourceId: 'google-photos', sourceImageId: 'b', assetId: 'dummy-00ff00-600x400', width: 600, height: 400 },
+      ];
+      await updatePlacedPhotos('another-album', 'Google Photos', photos);
+      const afterOther = read();
+
+      const release = holdAlbum();
+      const update = updatePlacedPhotos(store().album.id, 'Google Photos', photos);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const whileHeld = read();
+      release();
+      await update;
+      const after = read();
+      const newVersions = versions();
+      store().undo();
+      return { before, afterOther, whileHeld, after, undone: read(), changedVersions: newVersions.map((id: string, i: number) => id !== oldVersions[i]) };
+    });
+
+    expect(result.afterOther).toEqual(result.before);
+    expect(result.whileHeld).toEqual(result.before);
+    const latest = { assetId: 'dummy-0000ff-300x400', originalWidth: 300, originalHeight: 400, originalAspectRatio: 0.75 };
+    const updated = (element: Json) => ({ ...element, content: { ...element.content, ...latest } });
+    expect(result.after).toEqual({
+      ...result.before,
+      edited: updated(result.before.edited),
+      'edited-again': updated(result.before['edited-again']),
+    });
+    expect(result.changedVersions.slice(0, 2)).toEqual([true, true]);
+    expect(result.undone).toEqual(result.before);
+    await expect(appPage.getByTestId('sync-notice')).toHaveText(/^1 photo on your pages was updated from Google Photos\./);
+  });
+
   test('lists assets that no album references', async ({ appPage }) => {
     await uploadPhoto(appPage, 'used.png', await createPhoto(appPage, 600, 400));
     await expect.poll(async () => Object.values(await readAlbumData(appPage)).join()).toContain('sha256-');

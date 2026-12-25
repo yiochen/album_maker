@@ -5,7 +5,7 @@ import { devices, type Page } from 'playwright/test';
 import googleConnect from '../../netlify/functions/google-connect';
 import googleImport from '../../netlify/functions/google-import';
 import { decryptToken, encryptToken } from '../../netlify/lib/tokenCrypto';
-import { openImagePool } from '../fixtures';
+import { dragFirstPoolImageToCanvas, openImagePool } from '../fixtures';
 import { addFrame, admin, createAlbum, createUser, expect, expectStatus, openAlbum, signInOn, test, type TestUser } from './fixtures';
 import { createPng, expectLoaded, getServerAssets, idOf, readLocalAssets, watchUploads } from './photos';
 
@@ -160,6 +160,53 @@ test('photos that were imported before are not added or stored again', async ({ 
   const after = await getServerAssets(user);
   expect(after).toHaveLength(2);
   expect(after).toContainEqual(before);
+});
+
+test('a photo that was edited at Google is updated on the pages, as one undo step', async ({ user, openDevice }) => {
+  const [original, edited] = await Promise.all([createPng(600, 400, 1), createPng(400, 400, 2)]);
+  const photo = item('a.png', original);
+  const { page } = await openConnected(openDevice, user);
+  await pick(await choosePhotos(page), [photo]);
+  await expect(poolImages(page)).toHaveCount(1, { timeout: 20_000 });
+  await expect(importButton(page)).toBeEnabled();
+  await dragFirstPoolImageToCanvas(page);
+
+  const readPlaced = () => page.evaluate(async () => {
+    const storePath = '/src/states/albumStore.ts';
+    const { useAlbumStore } = await import(/* @vite-ignore */ storePath);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return useAlbumStore.getState().album.spreads.flatMap((spread: any) => spread.elements);
+  });
+  const undo = () => page.evaluate(async () => {
+    const storePath = '/src/states/albumStore.ts';
+    (await import(/* @vite-ignore */ storePath)).useAlbumStore.getState().undo();
+  });
+  await expect.poll(async () => (await readPlaced()).length).toBe(1);
+  await page.waitForTimeout(100); // dnd-kit ignores clicks for 50 ms after a drop.
+  const [before] = await readPlaced();
+  expect(before.content.assetId).toBe(idOf(original));
+  const after = {
+    ...before,
+    content: { ...before.content, assetId: idOf(edited), originalWidth: 400, originalHeight: 400, originalAspectRatio: 1 },
+  };
+
+  const importEdited = async () => {
+    await pick(await importAgain(page), [{ ...photo, data: edited.toString('base64') }]);
+    await expect(page.getByTestId('sync-notice')).toContainText('1 photo on your pages was updated from Google Photos', { timeout: 20_000 });
+    await expect(importButton(page)).toBeEnabled();
+    expect(await readPlaced()).toEqual([after]);
+    await page.getByTestId('sync-notice-dismiss').click();
+  };
+  await importEdited();
+  await expect(poolImages(page)).toHaveCount(1);
+
+  await undo();
+  expect(await readPlaced()).toEqual([before]);
+  // The image pool has the edited photo already, but the page does not.
+  await importEdited();
+  await expectStatus(page, 'synced');
+  const { data } = await admin.from('albums').select('data').eq('owner_id', user.id).single().throwOnError();
+  expect(data!.data.spreads[0].elements[0].content.assetId).toBe(idOf(edited));
 });
 
 test('a photo that fails is reported by name, and the others are imported', async ({ user, openDevice }) => {

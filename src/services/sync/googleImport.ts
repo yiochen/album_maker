@@ -14,6 +14,7 @@ import type {
 import { isEmptyAlbum } from '../../utils/albumAssets';
 import { calculateThumbnailSize, THUMBNAIL_MAX_DIMENSION } from '../../utils/assetSizes';
 import { parseDurationMs } from '../../utils/duration';
+import { updatePlacedPhotos } from '../photoUpdate';
 import { callFunction, canStoreAssets, ServerRefusedError } from './assetApi';
 import { ServerUnavailableError } from './serverApi';
 
@@ -185,6 +186,8 @@ async function followImport(ownerId: string, pending: PendingImport): Promise<vo
         addToOpenAlbum(finished);
         publishProgress(sessionId, { doneCount: photos.length + failedFilenames.length, totalCount });
         if (status === 'done') {
+            // All at once, so that one undo takes it back.
+            await updatePlacedPhotos(albumId, 'Google Photos', photos.map((photo) => ({ sourceId: SOURCE_ID, ...photo })));
             await isOver();
             if (failedFilenames.length > 0) addNotice(nameFailed(failedFilenames));
             return;

@@ -20,3 +20,14 @@ export function onHoldReleased(listener: () => void): () => void {
     releaseListeners.add(listener);
     return () => releaseListeners.delete(listener);
 }
+
+/** Waits until nothing on screen depends on the open album any more. */
+export function waitForRelease(): Promise<void> {
+    if (!isAlbumHeld()) return Promise.resolve();
+    return new Promise((resolve) => {
+        const stop = onHoldReleased(() => {
+            stop();
+            resolve();
+        });
+    });
+}
