@@ -4,7 +4,8 @@ import type { Page } from 'playwright/test';
 import sharp from 'sharp';
 import { exportSpread } from '../netlify/lib/spreadExport';
 import type { AlbumSettings, ImageContent, PageElement, Spread, TextStyle } from '../src/types';
-import { FONT_FAMILIES, getFamilyFaces, type FontFaceFile } from '../src/utils/fonts';
+import { findUnsupportedCharacters } from '../netlify/lib/fontCoverage';
+import { FONT_FAMILIES, getFamilyFaces, isLargeFont, type FontFaceFile } from '../src/utils/fonts';
 import { ELEMENT_SHADOW_PRESETS } from '../src/utils/shadowPresets';
 import { expect, test } from './fixtures';
 
@@ -151,14 +152,15 @@ function createPhotoSpread(photos: Photos): Spread {
   return { id: 'photos', versionId: '1', background: '#f4efe6', elements };
 }
 
-const FACES = FONT_FAMILIES.flatMap(getFamilyFaces);
+const FACES = FONT_FAMILIES.filter((font) => !isLargeFont(font)).flatMap(getFamilyFaces);
+const CHINESE_FACES = FONT_FAMILIES.filter(isLargeFont).flatMap(getFamilyFaces);
 const lineBox = (index: number): Box => [0.02 + (index % 2) * 0.5, 0.02 + Math.floor(index / 2) * 0.058, 0.46, 0.055];
 
 /** One line for each font file. */
-const createTextSpread = (faces: FontFaceFile[]): Spread => ({
+const createTextSpread = (faces: FontFaceFile[], words = 'Hamburgefonstiv ÄÖé 0123 “AVA” fi'): Spread => ({
   id: 'text', versionId: '1', background: '#ffffff',
   elements: faces.map((face, index) => text(
-    'Hamburgefonstiv ÄÖé 0123 “AVA” fi',
+    words,
     lineBox(index),
     { fontFamily: face.family, fontWeight: face.cssWeight === 700 ? 'bold' : 'normal', fontStyle: face.fontStyle, fontSize: 18 },
   )),
@@ -194,12 +196,15 @@ test.describe('Exports drawn on the server look like those of the browser', () =
     expect(visibleShare).toBeLessThan(0.002);
   });
 
-  test('every font file', async ({ appPage: page }) => {
-    const browser = await drawInBrowser(page, createTextSpread(FACES), {} as Photos);
-    const server = await drawOnServer(createTextSpread(FACES), {} as Photos);
+  for (const { name, faces, words } of [
+    { name: 'every Latin font file', faces: FACES, words: undefined },
+    { name: 'every Chinese font file', faces: CHINESE_FACES, words: '宝宝的第一个生日，Happy 2026！' },
+  ]) test(name, async ({ appPage: page }) => {
+    const browser = await drawInBrowser(page, createTextSpread(faces, words), {} as Photos);
+    const server = await drawOnServer(createTextSpread(faces, words), {} as Photos);
     // Regular instead of bold, and the other way round.
-    const swapped = await drawOnServer(createTextSpread(FACES.map((_, index) => FACES[index ^ 1])), {} as Photos);
-    for (const [index, face] of FACES.entries()) {
+    const swapped = await drawOnServer(createTextSpread(faces.map((_, index) => faces[index ^ 1]), words), {} as Photos);
+    for (const [index, face] of faces.entries()) {
       const [left, top, width, height] = lineBox(index);
       const region = {
         left: Math.round(left * WIDTH), top: Math.round(top * HEIGHT), width: Math.round(width * WIDTH), height: Math.round(height * HEIGHT),
@@ -209,6 +214,20 @@ test.describe('Exports drawn on the server look like those of the browser', () =
       expect(same.visibleShare, face.file).toBeLessThan(0.05);
       expect((await compare(browser, swapped, region)).visibleShare, face.file).toBeGreaterThan(0.1);
     }
+  });
+
+  test('the server knows which characters a Chinese font has', async () => {
+    const simplified = '宝宝的第一个生日，我们爱你们！Happy 2026';
+    const traditional = '寶寶的生日，我們愛你們';
+    for (const face of CHINESE_FACES) {
+      expect(await findUnsupportedCharacters([createTextSpread([face], simplified)]), face.file).toEqual([]);
+      const { script } = FONT_FAMILIES.find(({ family }) => family === face.family)!;
+      const missing = await findUnsupportedCharacters([createTextSpread([face], traditional)]);
+      if (script === 'chinese') expect(missing, face.file).toEqual([]);
+      else expect(missing, face.file).toContain('寶');
+      expect(await findUnsupportedCharacters([createTextSpread([face], '🏖')]), face.file).toEqual(['🏖']);
+    }
+    expect(await findUnsupportedCharacters([createTextSpread([FACES[0]], '生日 Hi')])).toEqual(['生', '日']);
   });
 
   test('JPEG files', async ({ appPage: page }) => {

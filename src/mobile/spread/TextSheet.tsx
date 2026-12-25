@@ -3,12 +3,14 @@ import type { ChainedCommands, Editor } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { createTextEditorExtensions } from '../../services/textEditorExtensions';
 import type { TextContent } from '../../types';
-import { FONT_FAMILIES, resolveFontFamily } from '../../utils/fonts';
+import { useLargeFontLoading } from '../../hooks/useLargeFontLoading';
+import { getLabelFontFamily, resolveFontFamily } from '../../utils/fonts';
 import type { FontFamily } from '../../utils/fonts';
 import { textContentToTiptapDoc, tiptapDocToTextRuns } from '../../utils/tiptapSerializer';
 import { BottomSheet } from '../components/BottomSheet';
-import { AlignIcon } from '../components/icons';
+import { AlignIcon, ChevronDownIcon } from '../components/icons';
 import { Swatches } from '../components/Swatches';
+import { FontSheet } from './FontSheet';
 import { KeptSelection } from './keptSelection';
 
 const TEXT_COLORS = ['#000000', '#ffffff', '#8a6d3b', '#b4442f', '#2f5d8a', '#4d6b4a'];
@@ -32,6 +34,7 @@ const hasSelection = (editor: Editor) => !editor.state.selection.empty;
 export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose }) => {
     const [extensions] = useState(() => [...createTextEditorExtensions(), KeptSelection]);
     const [initialDoc] = useState(() => textContentToTiptapDoc(content));
+    const [isPickingFont, setIsPickingFont] = useState(false);
     const { defaultStyle } = content;
 
     const report = (editor: Editor, style = defaultStyle) => {
@@ -97,6 +100,7 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
     };
 
     const setFont = (font: FontFamily) => {
+        if (!font.hasBold) toText((chain) => chain.unsetBold());
         if (!font.hasItalic) toText((chain) => chain.unsetItalic());
         setStyle(
             { fontFamily: font.cssValue },
@@ -106,91 +110,96 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
     };
 
     const activeFont = resolveFontFamily(format.fontFamily ?? defaultStyle.fontFamily);
+    const fontLoading = useLargeFontLoading(activeFont);
+    const subtitle = {
+        loading: `Loading ${activeFont.label}…`,
+        failed: `${activeFont.label} could not be loaded. Check your connection.`,
+    };
     const fontSize = Math.round(format.fontSize ?? defaultStyle.fontSize);
 
     return (
-        <BottomSheet title="Text" subtitle="Select words to style only those" onClose={onClose} isDocked testId="mobile-text-sheet">
-            <EditorContent editor={editor} className="m-text-field" />
-            <div className="m-text-tools">
+        <>
+            <BottomSheet title="Text" subtitle={fontLoading ? subtitle[fontLoading] : 'Select words to style only those'} onClose={onClose} isDocked testId="mobile-text-sheet">
+                <EditorContent editor={editor} className="m-text-field" />
+                <div className="m-text-tools">
+                    <button
+                        type="button"
+                        className={`m-chip${format.isBold ? ' active' : ''}`}
+                        aria-label="Bold"
+                        aria-pressed={format.isBold}
+                        disabled={!activeFont.hasBold}
+                        onClick={() => toText((chain) => (format.isBold ? chain.unsetBold() : chain.setBold()))}
+                        data-testid="mobile-text-bold"
+                    >
+                        <strong>B</strong>
+                    </button>
+                    <button
+                        type="button"
+                        className={`m-chip${format.isItalic ? ' active' : ''}`}
+                        aria-label="Italic"
+                        aria-pressed={format.isItalic}
+                        disabled={!activeFont.hasItalic}
+                        onClick={() => toText((chain) => (format.isItalic ? chain.unsetItalic() : chain.setItalic()))}
+                        data-testid="mobile-text-italic"
+                    >
+                        <em>I</em>
+                    </button>
+                    <span className="m-tool-gap" />
+                    {ALIGNMENTS.map((align) => (
+                        <button
+                            key={align}
+                            type="button"
+                            className={`m-chip${content.textAlign === align ? ' active' : ''}`}
+                            aria-label={`Align ${align}`}
+                            aria-pressed={content.textAlign === align}
+                            onClick={() => onChange({ textAlign: align })}
+                            data-testid={`mobile-text-align-${align}`}
+                        >
+                            <AlignIcon align={align} />
+                        </button>
+                    ))}
+                </div>
+                <label className="m-slider">
+                    <span>Size</span>
+                    <input
+                        type="range"
+                        min={MIN_FONT_SIZE_PT}
+                        max={MAX_FONT_SIZE_PT}
+                        value={fontSize}
+                        onChange={(e) => {
+                            const size = Number(e.target.value);
+                            setStyle({ fontSize: size }, (chain) => chain.setFontSize(`${size}pt`), (chain) => chain.unsetFontSize());
+                        }}
+                        data-testid="mobile-text-size"
+                    />
+                    <output>{fontSize} pt</output>
+                </label>
                 <button
                     type="button"
-                    className={`m-chip${format.isBold ? ' active' : ''}`}
-                    aria-label="Bold"
-                    aria-pressed={format.isBold}
-                    onClick={() => toText((chain) => (format.isBold ? chain.unsetBold() : chain.setBold()))}
-                    data-testid="mobile-text-bold"
+                    className="m-font-button"
+                    aria-haspopup="dialog"
+                    onClick={() => setIsPickingFont(true)}
+                    data-testid="mobile-text-font"
                 >
-                    <strong>B</strong>
+                    <span>Font</span>
+                    <span className="m-font-name" style={{ fontFamily: getLabelFontFamily(activeFont) }}>{activeFont.label}</span>
+                    <ChevronDownIcon />
                 </button>
-                <button
-                    type="button"
-                    className={`m-chip${format.isItalic ? ' active' : ''}`}
-                    aria-label="Italic"
-                    aria-pressed={format.isItalic}
-                    disabled={!activeFont.hasItalic}
-                    onClick={() => toText((chain) => (format.isItalic ? chain.unsetItalic() : chain.setItalic()))}
-                    data-testid="mobile-text-italic"
-                >
-                    <em>I</em>
-                </button>
-                <span className="m-tool-gap" />
-                {ALIGNMENTS.map((align) => (
-                    <button
-                        key={align}
-                        type="button"
-                        className={`m-chip${content.textAlign === align ? ' active' : ''}`}
-                        aria-label={`Align ${align}`}
-                        aria-pressed={content.textAlign === align}
-                        onClick={() => onChange({ textAlign: align })}
-                        data-testid={`mobile-text-align-${align}`}
-                    >
-                        <AlignIcon align={align} />
-                    </button>
-                ))}
-            </div>
-            <label className="m-slider">
-                <span>Size</span>
-                <input
-                    type="range"
-                    min={MIN_FONT_SIZE_PT}
-                    max={MAX_FONT_SIZE_PT}
-                    value={fontSize}
-                    onChange={(e) => {
-                        const size = Number(e.target.value);
-                        setStyle({ fontSize: size }, (chain) => chain.setFontSize(`${size}pt`), (chain) => chain.unsetFontSize());
-                    }}
-                    data-testid="mobile-text-size"
-                />
-                <output>{fontSize} pt</output>
-            </label>
-            <div className="m-chips">
-                {FONT_FAMILIES.map((font) => (
-                    <button
-                        key={font.id}
-                        type="button"
-                        className={`m-chip${font === activeFont ? ' active' : ''}`}
-                        style={{ fontFamily: font.cssValue }}
-                        aria-pressed={font === activeFont}
-                        onClick={() => setFont(font)}
-                        data-testid={`mobile-text-font-${font.id}`}
-                    >
-                        {font.label}
-                    </button>
-                ))}
-            </div>
-            <div>
-                <Swatches
-                    label="Text color"
-                    colors={TEXT_COLORS}
-                    selected={format.color ?? defaultStyle.fill}
-                    onSelect={(color) => setStyle(
-                        { fill: color },
-                        (chain) => chain.setColor(color),
-                        (chain) => chain.unsetColor(),
-                    )}
-                    testId="mobile-text-color"
-                />
-            </div>
-        </BottomSheet>
+                <div>
+                    <Swatches
+                        label="Text color"
+                        colors={TEXT_COLORS}
+                        selected={format.color ?? defaultStyle.fill}
+                        onSelect={(color) => setStyle(
+                            { fill: color },
+                            (chain) => chain.setColor(color),
+                            (chain) => chain.unsetColor(),
+                        )}
+                        testId="mobile-text-color"
+                    />
+                </div>
+            </BottomSheet>
+            {isPickingFont && <FontSheet selected={activeFont} onSelect={setFont} onClose={() => setIsPickingFont(false)} />}
+        </>
     );
 };

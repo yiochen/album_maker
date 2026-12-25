@@ -17,10 +17,32 @@ The fonts that album text can use. All are licensed under the SIL Open Font Lice
 | `dancing-script` | 2.001 | [googlefonts/DancingScript@291f87c](https://github.com/googlefonts/DancingScript/tree/291f87c05206179b6bfd53735a5638b5cc84e3b3) | |
 | `caveat` | 2.000 | [googlefonts/caveat@59745e8](https://github.com/googlefonts/caveat/tree/59745e818ef7973e11e70cb1358d0e902b56c5fc) | |
 
-Do not subset or change the files: Playfair Display, Lora and Dancing Script are reserved font names, which a modified version may not use.
+## Chinese fonts
+
+From [google/fonts@ba5b6e5](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl), in `public/fonts/v1/zh/`. They have 1 to 5 MB, so:
+
+- There is only a WOFF2 file, which Node reads too. The functions would get too large with the TTF files.
+- Browsers download one when a text uses it. The pickers show its name with the `-Preview` file, which has only those characters.
+
+All have every common Simplified character (GB 2312), but not all have the Traditional ones (Big5).
+
+| Folder | Version | Name and style | Traditional |
+|---|---|---|---|
+| `lxgw-marker-gothic` | 1.001 | 漫黑, marker pen | yes |
+| `lxgw-wenkai` | 1.330 | 文楷, neat handwriting | yes |
+| `wdxl-lubrifont` | 2.001 | 滑油字, retro poster | yes |
+| `zcool-kuaile` | 2.001 | 快乐体, playful | no |
+| `zcool-xiaowei` | 1.000 | 小薇体, elegant serif | no |
+| `long-cang` | 2.001 | 龙藏体, light handwriting | no |
+| `ma-shan-zheng` | 2.003 | 马善政楷书, brush | no |
+| `zhi-mang-xing` | 2.001 | 志莽行书, flowing brush | no |
+
+## Licences
+
+Do not subset or change the files of the Latin fonts: Playfair Display, Lora and Dancing Script are reserved font names, which a modified version may not use.
 
 ## Changing fonts
 
 1. Edit the sources in `build.py` and run `uv run fonts/build.py`.
 2. When a file that has been released changes, use a new folder instead of `v1` in `build.py`, and the same name for `FONT_VERSION` in `src/utils/fonts.ts`. Browsers keep the old files forever. A changed width also changes line breaks, so prefer not to.
-3. Add or update the entry in `FONT_FAMILIES` in `src/utils/fonts.ts`.
+3. Add or update the entry in `FONT_FAMILIES` in `src/utils/fonts.ts`. The label of a Chinese font must be the same in `build.py`.

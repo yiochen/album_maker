@@ -4,11 +4,13 @@
  * Text must never be measured or drawn before its font is loaded: browsers use another font until
  * then, with other widths.
  */
-import { DEFAULT_FONT, FONT_FAMILIES, INTERFACE_FACES, getFamilyFaces, getWebFontUrl, resolveFontFace } from './fonts';
+import { DEFAULT_FONT, FONT_FAMILIES, getBasicFaces, getFamilyFaces, getWebFontUrl, isLargeFont, resolveFontFace, resolveFontFamily } from './fonts';
 import type { FontFaceFile } from './fonts';
 
 /** Callers wait for fonts while they lay out or save text, so a stalled connection must not block them forever. */
 const LOAD_TIMEOUT_MS = 15_000;
+/** For Chinese fonts, which have up to 5 MB. */
+const LARGE_LOAD_TIMEOUT_MS = 60_000;
 
 export type FontFetcher = (url: string) => Promise<Response>;
 
@@ -43,7 +45,7 @@ const cssSource = (face: FontFaceFile) => `url(${getWebFontUrl(face)}) format("w
 
 /** Makes all fonts known to the page. The browser downloads a file only once some text uses it. */
 export function registerPageFonts(): void {
-    for (const face of [...FONT_FAMILIES.flatMap(getFamilyFaces), ...INTERFACE_FACES]) {
+    for (const face of [...getBasicFaces(), ...FONT_FAMILIES.filter(isLargeFont).flatMap(getFamilyFaces)]) {
         if (!registered.has(face.file)) register(face, cssSource(face));
     }
     // The interface and labels drawn on the canvas use these right away.
@@ -66,9 +68,10 @@ async function loadFace(face: FontFaceFile, fetcher?: FontFetcher): Promise<void
 }
 
 function withTimeout(promise: Promise<void>, face: FontFaceFile): Promise<void> {
+    const timeoutMs = isLargeFont(resolveFontFamily(face.family)) ? LARGE_LOAD_TIMEOUT_MS : LOAD_TIMEOUT_MS;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error(`Loading font ${face.file} timed out`)), LOAD_TIMEOUT_MS);
+        timeoutId = setTimeout(() => reject(new Error(`Loading font ${face.file} timed out`)), timeoutMs);
     });
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
 }

@@ -10,12 +10,16 @@ import React, { useCallback, useState, useEffect, useRef, useLayoutEffect } from
 import type { Editor } from '@tiptap/react';
 import type { TextContent } from '../../types';
 import { useTiptapEditor } from '../../states/editorInfraStore';
-import { FONT_FAMILIES, resolveFontFamily } from '../../utils/fonts';
+import { useLargeFontLoading } from '../../hooks/useLargeFontLoading';
+import { FONT_FAMILIES, getLabelFontFamily, isSimplifiedOnly, resolveFontFamily } from '../../utils/fonts';
 import type { FontFamily } from '../../utils/fonts';
 
 /** Height of the toolbar + gap above the text element. */
 const TOOLBAR_HEIGHT = 36;
 const TOOLBAR_GAP = 8;
+const FONT_MENU_MAX_HEIGHT = 320;
+/** Its gap to the toolbar, and to the edge of the canvas area. */
+const FONT_MENU_MARGIN = 14;
 
 type TextAlign = TextContent['textAlign'];
 type VerticalAlign = NonNullable<TextContent['placeholderVerticalAlign']>;
@@ -138,6 +142,8 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
     const toolbarRef = useRef<HTMLDivElement>(null);
     const [isFontMenuOpen, setIsFontMenuOpen] = useState(false);
     const fontMenuRef = useRef<HTMLDivElement>(null);
+    const activeOptionRef = useRef<HTMLButtonElement>(null);
+    const [fontMenuPlace, setFontMenuPlace] = useState<React.CSSProperties>({});
     const [resolvedLeft, setResolvedLeft] = useState(position.left);
 
     // Reactive state from editor
@@ -180,6 +186,26 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
         return () => document.removeEventListener('mousedown', handlePointerDown);
     }, [isFontMenuOpen]);
 
+    /** The menu opens above the text it changes, unless there is too little room. */
+    const toggleFontMenu = () => {
+        const trigger = fontMenuRef.current?.getBoundingClientRect();
+        const area = toolbarRef.current?.offsetParent?.getBoundingClientRect();
+        if (!isFontMenuOpen && trigger && area) {
+            const above = trigger.top - area.top - FONT_MENU_MARGIN;
+            const below = area.bottom - trigger.bottom - FONT_MENU_MARGIN;
+            const opensAbove = above >= FONT_MENU_MAX_HEIGHT || above >= below;
+            setFontMenuPlace({
+                [opensAbove ? 'bottom' : 'top']: 'calc(100% + 6px)',
+                maxHeight: Math.min(FONT_MENU_MAX_HEIGHT, opensAbove ? above : below),
+            });
+        }
+        setIsFontMenuOpen(!isFontMenuOpen);
+    };
+
+    useLayoutEffect(() => {
+        if (isFontMenuOpen) activeOptionRef.current?.scrollIntoView({ block: 'nearest' });
+    }, [isFontMenuOpen]);
+
     useLayoutEffect(() => {
         const el = toolbarRef.current;
         if (!el) return;
@@ -204,6 +230,7 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
     const handleFontChange = useCallback((font: FontFamily) => {
         if (!editor) return;
         const chain = editor.chain().focus().setFontFamily(font.cssValue);
+        if (!font.hasBold) chain.unsetBold();
         if (!font.hasItalic) chain.unsetItalic();
         chain.run();
         setIsFontMenuOpen(false);
@@ -224,6 +251,7 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
     const isItalic = editor?.isActive('italic') ?? false;
     const isUnderline = editor?.isActive('underline') ?? false;
     const activeFont = resolveFontFamily(activeFontFamily || defaultFontFamily);
+    const fontLoading = useLargeFontLoading(activeFont);
     const fillColor = editor?.getAttributes('textStyle').color || '#000000';
 
     if (!editor) return null;
@@ -246,24 +274,30 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
             <div className="text-toolbar-font" ref={fontMenuRef}>
                 <button
                     className="text-toolbar-font-trigger"
-                    onClick={() => setIsFontMenuOpen(v => !v)}
+                    onClick={toggleFontMenu}
                     title="Font"
                     data-testid="text-font-trigger"
                 >
-                    <span className="text-toolbar-font-label">{activeFont.label}</span>
-                    <span className="text-toolbar-font-caret">{isFontMenuOpen ? '▾' : '▴'}</span>
+                    <span className="text-toolbar-font-label" role="status">
+                        {fontLoading === 'loading' && 'Loading '}
+                        {activeFont.label}
+                        {fontLoading === 'failed' && ' could not be loaded'}
+                    </span>
+                    <span className="text-toolbar-font-caret">{isFontMenuOpen ? '▴' : '▾'}</span>
                 </button>
                 {isFontMenuOpen && (
-                    <div className="text-toolbar-font-menu" data-testid="text-font-menu">
+                    <div className="text-toolbar-font-menu" style={fontMenuPlace} data-testid="text-font-menu">
                         {FONT_FAMILIES.map((font) => (
                             <button
                                 key={font.id}
+                                ref={font === activeFont ? activeOptionRef : undefined}
                                 className={`text-toolbar-font-option ${font === activeFont ? 'active' : ''}`}
-                                style={{ fontFamily: font.cssValue }}
                                 onClick={() => handleFontChange(font)}
+                                title={font.family}
                                 data-testid={`text-font-option-${font.id}`}
                             >
-                                {font.label}
+                                <span style={{ fontFamily: getLabelFontFamily(font) }}>{font.label}</span>
+                                {isSimplifiedOnly(font) && <small>Simplified only</small>}
                             </button>
                         ))}
                     </div>
@@ -275,7 +309,9 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
             <button
                 className={`text-toolbar-btn ${isBold ? 'active' : ''}`}
                 onClick={() => editor.chain().focus().toggleBold().run()}
-                title="Bold"
+                title={activeFont.hasBold ? 'Bold' : `${activeFont.label} has no bold style`}
+                aria-label="Bold"
+                disabled={!activeFont.hasBold}
                 data-testid="text-bold-btn"
             >
                 <strong>B</strong>

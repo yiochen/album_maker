@@ -711,6 +711,8 @@ html.mobile-layout body {
 
 .m-sheet.docked {
   position: relative;
+  /* Below the backdrop of a sheet that opens over it. */
+  z-index: 29;
   flex: none;
   max-height: 55%;
   box-shadow: 0 -2px 12px rgb(30 41 59 / 0.12);
@@ -1101,6 +1103,48 @@ html.mobile-layout body {
 
 .m-tool-gap {
   flex: 1;
+}
+
+.m-app .m-font-button,
+.m-app .m-font-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  text-align: left;
+}
+
+.m-app .m-font-button {
+  margin-bottom: 12px;
+  padding: 0 12px;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: #fff;
+  font-size: 14px;
+}
+
+.m-font-name {
+  flex: 1;
+  font-size: 17px;
+  text-align: right;
+}
+
+.m-app .m-font-option {
+  justify-content: space-between;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 20px;
+}
+
+.m-app .m-font-option.active {
+  background: var(--m-accent-soft);
+  color: #1d4fbf;
+}
+
+.m-font-option small {
+  color: var(--m-muted);
+  font-size: 12px;
 }
 
 .m-slider {

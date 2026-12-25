@@ -32,6 +32,7 @@ The application uses two specialized renderers that share a common visual logic:
 `fonts.ts` is the only place that knows the fonts: labels, CSS values, styles, files, and the system fonts they replace. It has no browser dependencies, so Node can use it with the TTF files in `fonts/`. `fontLoader.ts` loads the WOFF2 files in the page, workers and the service worker.
 - **Loading rule**: call `loadFonts(getTextFaces(content))` before measuring, drawing or exporting text. Browsers silently use another font until then.
 - Set the canvas `font` with `getCanvasFont`. It never asks for a style the font lacks, which the browser would fake.
+- Chinese fonts (`isLargeFont`) have megabytes. Never load them just to list them: show their labels with `getLabelFontFamily`.
 - `fonts/README.md` says how to add or update a font.
 
 ### Text Style Utilities (`textStyleUtils.ts`)
