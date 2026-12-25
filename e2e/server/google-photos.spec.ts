@@ -5,7 +5,7 @@ import { devices, type Page } from 'playwright/test';
 import googleConnect from '../../netlify/functions/google-connect';
 import googleImport from '../../netlify/functions/google-import';
 import { decryptToken, encryptToken } from '../../netlify/lib/tokenCrypto';
-import { openImagePool } from '../fixtures';
+import { dragFirstPoolImageToCanvas, openImagePool } from '../fixtures';
 import { addFrame, admin, createAlbum, createUser, expect, expectStatus, openAlbum, signInOn, test, type TestUser } from './fixtures';
 import { createPng, expectLoaded, getServerAssets, idOf, readLocalAssets, watchUploads } from './photos';
 
@@ -89,6 +89,46 @@ async function openConnected(openDevice: (user: TestUser) => Promise<{ page: Pag
 const choosePhotos = (page: Page) => openPicker(page, () => page.getByTestId('choose-photos-button').click());
 const importAgain = (page: Page) => openPicker(page, () => importButton(page).click());
 
+/** The elements on the pages of the open album. */
+const readPlaced = (page: Page) => page.evaluate(async () => {
+  const storePath = '/src/states/albumStore.ts';
+  const { useAlbumStore } = await import(/* @vite-ignore */ storePath);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return useAlbumStore.getState().album.spreads.flatMap((spread: any) => spread.elements);
+});
+
+/** Photo IDs on the pages and in the image pool of the user's albums on the server, by album name. */
+async function readServerPhotos(user: TestUser): Promise<Record<string, { placed: string[]; pool: string[] }>> {
+  const { data } = await admin.from('albums').select('name, data').eq('owner_id', user.id).is('deleted_at', null).throwOnError();
+  return Object.fromEntries(data.map(({ name, data: album }) => [name, {
+    placed: album.spreads.flatMap((spread: { elements: { content: { assetId: string | null } }[] }) => (
+      spread.elements.flatMap(({ content }) => content.assetId ?? [])
+    )),
+    pool: album.imagePool.map((image: { assetId: string }) => image.assetId).sort(),
+  }]));
+}
+
+/** An album with one photo from Google on its page. */
+async function openWithPhoto(openDevice: Parameters<typeof openConnected>[0], user: TestUser, photo: Item) {
+  const { page } = await openConnected(openDevice, user);
+  await pick(await choosePhotos(page), [photo]);
+  await expect(poolImages(page)).toHaveCount(1, { timeout: 20_000 });
+  await expect(importButton(page)).toBeEnabled();
+  await dragFirstPoolImageToCanvas(page);
+  await expect.poll(async () => (await readPlaced(page)).length).toBe(1);
+  await page.waitForTimeout(100); // dnd-kit ignores clicks for 50 ms after a drop.
+  await expect.poll(async () => (await readServerPhotos(user)).Trip?.placed.length, { timeout: 15_000 }).toBe(1);
+  return page;
+}
+
+/** Closes the app as soon as the server knows about the import. */
+async function closeApp(page: Page, sessionId: string): Promise<void> {
+  await expect.poll(async () => (
+    (await admin.from('import_jobs').select('id').eq('session_id', sessionId).throwOnError()).data.length
+  )).toBe(1);
+  await page.goto('about:blank');
+}
+
 test('tokens are encrypted for one owner, and changes to them are noticed', () => {
   const encrypted = encryptToken('secret-token', 'owner-a');
   expect(encrypted).not.toContain('secret-token');
@@ -162,6 +202,161 @@ test('photos that were imported before are not added or stored again', async ({ 
   expect(after).toContainEqual(before);
 });
 
+test('a photo that was edited at Google is updated on the pages, as one undo step', async ({ user, openDevice }) => {
+  const [original, edited] = await Promise.all([createPng(600, 400, 1), createPng(400, 400, 2)]);
+  const photo = item('a.png', original);
+  const { page } = await openConnected(openDevice, user);
+  await pick(await choosePhotos(page), [photo]);
+  await expect(poolImages(page)).toHaveCount(1, { timeout: 20_000 });
+  await expect(importButton(page)).toBeEnabled();
+  await dragFirstPoolImageToCanvas(page);
+
+  const undo = () => page.evaluate(async () => {
+    const storePath = '/src/states/albumStore.ts';
+    (await import(/* @vite-ignore */ storePath)).useAlbumStore.getState().undo();
+  });
+  await expect.poll(async () => (await readPlaced(page)).length).toBe(1);
+  await page.waitForTimeout(100); // dnd-kit ignores clicks for 50 ms after a drop.
+  const [before] = await readPlaced(page);
+  expect(before.content.assetId).toBe(idOf(original));
+  const after = {
+    ...before,
+    content: { ...before.content, assetId: idOf(edited), originalWidth: 400, originalHeight: 400, originalAspectRatio: 1 },
+  };
+
+  const importEdited = async () => {
+    await pick(await importAgain(page), [{ ...photo, data: edited.toString('base64') }]);
+    await expect(page.getByTestId('sync-notice')).toContainText('1 photo on your pages was updated from Google Photos', { timeout: 20_000 });
+    await expect(importButton(page)).toBeEnabled();
+    expect(await readPlaced(page)).toEqual([after]);
+    await page.getByTestId('sync-notice-dismiss').click();
+  };
+  await importEdited();
+  await expect(poolImages(page)).toHaveCount(1);
+
+  await undo();
+  expect(await readPlaced(page)).toEqual([before]);
+  // The image pool has the edited photo already, but the page does not.
+  await importEdited();
+  await expectStatus(page, 'synced');
+  const { data } = await admin.from('albums').select('data').eq('owner_id', user.id).single().throwOnError();
+  expect(data!.data.spreads[0].elements[0].content.assetId).toBe(idOf(edited));
+});
+
+test('the server updates the album while no device has the app open', async ({ user, openDevice }) => {
+  const [original, edited, added] = await Promise.all([1, 2, 3].map((accent) => createPng(600, 400, accent)));
+  const photo = item('a.png', original);
+  const page = await openWithPhoto(openDevice, user, photo);
+
+  const sessionId = await importAgain(page);
+  // Before anything was picked.
+  await closeApp(page, sessionId);
+  await pick(sessionId, [{ ...photo, data: edited.toString('base64') }, item('b.png', added)]);
+  const updated = { Trip: { placed: [idOf(edited)], pool: [idOf(edited), idOf(added)].sort() } };
+  await expect.poll(() => readServerPhotos(user), { timeout: 30_000 }).toEqual(updated);
+
+  const { page: other } = await openDevice(user);
+  await openAlbum(other, 'Trip');
+  await expect.poll(async () => (await readPlaced(other))[0]?.content.assetId, { timeout: 15_000 }).toBe(idOf(edited));
+
+  await page.goto('/');
+  await openAlbum(page, 'Trip');
+  await expect.poll(async () => (await readPlaced(page))[0]?.content.assetId, { timeout: 15_000 }).toBe(idOf(edited));
+  await expectStatus(page, 'synced');
+  await other.waitForTimeout(3000);
+  expect(await readServerPhotos(user)).toEqual(updated);
+});
+
+test('an import that ended while the app was closed does not undo later changes', async ({ user, openDevice }) => {
+  const [original, edited] = await Promise.all([1, 2].map((accent) => createPng(600, 400, accent)));
+  const photo = item('a.png', original);
+  const page = await openWithPhoto(openDevice, user, photo);
+  const sessionId = await importAgain(page);
+  await closeApp(page, sessionId);
+  await pick(sessionId, [{ ...photo, data: edited.toString('base64') }]);
+  await expect.poll(async () => (await readServerPhotos(user)).Trip.placed, { timeout: 30_000 }).toEqual([idOf(edited)]);
+  await expect.poll(async () => (
+    (await admin.from('import_jobs').select('status').eq('session_id', sessionId).single().throwOnError()).data.status
+  )).toBe('done');
+
+  const { page: other } = await openDevice(user);
+  await openAlbum(other, 'Trip');
+  await expect.poll(async () => (await readPlaced(other))[0]?.content.assetId, { timeout: 15_000 }).toBe(idOf(edited));
+  await other.evaluate(async () => {
+    const storePath = '/src/states/albumStore.ts';
+    const { useAlbumStore } = await import(/* @vite-ignore */ storePath);
+    const { album, deleteElement, clearPool } = useAlbumStore.getState();
+    deleteElement(album.spreads[0].id, album.spreads[0].elements[0].id);
+    clearPool();
+  });
+  const cleared = { Trip: { placed: [], pool: [] } };
+  await expect.poll(() => readServerPhotos(user), { timeout: 15_000 }).toEqual(cleared);
+
+  await page.goto('/');
+  await openAlbum(page, 'Trip');
+  await expect.poll(async () => (await readPlaced(page)).length, { timeout: 15_000 }).toBe(0);
+  await page.waitForTimeout(4000);
+  expect(await readPlaced(page)).toEqual([]);
+  expect(await readServerPhotos(user)).toEqual(cleared);
+});
+
+test('changes that were not synced yet are kept together with an import', async ({ user, openDevice }) => {
+  const [original, edited] = await Promise.all([1, 2].map((accent) => createPng(600, 400, accent)));
+  const photo = item('a.png', original);
+  const page = await openWithPhoto(openDevice, user, photo);
+
+  const sessionId = await importAgain(page);
+  await page.route('**/rpc/save_album', (route) => route.abort());
+  await addFrame(page);
+  await expect.poll(async () => (await readPlaced(page)).length).toBe(2);
+  await page.waitForTimeout(500); // Saved
+  await closeApp(page, sessionId);
+  await pick(sessionId, [{ ...photo, data: edited.toString('base64') }]);
+  const updated = { Trip: { placed: [idOf(edited)], pool: [idOf(edited)] } };
+  await expect.poll(() => readServerPhotos(user), { timeout: 30_000 }).toEqual(updated);
+
+  await page.unroute('**/rpc/save_album');
+  await page.goto('/');
+  await openAlbum(page, 'Trip');
+  await expectStatus(page, 'synced');
+  await expect.poll(async () => {
+    const { data } = await admin.from('albums').select('data').eq('owner_id', user.id).throwOnError();
+    return data.map(({ data: album }) => album.spreads[0].elements.length);
+  }, { timeout: 15_000 }).toEqual([2]);
+  // No conflict copy.
+  expect(await readServerPhotos(user)).toEqual(updated);
+  expect((await readPlaced(page)).map(({ content }: { content: { assetId: string | null } }) => content.assetId)).toEqual([idOf(edited), null]);
+});
+
+test('an import does not bring back an album that is deleted meanwhile', async ({ user, openDevice }) => {
+  const [original, edited] = await Promise.all([1, 2].map((accent) => createPng(600, 400, accent)));
+  const photo = item('a.png', original);
+  const page = await openWithPhoto(openDevice, user, photo);
+  const { page: other } = await openDevice(user);
+  await openAlbum(other, 'Trip');
+  await expect.poll(async () => (await readPlaced(other)).length, { timeout: 15_000 }).toBe(1);
+
+  const sessionId = await importAgain(page);
+  await closeApp(page, sessionId);
+  await other.route('**/rest/v1/**', (route) => route.abort());
+  await addFrame(other);
+  await other.waitForTimeout(500);
+  await other.evaluate(async () => {
+    const [storagePath, storePath] = ['/src/services/storage.ts', '/src/states/albumStore.ts'];
+    const { albumStorage } = await import(/* @vite-ignore */ storagePath);
+    const { useAlbumStore } = await import(/* @vite-ignore */ storePath);
+    await albumStorage.deleteAlbum(useAlbumStore.getState().album.id);
+  });
+  await pick(sessionId, [{ ...photo, data: edited.toString('base64') }]);
+  await expect.poll(async () => (await readServerPhotos(user)).Trip?.placed, { timeout: 30_000 }).toEqual([idOf(edited)]);
+
+  await other.unroute('**/rest/v1/**');
+  await other.reload();
+  await expect.poll(async () => 'Trip' in await readServerPhotos(user), { timeout: 15_000 }).toBe(false);
+  await other.waitForTimeout(3000);
+  expect(Object.keys(await readServerPhotos(user)).filter((name) => name.includes('Trip'))).toEqual([]);
+});
+
 test('a photo that fails is reported by name, and the others are imported', async ({ user, openDevice }) => {
   const { page } = await openConnected(openDevice, user);
   const busy = item('busy.png', await createPng(600, 400, 2), { busyCount: 2 });
@@ -185,9 +380,6 @@ test('an import that takes longer than one run goes on in the next, also while t
   // Three at a time take 3 seconds, and a run ends after 4.
   await pick(sessionId, photos.map((photo, index) => item(`${index}.png`, photo, { delayMs: 3000 })));
   await expect(status(page)).toBeVisible();
-  await expect.poll(async () => (
-    (await admin.from('import_jobs').select('id').eq('session_id', sessionId)).data?.length
-  )).toBe(1);
   await page.goto('about:blank');
 
   await expect.poll(async () => (
@@ -206,9 +398,11 @@ test('an import that takes longer than one run goes on in the next, also while t
 test('an import whose run died is taken up again', async ({ user, openDevice }) => {
   const { page } = await openConnected(openDevice, user);
   const sessionId = await choosePhotos(page);
-  await admin.from('import_jobs').insert({
-    owner_id: user.id, session_id: sessionId, run_id: randomUUID(), updated_at: new Date(Date.now() - 120_000).toISOString(),
-  }).throwOnError();
+  const findJobs = async () => (await admin.from('import_jobs').select('id').eq('session_id', sessionId).throwOnError()).data;
+  await expect.poll(async () => (await findJobs()).length).toBe(1);
+  // The run that waits for the picker loses the job, and the one that has it now is dead.
+  await admin.from('import_jobs').update({ run_id: randomUUID(), updated_at: new Date(Date.now() - 120_000).toISOString() })
+    .eq('session_id', sessionId).throwOnError();
   await pick(sessionId, [item('a.png', await createPng(300, 200))]);
   await expect(poolImages(page)).toHaveCount(1, { timeout: 20_000 });
 });
@@ -288,6 +482,11 @@ test('an album that is only on this device does not depend on the server', async
 });
 
 test('Google tokens and imports are private', async ({ user }) => {
+  const { error: refusal } = await user.client.rpc('save_import', {
+    p_owner: user.id, p_id: randomUUID(), p_data: {}, p_expected_rev: 0, p_imported: {},
+  });
+  expect(refusal?.code).toBe('42501');
+
   const call = (handler: typeof googleConnect, body: object, token?: string) => handler(new Request('http://localhost/', {
     method: 'POST', body: JSON.stringify(body), headers: token ? { Authorization: `Bearer ${token}` } : {},
   }));

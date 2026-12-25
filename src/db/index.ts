@@ -295,6 +295,27 @@ export const albumSyncDB = {
         await db.albumSync.update(albumId, { rev, syncedVersion: version, unconfirmedVersions: [] });
     },
 
+    /**
+     * The server is at revision `rev` because of an import. Goes on from there with the local version.
+     * @param addImport Adds what was imported to an album document. Null if it has that already.
+     */
+    async rebase(albumId: string, rev: number, addImport: (data: string) => string | null): Promise<void> {
+        await db.transaction('rw', db.albums, db.albumSync, async () => {
+            const album = await db.albums.get(albumId);
+            if (!album) return;
+            const data = addImport(album.data);
+            const version = crypto.randomUUID();
+            // The new origin makes the editor show it, if the album is open.
+            if (data) await db.albums.put({ ...album, data, origin: version });
+            await db.albumSync.update(albumId, { rev, unconfirmedVersions: [], ...(data && { localVersion: version }) });
+        });
+    },
+
+    /** The changes made here are based on revision `rev` from now on. */
+    async setRev(albumId: string, rev: number): Promise<void> {
+        await db.albumSync.update(albumId, { rev });
+    },
+
     /** A deletion to send. `data` is set if the server lacks the latest changes, which are then noted as sent. */
     async startDeletion(albumId: string): Promise<{ sync: AlbumSyncRecord; data?: string } | undefined> {
         return db.transaction('rw', db.albumSync, db.trash, async () => {

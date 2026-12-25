@@ -1,11 +1,16 @@
-/** The work of `google-import-background`: gets picked photos from Google and stores them as assets. */
+/**
+ * The work of `google-import-background`: waits until the user has picked photos, gets them from Google,
+ * stores them as assets, and adds them to the album.
+ */
 import { createHash } from 'node:crypto'
 import { MAX_ASSET_BYTES } from '../../src/types/server'
+import { parseDurationMs } from '../../src/utils/duration'
+import { addPhotosToAlbum } from './albumImport'
 import { noteAsset, storeDerivatives, sumDerivatives, touchAsset, type AssetContext } from './assets'
 import { makeDerivatives, type Derivatives } from './derivatives'
-import { deletePickerSession, downloadPhoto, getGoogleToken, GoogleRefusedError, listPickedPhotos, NotConnectedError } from './google'
+import { deletePickerSession, downloadPhoto, getGoogleToken, GoogleRefusedError, listPickedPhotos, NotConnectedError, readPickerSession } from './google'
 import {
-  addItems, failPendingItems, readPendingItems, updateItem, type ImportItem, type ImportJob,
+  addItems, deleteJob, failPendingItems, noteInAlbum, notePicked, readImportedPhotos, readPendingItems, updateItem, type ImportItem, type ImportJob,
 } from './importJobs'
 import { claimJob, type JobRun } from './jobRuns'
 
@@ -13,6 +18,7 @@ import { claimJob, type JobRun } from './jobRuns'
 const RUN_MS = 10 * 60_000
 const MAX_ATTEMPTS = 3
 const PARALLEL_PHOTOS = 3
+const PICKING_CHECK_MS = 5000
 
 /** The photo can't be imported, however often it is tried. */
 class UnusablePhotoError extends Error {}
@@ -78,9 +84,36 @@ async function importItem(context: AssetContext, job: ImportJob, item: ImportIte
   }
 }
 
+/** Waits until the user has finished in the picker, which may be long after the app was closed. */
+async function waitForPick(context: AssetContext, { job, isLost }: JobRun<ImportJob>, deadline: number): Promise<'picked' | 'unfinished' | 'given-up'> {
+  if (job.picked_at) return 'picked'
+  while (Date.now() < deadline && !isLost()) {
+    let checkMs = PICKING_CHECK_MS
+    try {
+      const session = await readPickerSession(await getGoogleToken(context.admin, context.user.id), job.session_id)
+      if (session.mediaItemsSet) {
+        await notePicked(context, job.id)
+        return 'picked'
+      }
+      checkMs = Math.min(parseDurationMs(session.pollingConfig?.pollInterval) || PICKING_CHECK_MS, PICKING_CHECK_MS)
+    } catch (error) {
+      // The session has run out. The app finds that out by itself.
+      if (error instanceof GoogleRefusedError && error.status === 404) return 'given-up'
+      if (error instanceof NotConnectedError) {
+        // The next call from the app then asks to sign in again.
+        await deleteJob(context, job.id)
+        throw error
+      }
+      console.warn('The picker session was not read:', error)
+    }
+    if (Date.now() > Date.parse(job.picking_ends_at)) return 'given-up'
+    await new Promise((resolve) => setTimeout(resolve, checkMs))
+  }
+  return 'unfinished'
+}
+
 /** @returns Whether everything is over, and not left to another run. */
-async function importPhotos(context: AssetContext, { job, isLost }: JobRun<ImportJob>): Promise<boolean> {
-  const deadline = Date.now() + (Number(process.env.TEST_IMPORT_RUN_MS) || RUN_MS)
+async function importPhotos(context: AssetContext, { job, isLost }: JobRun<ImportJob>, deadline: number): Promise<boolean> {
   // Asked for in each run, because the addresses only work for an hour.
   const photos = await listPickedPhotos(await getGoogleToken(context.admin, context.user.id), job.session_id)
   await addItems(context, job.id, photos)
@@ -102,14 +135,28 @@ async function importPhotos(context: AssetContext, { job, isLost }: JobRun<Impor
   }
 }
 
+async function addToAlbum(context: AssetContext, job: ImportJob): Promise<void> {
+  if (!job.album_id) return
+  if (await addPhotosToAlbum(context, job.album_id, await readImportedPhotos(context, job))) await noteInAlbum(context, job.id)
+}
+
 /** Works on a job until it is done or time is up. Does nothing if another run is on it. */
 export async function runImport(context: AssetContext, jobId: string): Promise<'over' | 'unfinished'> {
   const run = await claimJob<ImportJob>(context, 'import_jobs', jobId)
   if (!run) return 'over'
   try {
-    const isDone = await importPhotos(context, run)
+    const deadline = Date.now() + (Number(process.env.TEST_IMPORT_RUN_MS) || RUN_MS)
+    const picking = await waitForPick(context, run, deadline)
+    if (run.isLost()) return 'over'
+    if (picking === 'given-up') {
+      run.abandon()
+      await deleteJob(context, jobId)
+      return 'over'
+    }
+    const isDone = picking === 'picked' && await importPhotos(context, run, deadline)
     if (run.isLost()) return 'over'
     if (isDone) {
+      await addToAlbum(context, run.job)
       await getGoogleToken(context.admin, context.user.id)
         .then((token) => deletePickerSession(token, run.job.session_id))
         // It runs out by itself.
@@ -121,6 +168,7 @@ export async function runImport(context: AssetContext, jobId: string): Promise<'
     // Without access or without the session, nothing more can be imported.
     if (error instanceof NotConnectedError || error instanceof GoogleRefusedError) {
       await failPendingItems(context, jobId)
+      await addToAlbum(context, run.job)
       await run.end('done')
     } else {
       run.abandon()

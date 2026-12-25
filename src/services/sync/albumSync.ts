@@ -4,9 +4,14 @@
  *
  * Every album has a server revision it is based on. If the server has moved on when local changes
  * are sent, the local version is kept as a conflict copy and the server's version takes its place.
+ * Imports on the server are an exception: their photos are added to the local version.
  */
 import { albumSyncDB, hasUnsyncedChanges } from '../../db';
+import type { AlbumSyncRecord } from '../../db';
+import type { Album, PoolImage } from '../../types';
+import { addImportedPhotos } from '../../utils/importedPhotos';
 import { parseAlbumDocument, toConflictCopy } from '../storage';
+import { isImportFollowed } from './followedImports';
 import * as api from './serverApi';
 import type { RemoteAlbum } from './serverApi';
 
@@ -36,6 +41,20 @@ const isSameAlbum = async (local: unknown, remote: unknown): Promise<boolean> =>
     toComparable(await parseAlbumDocument(local)) === toComparable(await parseAlbumDocument(remote))
 );
 
+/** The photos that the server has added, if nothing else has changed the album since the revision this device knows. */
+function findImportedPhotos({ rev, isDeleted, imported }: RemoteAlbum, sync: AlbumSyncRecord): PoolImage[] | null {
+    if (isDeleted || imported?.rev !== rev) return null;
+    const isKnown = imported.baseRev <= sync.rev
+        // The server has what this device sent before, and only the answer got lost.
+        || (imported.baseSaveId !== null && sync.unconfirmedVersions.includes(imported.baseSaveId));
+    return isKnown ? imported.photos : null;
+}
+
+const addToDocument = (data: string, photos: PoolImage[]): string | null => {
+    const album = addImportedPhotos(JSON.parse(data) as Album, photos);
+    return album && JSON.stringify(album);
+};
+
 /** Returns the name of the conflict copy, if it took one. */
 async function pushChanges(ownerId: string, albumId: string): Promise<string | null> {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -57,6 +76,14 @@ async function pushChanges(ownerId: string, albumId: string): Promise<string | n
             await albumSyncDB.confirmSave(albumId, current.rev, sync.localVersion);
             return null;
         }
+        const latest = current.isDeleted ? null : await api.fetchAlbum(albumId);
+        const photos = latest && findImportedPhotos(latest, sync);
+        if (photos) {
+            // This tab is about to add them by itself. The next sync goes on from there.
+            if (isImportFollowed(albumId)) return null;
+            await albumSyncDB.rebase(albumId, latest.rev, (document) => addToDocument(document, photos));
+            continue;
+        }
         const remote = current.isDeleted
             ? null
             : { ...await toStoredDocument(current), rev: current.rev, lastModified: current.updatedAt };
@@ -76,7 +103,12 @@ async function pushLastChanges(albumId: string): Promise<boolean> {
         const { sync, data } = deletion;
         const { isSaved, current } = await api.saveAlbum(albumId, JSON.parse(data), sync.rev, sync.localVersion);
         const isOwnVersion = !current.isDeleted && !!current.version && sync.unconfirmedVersions.includes(current.version);
-        if (!isSaved && !isOwnVersion) return false;
+        if (!isSaved && !isOwnVersion) {
+            const latest = await api.fetchAlbum(albumId);
+            if (!latest || !findImportedPhotos(latest, sync)) return false;
+            await albumSyncDB.setRev(albumId, latest.rev);
+            continue;
+        }
         await albumSyncDB.confirmSave(albumId, current.rev, isSaved ? sync.localVersion : current.version!);
     }
     throw new Error(`Album ${albumId} could not be saved in ${MAX_ATTEMPTS} attempts`);
@@ -93,6 +125,10 @@ async function pushDeletion(albumId: string): Promise<void> {
     let result = await api.deleteAlbum(albumId, rev);
     if (!result.isDeleted && result.version && unconfirmedVersions.includes(result.version)) {
         result = await api.deleteAlbum(albumId, result.rev);
+    }
+    if (!result.isDeleted) {
+        const latest = await api.fetchAlbum(albumId);
+        if (latest && findImportedPhotos(latest, sync)) await api.deleteAlbum(albumId, latest.rev);
     }
     // If another device has changed the album since, it comes back with the next pull instead of being lost.
     await albumSyncDB.finishDeletion(albumId);
@@ -135,6 +171,7 @@ export async function syncAlbums(ownerId: string): Promise<SyncResult> {
             }
             const album = await api.fetchAlbum(remote.id);
             if (!album || album.isDeleted) return; // Deleted just now. The next sync sees that.
+            if (sync && isImportFollowed(remote.id) && findImportedPhotos(album, sync)) return;
             await albumSyncDB.replaceWithRemote(ownerId, remote.id, album.rev, await toStoredDocument(album), album.updatedAt);
         });
     }

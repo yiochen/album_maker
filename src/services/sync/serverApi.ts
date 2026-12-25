@@ -1,5 +1,6 @@
 /** Calls to the database functions and tables of `supabase/migrations`. */
 import type { PostgrestError } from '@supabase/supabase-js';
+import type { AlbumImport } from '../../types/server';
 import { getSupabase } from './supabaseClient';
 
 /** The server can't be reached or is busy. Trying again later can help, unlike for other errors. */
@@ -18,6 +19,8 @@ export interface RemoteAlbum {
     isDeleted: boolean;
     updatedAt: number;
     data: unknown;
+    /** What imports on the server have added. Only known after `fetchAlbum`. */
+    imported?: AlbumImport | null;
 }
 
 export interface RemoteTrashedAlbum {
@@ -66,6 +69,7 @@ interface AlbumRow {
     deleted_at: string | null;
     updated_at: string;
     data: unknown;
+    imported?: AlbumImport | null;
 }
 
 const toRemoteAlbum = (row: AlbumRow): RemoteAlbum => ({
@@ -74,12 +78,13 @@ const toRemoteAlbum = (row: AlbumRow): RemoteAlbum => ({
     isDeleted: row.deleted_at !== null,
     updatedAt: Date.parse(row.updated_at),
     data: row.data,
+    imported: row.imported,
 });
 
 export async function fetchAlbum(id: string): Promise<RemoteAlbum | null> {
     const supabase = await getSupabase();
     const rows: AlbumRow[] = check(
-        await supabase.from('albums').select('rev, save_id, deleted_at, updated_at, data').eq('id', id),
+        await supabase.from('albums').select('rev, save_id, deleted_at, updated_at, data, imported').eq('id', id),
     );
     return rows.length > 0 ? toRemoteAlbum(rows[0]) : null;
 }

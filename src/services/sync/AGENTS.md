@@ -21,7 +21,7 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 ## How a change travels
 1. `albumStorage.saveAlbum` stores it and gives the album a new `localVersion`. New albums get a sync record if an enabled account is signed in.
 2. `albumSync.ts` sends it with the revision it is based on. The server saves it only if that is still the current one.
-3. If not, the local version becomes a conflict copy and the server's version takes its place.
+3. If not, the local version becomes a conflict copy and the server's version takes its place. If only imports on the server have changed the album, their photos are added to the local version instead (`rebase`).
 4. `useAlbumSync` shows the stored version if the open album was replaced.
 
 ## How a photo travels
@@ -46,8 +46,8 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 ## How a photo from Google Photos travels
 1. The server does it if it is set up for that and the open album is synced (or still empty). Otherwise the device imports, as without an account.
 2. `google-connect` keeps the tokens, encrypted. `google-session` opens a picker session with them. The browser never gets a token.
-3. The app calls `google-import` with the session until it is `done`. That one call waits for the end of picking, starts `google-import-background`, and starts it again if it has died.
-4. Finished photos are added to the pool of the album they were picked for. Running imports are listed in `settingsDB`, and resumed after a reload or when the album is opened again. One tab at a time, through a Web Lock.
+3. The app calls `google-import` with the session until it is `done`. The first call starts `google-import-background`, which waits for the end of picking and adds the photos to the album on the server. The app can be closed then. Later calls tell the progress, and start it again if it has died.
+4. While the album is open, the device adds the photos by itself, so that they appear one by one and an update can be undone. `followedImports.ts` keeps the server's version away meanwhile. Running imports are listed in `settingsDB`, and resumed after a reload or when the album is opened again. One tab at a time, through a Web Lock.
 
 ## Rules of Engagement
 - **Never** overwrite or delete an album with unsynced changes. Check it in the same transaction that writes.

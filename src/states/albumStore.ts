@@ -23,10 +23,13 @@ import {
 } from '../commands/spreadCommands';
 import type { LogicalPage } from '../commands/spreadCommands';
 import {
+    ReplaceElementsCommand,
     SetAlbumNameCommand,
     SetSettingsCommand
 } from '../commands/albumCommands';
 import { CommandManager } from '../commands/commandManager';
+import { mergeIntoPool, updatePlaced } from '../utils/importedPhotos';
+import type { PhotoVersion } from '../utils/importedPhotos';
 import { setVal } from '../utils/typeUtil';
 
 
@@ -65,6 +68,11 @@ interface AlbumState {
     updateElementTransient: (spreadId: string, elementId: string, updates: Partial<PageElement>) => void;
     deleteElement: (spreadId: string, elementId: string) => void;
     addToPool: (images: PoolImage[]) => void;
+    /**
+     * Shows these versions of the photos wherever the album has another version of them, in one undo step.
+     * Frames keep their size, crop and rotation. Returns how many photos have changed.
+     */
+    updatePlacedPhotos: (photos: PhotoVersion[]) => number;
     removeFromPool: (imageId: string) => void;
     clearPool: () => void;
     moveElement: (fromSpreadId: string, toSpreadId: string, elementId: string, updates?: Partial<PageElement>) => void;
@@ -307,29 +315,24 @@ export const useAlbumStore = create<AlbumState>((set, get) => {
             const album = get().album;
             if (!album) return;
 
-            // Deduplicate and reorder:
-            // 1. Identify which images are already in the pool based on (sourceId, sourceImageId)
-            const newImageMap = new Map<string, PoolImage>();
-            images.forEach(img => {
-                const key = `${img.sourceId}/${img.sourceImageId}`;
-                newImageMap.set(key, img);
-            });
-
-            // 2. Remove any existing versions of these images from the current pool
-            const filteredPool = album.imagePool.filter(img => {
-                const key = `${img.sourceId}/${img.sourceImageId}`;
-                return !newImageMap.has(key);
-            });
-
-            // 3. Prepend the new images (which includes updated versions of re-added ones)
             const newAlbum = {
                 ...album,
-                imagePool: [...images, ...filteredPool],
+                imagePool: mergeIntoPool(album.imagePool, images),
                 updatedAt: Date.now(),
             };
 
             commandManager.updatePresent(newAlbum);
             syncState();
+        },
+
+        updatePlacedPhotos: (photos: PhotoVersion[]) => {
+            const album = get().album;
+            if (!album) return 0;
+            const { oldElements, newElements, photoCount } = updatePlaced(album.spreads, photos);
+            if (photoCount === 0) return 0;
+            commandManager.execute(new ReplaceElementsCommand(newElements, oldElements));
+            syncState();
+            return photoCount;
         },
 
         removeFromPool: (imageId: string) => {

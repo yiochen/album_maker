@@ -88,3 +88,32 @@ export class SetSettingsCommand implements Command<Album> {
         };
     }
 }
+
+/** Replaces elements on any number of spreads in one step. Both maps hold the same IDs. */
+export class ReplaceElementsCommand implements Command<Album> {
+    readonly type = 'REPLACE_ELEMENTS';
+
+    constructor(
+        private readonly newElements: ElementMap,
+        private readonly oldElements: ElementMap
+    ) { }
+
+    execute(state: Album): Album {
+        return this.replace(state, this.newElements);
+    }
+
+    undo(state: Album): Album {
+        return this.replace(state, this.oldElements);
+    }
+
+    private replace(state: Album, elements: ElementMap): Album {
+        return {
+            ...state,
+            spreads: state.spreads.map((spread) => {
+                const replaced = replaceElements(spread, elements);
+                return replaced === spread ? spread : { ...replaced, versionId: crypto.randomUUID() };
+            }),
+            updatedAt: Date.now(),
+        };
+    }
+}

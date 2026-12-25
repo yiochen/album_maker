@@ -2,7 +2,8 @@ import { useState, useCallback } from 'react';
 import type { PoolImage } from '../types';
 import type { SourceImage } from '../sources';
 import { getSource, isPickerSource, SourceUserError } from '../sources';
-import { usePageWidth, usePageHeight } from '../states/albumStore';
+import { updatePlacedPhotos } from '../services/photoUpdate';
+import { useAlbumStore, usePageWidth, usePageHeight } from '../states/albumStore';
 import { calculateThumbnailSize } from '../utils/assetSizes';
 import { calculateCanvasMaxDimensions } from '../utils/imageUtils';
 
@@ -42,6 +43,7 @@ export const useImageImport = (onImport: (images: PoolImage[]) => void) => {
             return false;
         }
 
+        const albumId = useAlbumStore.getState().album?.id;
         try {
             // Calculate canvas max dimensions based on album settings
             const { maxWidth, maxHeight } = calculateCanvasMaxDimensions(
@@ -81,6 +83,7 @@ export const useImageImport = (onImport: (images: PoolImage[]) => void) => {
             });
 
             if (poolImages.length > 0) onImport(poolImages);
+            if (albumId) await updatePlacedPhotos(albumId, activeSource.name, poolImages);
             return true;
         } catch (error) {
             console.error('Failed to import from source:', error);
