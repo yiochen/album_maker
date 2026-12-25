@@ -140,16 +140,20 @@ export type GoogleImportAnswer =
         failedFilenames: string[];
     };
 
+/** `pdf`: one file with all pages. The others make a ZIP file with an image of each page. */
+export type ExportFormat = 'jpeg' | 'png' | 'pdf';
+
 /** Body of `POST /.netlify/functions/export-create`. Answered with a `ServerExport`. */
 export interface ExportCreateRequest {
     albumId: string;
     /** Revision of the album to export. It must still be the current one. */
     rev: number;
-    /** Name of the ZIP file, without extension. */
+    /** Name of the ZIP or PDF file, without extension. */
     name: string;
-    format: 'jpeg' | 'png';
-    /** 0 to 1. Only for JPEG. */
+    format: ExportFormat;
+    /** 0 to 1. Not for PNG. */
     quality: number;
+    /** In the order of the PDF's pages. A PDF does not contain the filenames, but failed pages are listed with them. */
     files: { spreadId: string; side: 'left' | 'right' | null; filename: string }[];
 }
 
@@ -171,7 +175,8 @@ export interface ExportDeleteRequest {
 export interface ServerExport {
     id: string;
     name: string;
-    /** `failed`: there is no ZIP file. With `done`, single files may still be missing. */
+    format: ExportFormat;
+    /** `failed`: there is no file to download. With `done`, single pages may still be missing. */
     status: 'running' | 'done' | 'failed';
     /** Pages or spreads, including failed ones. */
     doneCount: number;

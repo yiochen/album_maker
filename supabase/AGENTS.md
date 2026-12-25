@@ -21,7 +21,7 @@
 ### Exports
 - `export_jobs` and `export_items` are only for functions. A job has a copy of the spreads, so later edits don't change a running export.
 - `export-run-background` works like the import: `netlify/lib/jobRuns.ts` lets one run at a time work on a job, and the next call of `export-list` starts a dead one again.
-- Files are in the storage as `u/<owner>/exports/<job>.zip`, and as `<job>/<position>` until the ZIP is done. Delete them before the rows, or nobody finds them again.
+- Files are in the storage as `u/<owner>/exports/<job>.zip` or `.pdf`, and as `<job>/<position>` until that file is done. Delete them before the rows, or nobody finds them again.
 
 ### Trash and cleanup
 - `deleted_at` puts an album in the trash. `purge_album` deletes its content for good, but keeps the row with `purged_at`: without it, devices would keep the album.

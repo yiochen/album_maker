@@ -8,6 +8,7 @@ import { removeExpiredExports } from '../../netlify/lib/exports';
 import { getStorage } from '../../netlify/lib/storage';
 import type { PageElement } from '../../src/types';
 import type { ExportCreateRequest, ServerExport } from '../../src/types/server';
+import { readPdf } from '../pdf';
 import { addFrame, admin, createUser, expect, expectStatus, openAlbum, test, type TestUser } from './fixtures';
 import { createPhoto, createPng, idOf } from './photos';
 
@@ -143,6 +144,40 @@ test('PNG spreads keep their size, names and resolution', async ({ user }) => {
   expect({ format, width, height, density }).toEqual({ format: 'png', width: 8 * PPI, height: 5 * PPI, density: PPI });
 });
 
+test('exports a PDF on the server', async ({ user, openDevice }) => {
+  const photo = await createPhoto(800, 1000).then((image) => image.jpeg({ quality: 95 }).toBuffer());
+  const album = await saveAlbum(user, [[photoElement(photo)], [textElement('Second')]], [photo], '宝宝相册');
+  const { page } = await openDevice(user);
+  await openAlbum(page, '宝宝相册');
+  await openExport(page);
+  await page.getByRole('button', { name: 'PDF' }).click();
+  await generate(page);
+  await expect(row(page)).toHaveAttribute('data-status', 'done', { timeout: 40_000 });
+  await expect(row(page)).toContainText('宝宝相册.pdf');
+  const download = page.waitForEvent('download');
+  await page.getByTestId('server-export-download').click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toBe('宝宝相册.pdf');
+  if (process.env.SHOT) await saved.saveAs(`${process.env.SHOT}/server.pdf`);
+
+  const { title, pages } = readPdf(await readFile(await saved.path()));
+  expect(title).toBe('宝宝相册');
+  // 4 x 5 inches.
+  expect(pages.map(({ size }) => size)).toEqual(Array(4).fill([288, 360]));
+  const stats = await Promise.all(pages.map(async ({ image }) => {
+    const { format, width, height } = await sharp(image).metadata();
+    expect({ format, width, height }).toEqual({ format: 'jpeg', width: 4 * PPI, height: 5 * PPI });
+    return (await sharp(image).stats()).channels[0].min < 50;
+  }));
+  // The photo, an empty page, an empty page and the text.
+  expect(stats).toEqual([true, false, false, true]);
+
+  const [{ id }] = await listExports(user, album.id);
+  await page.getByTestId('server-export-delete').click();
+  await expect(row(page)).toHaveCount(0);
+  await expect(getStorage().exports.read(user.id, `${id}.pdf`)).rejects.toThrow('is not in the storage');
+});
+
 test('goes on while the app is closed, and other devices see it', async ({ user, openDevice }) => {
   const album = await saveAlbum(user, [[textElement('One')], [textElement('Two')], [textElement('Three')]]);
   const { page } = await openDevice(user);
@@ -235,7 +270,7 @@ test('refuses what it can not export', async ({ user }) => {
   expect(await create({ rev: 2 })).toEqual([409, 'album-changed']);
   for (const options of [
     { files: [] }, { files: [{ ...file, spreadId: 'other' }] }, { files: [{ ...file, filename: '../a.jpeg' }] }, { files: [{ ...file, filename: '..' }] },
-    { files: [file, { ...file, filename: 'A.JPEG' }] }, { quality: 2 }, { name: 'a/b' }, { albumId: 'x' },
+    { files: [file, { ...file, filename: 'A.JPEG' }] }, { quality: 2 }, { format: 'gif' as 'png' }, { name: 'a/b' }, { albumId: 'x' },
   ]) expect(await create(options), JSON.stringify(options)).toEqual([400, 'bad-request']);
   expect(await listExports(user, album.id)).toEqual([]);
 });
@@ -301,6 +336,6 @@ test('large ZIP files are stored in parts', async ({ user }) => {
     for (let index = 0; index < 6; index++) yield chunk;
   };
   const { exports } = getStorage();
-  await exports.writeZip(user.id, 'large.zip', chunks());
+  await exports.writeLarge(user.id, 'large.zip', 'application/zip', chunks());
   expect((await exports.read(user.id, 'large.zip')).equals(Buffer.concat(Array(6).fill(chunk)))).toBe(true);
 });

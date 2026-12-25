@@ -1,5 +1,5 @@
 import type { Album } from '../../src/types'
-import { MAX_EXPORT_FILES, type ExportCreateRequest } from '../../src/types/server'
+import { MAX_EXPORT_FILES, type ExportCreateRequest, type ExportFormat } from '../../src/types/server'
 import { collectAssetIds } from '../../src/utils/albumAssets'
 import { startBackground, withAssets } from '../lib/assets'
 import { json, refuse } from '../lib/auth'
@@ -11,6 +11,8 @@ const MAX_NAME_LENGTH = 200
 /** More IDs do not fit in the address of a database query. */
 const IDS_PER_QUERY = 50
 
+const FORMATS: unknown[] = ['jpeg', 'png', 'pdf'] satisfies ExportFormat[]
+
 /** Safe in a ZIP file: it can't lead out of the folder where somebody unpacks it. */
 const isFilename = (value: unknown): value is string =>
   // eslint-disable-next-line no-control-regex
@@ -18,7 +20,7 @@ const isFilename = (value: unknown): value is string =>
 
 function isRequest(body: Record<string, unknown>): body is Record<string, unknown> & ExportCreateRequest {
   const { albumId, rev, name, format, quality, files } = body
-  return isUuid(albumId) && Number.isInteger(rev) && isFilename(name) && (format === 'jpeg' || format === 'png')
+  return isUuid(albumId) && Number.isInteger(rev) && isFilename(name) && FORMATS.includes(format)
     && typeof quality === 'number' && quality > 0 && quality <= 1
     && Array.isArray(files) && files.length > 0 && files.length <= MAX_EXPORT_FILES
     && files.every((file) => typeof file?.spreadId === 'string' && [null, 'left', 'right'].includes(file.side) && isFilename(file.filename))

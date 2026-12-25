@@ -36,7 +36,7 @@ export interface ExportStorage {
   read: (ownerId: string, name: string) => Promise<Buffer>
   write: (ownerId: string, name: string, body: Buffer) => Promise<void>
   /** Stores a file of any size without having all of it in memory. */
-  writeZip: (ownerId: string, name: string, chunks: AsyncIterable<Buffer>) => Promise<void>
+  writeLarge: (ownerId: string, name: string, mimeType: string, chunks: AsyncIterable<Buffer>) => Promise<void>
   remove: (ownerId: string, name: string) => Promise<void>
 }
 
@@ -100,13 +100,13 @@ export function getStorage(): Storage {
     await send(url, { method: 'DELETE' })
   }
 
-  const writeZip: ExportStorage['writeZip'] = async (ownerId, name, chunks) => {
+  const writeLarge: ExportStorage['writeLarge'] = async (ownerId, name, mimeType, chunks) => {
     const withQuery = (query: Record<string, string>) => {
       const url = exportUrlOf(ownerId, name)
       Object.entries(query).forEach(([key, value]) => url.searchParams.set(key, value))
       return url
     }
-    const started = await write(withQuery({ uploads: '' }), '', { 'Content-Type': 'application/zip' }, 'POST')
+    const started = await write(withQuery({ uploads: '' }), '', { 'Content-Type': mimeType }, 'POST')
     const uploadId = /<UploadId>([^<]+)</.exec(await started.text())?.[1]
     if (!uploadId) throw new Error('The storage did not start the upload')
     try {
@@ -149,7 +149,7 @@ export function getStorage(): Storage {
       write: async (ownerId, name, body) => {
         await write(exportUrlOf(ownerId, name), body)
       },
-      writeZip,
+      writeLarge,
       remove: (ownerId, name) => remove(exportUrlOf(ownerId, name)),
     },
   }

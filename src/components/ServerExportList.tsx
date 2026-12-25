@@ -9,12 +9,15 @@ interface ServerExportListProps {
 
 const formatDate = (time: number) => new Date(time).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
 
-const describe = ({ status, doneCount, totalCount, download }: ServerExport): string => {
+const getFileType = ({ format }: ServerExport) => (format === 'pdf' ? 'PDF' : 'ZIP');
+
+const describe = (item: ServerExport): string => {
+    const { status, doneCount, totalCount, download } = item;
     if (status === 'failed') return 'The server could not make this export. Try again, or export on this device.';
     if (!download) {
         return doneCount < totalCount
-            ? `${doneCount} of ${totalCount} files. You can close the app, it goes on.`
-            : 'Putting the ZIP file together…';
+            ? `${doneCount} of ${totalCount} ${item.format === 'pdf' ? 'pages' : 'files'}. You can close the app, it goes on.`
+            : `Putting the ${getFileType(item)} file together…`;
     }
     return `${formatBytes(download.bytes)}. Available until ${formatDate(download.expiresAt)}.`;
 };
@@ -45,11 +48,11 @@ export const ServerExportList: React.FC<ServerExportListProps> = ({ exports, onD
             <ul className="server-export-list">
                 {exports.map((item) => (
                     <li key={item.id} className="server-export" data-testid="server-export" data-status={item.status}>
-                        <div className="server-export-name">{item.name}.zip</div>
+                        <div className="server-export-name">{item.name}.{getFileType(item).toLowerCase()}</div>
                         <div className="server-export-status" role="status">{describe(item)}</div>
                         {item.status === 'done' && item.failedFilenames.length > 0 && (
                             <div className="server-export-status" role="alert">
-                                The ZIP is incomplete. These files could not be created: {item.failedFilenames.join(', ')}.
+                                The {getFileType(item)} is incomplete. These {item.format === 'pdf' ? 'pages' : 'files'} could not be created: {item.failedFilenames.join(', ')}.
                             </div>
                         )}
                         {item.status === 'running' && <progress max={item.totalCount} value={item.doneCount} aria-label="Export progress" />}

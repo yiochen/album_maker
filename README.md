@@ -16,7 +16,7 @@ A web-based photo album editor with a Google Slides-like interface. Create beaut
 - 🎨 **7 Page Templates** - Full page, square, portrait, landscape, polaroid, grids
 - 🖱️ **Drag & Drop** - Place and resize images on the canvas
 - 💾 **Auto-save** - Albums persist in IndexedDB
-- 📤 **Export** - Album export/import as a zip with its photos, PNG page export
+- 📤 **Export** - Album export/import as a zip with its photos, page export as JPEG, PNG or PDF
 
 ## Quick Start
 
