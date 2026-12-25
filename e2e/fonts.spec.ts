@@ -168,14 +168,35 @@ test.describe('Fonts', () => {
     await addText(page, 'Hello');
     await page.getByTestId('text-font-trigger').click();
     const options = page.getByTestId('text-font-menu').getByRole('button');
-    await expect(options).toHaveText([...FONTS, ...CHINESE_FONTS].map(({ label }) => label));
+    await expect(options).toHaveText([
+      ...[...FONTS, ...CHINESE_FONTS.slice(0, 3)].map(({ label }) => label),
+      ...CHINESE_FONTS.slice(3).map(({ label }) => `${label}Simplified only`),
+    ]);
     for (const [index, font] of FONTS.entries()) {
-      await expect(options.nth(index)).toHaveCSS('font-family', new RegExp(font.label));
+      await expect(options.nth(index).locator('span')).toHaveCSS('font-family', new RegExp(font.label));
     }
     await expect.poll(() => page.evaluate((labels) => labels.filter((label) => (
       ![...document.fonts].some((face) => face.family.replace(/"/g, '') === label && face.status === 'loaded')
     )), FONTS.map(({ label }) => label))).toEqual([]);
     expect(external).toEqual([]);
+  });
+
+  test('the font list stays inside the canvas area, wherever the text is', async ({ appPage: page }) => {
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await addText(page, 'Hello');
+    await page.getByTestId('text-font-trigger').click();
+    const area = await page.getByTestId('text-editing-toolbar').evaluate((el) => {
+      const { top, bottom } = (el as HTMLElement).offsetParent!.getBoundingClientRect();
+      return { top, bottom };
+    });
+    const menu = (await page.getByTestId('text-font-menu').boundingBox())!;
+    expect(menu.height).toBeGreaterThan(100);
+    expect(menu.y).toBeGreaterThanOrEqual(area.top);
+    expect(menu.y + menu.height).toBeLessThanOrEqual(area.bottom);
+    await page.getByTestId('text-font-option-zhi-mang-xing').click();
+    await expect(page.getByTestId('text-font-menu')).toHaveCount(0);
+    await page.getByTestId('text-font-trigger').click();
+    await expect(page.getByTestId('text-font-option-zhi-mang-xing')).toBeInViewport();
   });
 
   test('draws every font on the canvas with the bundled files', async ({ page }) => {

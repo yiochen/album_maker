@@ -51,6 +51,12 @@ export const DuplicateIcon: React.FC = () => (
     </svg>
 );
 
+export const ChevronDownIcon: React.FC = () => (
+    <svg {...small} aria-hidden="true">
+        <path d="m6 9 6 6 6-6" />
+    </svg>
+);
+
 const ALIGN_LINES = {
     left: 'M4 6h16M4 12h10M4 18h13',
     center: 'M4 6h16M7 12h10M5.5 18h13',

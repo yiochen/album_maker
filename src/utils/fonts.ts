@@ -47,6 +47,7 @@ export interface FontFamily {
 // caption does not move when it is edited again. The other values come from the font files.
 const LEGACY_DESCENT_EM = 0.2;
 
+/** All fonts, in the order the pickers show them. */
 export const FONT_FAMILIES: FontFamily[] = [
     { id: 'inter', label: 'Inter', family: 'Inter', cssValue: 'Inter, sans-serif', hasBold: true, hasItalic: true, descentEm: LEGACY_DESCENT_EM, filePrefix: 'inter/Inter', replaces: [], script: 'latin' },
     { id: 'arimo', label: 'Arimo', family: 'Arimo', cssValue: 'Arimo, sans-serif', hasBold: true, hasItalic: true, descentEm: LEGACY_DESCENT_EM, filePrefix: 'arimo/Arimo', replaces: ['Arial', 'Helvetica'], script: 'latin' },
@@ -68,10 +69,8 @@ export const FONT_FAMILIES: FontFamily[] = [
     { id: 'zhi-mang-xing', label: '志莽行书', family: 'Zhi Mang Xing', cssValue: 'Zhi Mang Xing, cursive', hasBold: false, hasItalic: false, descentEm: 0.12, filePrefix: 'zh/zhi-mang-xing/ZhiMangXing', replaces: [], script: 'chinese-simplified' },
 ];
 
-/** The fonts as the pickers show them. */
-export const FONT_GROUPS: { label: string; fonts: FontFamily[] }[] = ([
-    ['Latin', 'latin'], ['Chinese', 'chinese'], ['Simplified only', 'chinese-simplified'],
-] as const).map(([label, script]) => ({ label, fonts: FONT_FAMILIES.filter((font) => font.script === script) }));
+/** Whether a Chinese font lacks Traditional characters, which the pickers point out. */
+export const isSimplifiedOnly = (font: FontFamily): boolean => font.script === 'chinese-simplified';
 
 /** Chinese fonts have thousands of characters and take megabytes, so they are only loaded once text uses them. */
 export const isLargeFont = (font: FontFamily): boolean => font.script !== 'latin';

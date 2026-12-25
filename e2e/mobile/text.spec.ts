@@ -7,6 +7,13 @@ import {
 const field = (page: Page) => page.getByTestId('mobile-text-field');
 const texts = (page: Page) => getElements(page, 'text');
 
+async function pickFont(page: Page, id: string): Promise<void> {
+  await page.getByTestId('mobile-text-font').tap();
+  await waitUntilStill(page.getByTestId('mobile-font-sheet'));
+  await page.getByTestId(`mobile-text-font-${id}`).tap();
+  await expect(page.getByTestId('mobile-font-sheet')).toHaveCount(0);
+}
+
 test.describe('Mobile text', () => {
   test('adds text to the open page as one undo step', async ({ mobilePage: page }) => {
     await openSpread(page, 0);
@@ -54,7 +61,7 @@ test.describe('Mobile text', () => {
     await expect(field(page)).toBeFocused();
     await page.keyboard.type(' world');
     await page.getByTestId('mobile-text-bold').tap();
-    await page.getByTestId('mobile-text-font-gelasio').tap();
+    await pickFont(page, 'gelasio');
     await page.getByTestId('mobile-text-align-right').tap();
     // Styling must not bring the keyboard back.
     await expect(field(page)).not.toBeFocused();
@@ -63,7 +70,7 @@ test.describe('Mobile text', () => {
 
     await page.getByTestId('mobile-action-edit').tap();
     await expect(page.getByTestId('mobile-text-bold')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('mobile-text-font-gelasio')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('mobile-text-font')).toContainText('Gelasio');
     await expect(page.getByTestId('mobile-text-align-right')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('mobile-text-sheet-close').tap();
 
@@ -77,8 +84,8 @@ test.describe('Mobile text', () => {
     await tapElement(page, id);
     await expect(field(page)).toBeFocused();
     await page.getByTestId('mobile-text-bold').tap();
-    await page.getByTestId('mobile-text-font-zcool-kuaile').tap();
-    await expect(page.getByTestId('mobile-text-font-zcool-kuaile')).toHaveAttribute('aria-pressed', 'true');
+    await pickFont(page, 'zcool-kuaile');
+    await expect(page.getByTestId('mobile-text-font')).toContainText('快乐体');
     // It has only one style.
     await expect(field(page).locator('strong')).toHaveCount(0);
     await expect(page.getByTestId('mobile-text-bold')).toBeDisabled();
@@ -87,6 +94,27 @@ test.describe('Mobile text', () => {
     await page.getByTestId('mobile-text-sheet-close').tap();
     await reloadAfterSave(page, 'ZCOOL KuaiLe');
     await expect(elementLocator(page, id)).toHaveAttribute('aria-label', '生日快乐');
+  });
+
+  test('the font list closes on its own, and opens at the font in use', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    const id = await addText(page, 'Hello');
+    await tapElement(page, id);
+    await pickFont(page, 'zhi-mang-xing');
+    await page.getByTestId('mobile-text-font').tap();
+    await waitUntilStill(page.getByTestId('mobile-font-sheet'));
+    await expect(page.getByTestId('mobile-text-font-zhi-mang-xing')).toBeInViewport();
+    await expect(page.getByTestId('mobile-text-font-zhi-mang-xing')).toHaveAttribute('aria-pressed', 'true');
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/mobile-list.png` });
+    // Back and a tap outside close only the list, and keep the font.
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('mobile-font-sheet')).toHaveCount(0);
+    await page.getByTestId('mobile-text-font').tap();
+    await waitUntilStill(page.getByTestId('mobile-font-sheet'));
+    await page.getByTestId('mobile-font-sheet-backdrop').tap({ position: { x: 20, y: 20 } });
+    await expect(page.getByTestId('mobile-font-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('mobile-text-sheet')).toBeVisible();
+    await expect(page.getByTestId('mobile-text-font')).toContainText('志莽行书');
   });
 
   test('styles only the selected words', async ({ mobilePage: page }) => {
@@ -144,19 +172,21 @@ test.describe('Mobile text', () => {
     await openSpread(page, 0);
     const id = await addText(page, 'Fonts');
     await tapElement(page, id);
-    await expect(page.locator('[data-testid^="mobile-text-font-"]')).toHaveText([
+    await page.getByTestId('mobile-text-font').tap();
+    await expect(page.locator('[data-testid^="mobile-text-font-"] > span')).toHaveText([
       'Inter', 'Arimo', 'Tinos', 'Cousine', 'Gelasio', 'Playfair Display', 'Lora', 'Dancing Script', 'Caveat',
       '漫黑', '文楷', '滑油字', '快乐体', '小薇体', '龙藏体', '马善政楷书', '志莽行书',
     ]);
+    await page.getByTestId('mobile-font-sheet-close').tap();
     await page.getByTestId('mobile-text-italic').tap();
     await expect(field(page).locator('em')).toHaveText('Fonts');
-    await page.getByTestId('mobile-text-font-dancing-script').tap();
+    await pickFont(page, 'dancing-script');
     await expect(field(page).locator('em')).toHaveCount(0);
     await expect(page.getByTestId('mobile-text-italic')).toBeDisabled();
     await expect(page.getByTestId('mobile-text-bold')).toBeEnabled();
-    await page.getByTestId('mobile-text-font-caveat').tap();
+    await pickFont(page, 'caveat');
     await expect(page.getByTestId('mobile-text-italic')).toBeDisabled();
-    await page.getByTestId('mobile-text-font-lora').tap();
+    await pickFont(page, 'lora');
     await expect(page.getByTestId('mobile-text-italic')).toBeEnabled();
     expect(external).toEqual([]);
   });
