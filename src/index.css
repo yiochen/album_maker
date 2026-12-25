@@ -2301,6 +2301,13 @@ body {
   box-shadow: var(--shadow-lg);
 }
 
+.text-toolbar-font-group {
+  padding: 6px 8px 2px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
 .text-toolbar-font-option {
   width: 100%;
   display: flex;

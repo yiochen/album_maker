@@ -3,7 +3,8 @@ import type { ChainedCommands, Editor } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { createTextEditorExtensions } from '../../services/textEditorExtensions';
 import type { TextContent } from '../../types';
-import { FONT_FAMILIES, resolveFontFamily } from '../../utils/fonts';
+import { useLargeFontLoading } from '../../hooks/useLargeFontLoading';
+import { FONT_GROUPS, getLabelFontFamily, resolveFontFamily } from '../../utils/fonts';
 import type { FontFamily } from '../../utils/fonts';
 import { textContentToTiptapDoc, tiptapDocToTextRuns } from '../../utils/tiptapSerializer';
 import { BottomSheet } from '../components/BottomSheet';
@@ -14,6 +15,9 @@ import { KeptSelection } from './keptSelection';
 const TEXT_COLORS = ['#000000', '#ffffff', '#8a6d3b', '#b4442f', '#2f5d8a', '#4d6b4a'];
 const MIN_FONT_SIZE_PT = 8;
 const MAX_FONT_SIZE_PT = 96;
+/** Chinese fonts have a row of their own, so that nobody has to scroll past the others. */
+const [LATIN_FONTS, ...CHINESE_FONTS] = FONT_GROUPS;
+const FONT_ROWS = [[LATIN_FONTS], CHINESE_FONTS];
 const ALIGNMENTS = ['left', 'center', 'right'] as const;
 
 interface TextSheetProps {
@@ -97,6 +101,7 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
     };
 
     const setFont = (font: FontFamily) => {
+        if (!font.hasBold) toText((chain) => chain.unsetBold());
         if (!font.hasItalic) toText((chain) => chain.unsetItalic());
         setStyle(
             { fontFamily: font.cssValue },
@@ -106,10 +111,15 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
     };
 
     const activeFont = resolveFontFamily(format.fontFamily ?? defaultStyle.fontFamily);
+    const fontLoading = useLargeFontLoading(activeFont);
+    const subtitle = {
+        loading: `Loading ${activeFont.label}…`,
+        failed: `${activeFont.label} could not be loaded. Check your connection.`,
+    };
     const fontSize = Math.round(format.fontSize ?? defaultStyle.fontSize);
 
     return (
-        <BottomSheet title="Text" subtitle="Select words to style only those" onClose={onClose} isDocked testId="mobile-text-sheet">
+        <BottomSheet title="Text" subtitle={fontLoading ? subtitle[fontLoading] : 'Select words to style only those'} onClose={onClose} isDocked testId="mobile-text-sheet">
             <EditorContent editor={editor} className="m-text-field" />
             <div className="m-text-tools">
                 <button
@@ -117,6 +127,7 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
                     className={`m-chip${format.isBold ? ' active' : ''}`}
                     aria-label="Bold"
                     aria-pressed={format.isBold}
+                    disabled={!activeFont.hasBold}
                     onClick={() => toText((chain) => (format.isBold ? chain.unsetBold() : chain.setBold()))}
                     data-testid="mobile-text-bold"
                 >
@@ -163,21 +174,28 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
                 />
                 <output>{fontSize} pt</output>
             </label>
-            <div className="m-chips">
-                {FONT_FAMILIES.map((font) => (
-                    <button
-                        key={font.id}
-                        type="button"
-                        className={`m-chip${font === activeFont ? ' active' : ''}`}
-                        style={{ fontFamily: font.cssValue }}
-                        aria-pressed={font === activeFont}
-                        onClick={() => setFont(font)}
-                        data-testid={`mobile-text-font-${font.id}`}
-                    >
-                        {font.label}
-                    </button>
-                ))}
-            </div>
+            {FONT_ROWS.map((groups) => (
+                <div key={groups[0].label} className="m-chips">
+                    {groups.map(({ label, fonts }) => (
+                        <React.Fragment key={label}>
+                            <span className="m-chips-label">{label}</span>
+                            {fonts.map((font) => (
+                                <button
+                                    key={font.id}
+                                    type="button"
+                                    className={`m-chip${font === activeFont ? ' active' : ''}`}
+                                    style={{ fontFamily: getLabelFontFamily(font) }}
+                                    aria-pressed={font === activeFont}
+                                    onClick={() => setFont(font)}
+                                    data-testid={`mobile-text-font-${font.id}`}
+                                >
+                                    {font.label}
+                                </button>
+                            ))}
+                        </React.Fragment>
+                    ))}
+                </div>
+            ))}
             <div>
                 <Swatches
                     label="Text color"

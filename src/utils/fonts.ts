@@ -3,7 +3,7 @@
  *
  * Every environment that lays out or draws text uses these files, so a caption has the same line
  * breaks and looks the same everywhere. This module has no browser dependencies: Node can use it
- * with the TTF files in `fonts/`. Loading in browsers is in `fontLoader.ts`.
+ * with the TTF files in `fonts/`, or the WOFF2 files of Chinese fonts. Loading in browsers is in `fontLoader.ts`.
  */
 import type { TextRun, TextStyle } from '../types';
 
@@ -23,6 +23,9 @@ export interface FontFaceFile {
     file: string;
 }
 
+/** The writing a font is made for. Chinese fonts have Latin letters too, but many have no Traditional characters. */
+export type FontScript = 'latin' | 'chinese' | 'chinese-simplified';
+
 export interface FontFamily {
     id: string;
     label: string;
@@ -30,12 +33,14 @@ export interface FontFamily {
     family: string;
     /** What albums store in `fontFamily`. */
     cssValue: string;
+    hasBold: boolean;
     hasItalic: boolean;
     /** Distance from the bottom of a line's glyph box up to its baseline, in em. */
     descentEm: number;
     filePrefix: string;
     /** System fonts that albums used before, and which this one replaces with the same metrics. */
     replaces: string[];
+    script: FontScript;
 }
 
 // The replacements keep the baseline where the editor put it for the fonts they replace, so a
@@ -43,17 +48,33 @@ export interface FontFamily {
 const LEGACY_DESCENT_EM = 0.2;
 
 export const FONT_FAMILIES: FontFamily[] = [
-    { id: 'inter', label: 'Inter', family: 'Inter', cssValue: 'Inter, sans-serif', hasItalic: true, descentEm: LEGACY_DESCENT_EM, filePrefix: 'inter/Inter', replaces: [] },
-    { id: 'arimo', label: 'Arimo', family: 'Arimo', cssValue: 'Arimo, sans-serif', hasItalic: true, descentEm: LEGACY_DESCENT_EM, filePrefix: 'arimo/Arimo', replaces: ['Arial', 'Helvetica'] },
-    { id: 'tinos', label: 'Tinos', family: 'Tinos', cssValue: 'Tinos, serif', hasItalic: true, descentEm: LEGACY_DESCENT_EM, filePrefix: 'tinos/Tinos', replaces: ['Times New Roman'] },
-    { id: 'cousine', label: 'Cousine', family: 'Cousine', cssValue: 'Cousine, monospace', hasItalic: true, descentEm: LEGACY_DESCENT_EM, filePrefix: 'cousine/Cousine', replaces: ['Courier New'] },
+    { id: 'inter', label: 'Inter', family: 'Inter', cssValue: 'Inter, sans-serif', hasBold: true, hasItalic: true, descentEm: LEGACY_DESCENT_EM, filePrefix: 'inter/Inter', replaces: [], script: 'latin' },
+    { id: 'arimo', label: 'Arimo', family: 'Arimo', cssValue: 'Arimo, sans-serif', hasBold: true, hasItalic: true, descentEm: LEGACY_DESCENT_EM, filePrefix: 'arimo/Arimo', replaces: ['Arial', 'Helvetica'], script: 'latin' },
+    { id: 'tinos', label: 'Tinos', family: 'Tinos', cssValue: 'Tinos, serif', hasBold: true, hasItalic: true, descentEm: LEGACY_DESCENT_EM, filePrefix: 'tinos/Tinos', replaces: ['Times New Roman'], script: 'latin' },
+    { id: 'cousine', label: 'Cousine', family: 'Cousine', cssValue: 'Cousine, monospace', hasBold: true, hasItalic: true, descentEm: LEGACY_DESCENT_EM, filePrefix: 'cousine/Cousine', replaces: ['Courier New'], script: 'latin' },
     // Gelasio's glyph box is taller than Georgia's. This value makes up for the difference.
-    { id: 'gelasio', label: 'Gelasio', family: 'Gelasio', cssValue: 'Gelasio, serif', hasItalic: true, descentEm: 0.267, filePrefix: 'gelasio/Gelasio', replaces: ['Georgia'] },
-    { id: 'playfair-display', label: 'Playfair Display', family: 'Playfair Display', cssValue: 'Playfair Display, serif', hasItalic: true, descentEm: 0.251, filePrefix: 'playfair-display/PlayfairDisplay', replaces: [] },
-    { id: 'lora', label: 'Lora', family: 'Lora', cssValue: 'Lora, serif', hasItalic: true, descentEm: 0.274, filePrefix: 'lora/Lora', replaces: [] },
-    { id: 'dancing-script', label: 'Dancing Script', family: 'Dancing Script', cssValue: 'Dancing Script, cursive', hasItalic: false, descentEm: 0.28, filePrefix: 'dancing-script/DancingScript', replaces: [] },
-    { id: 'caveat', label: 'Caveat', family: 'Caveat', cssValue: 'Caveat, cursive', hasItalic: false, descentEm: 0.3, filePrefix: 'caveat/Caveat', replaces: [] },
+    { id: 'gelasio', label: 'Gelasio', family: 'Gelasio', cssValue: 'Gelasio, serif', hasBold: true, hasItalic: true, descentEm: 0.267, filePrefix: 'gelasio/Gelasio', replaces: ['Georgia'], script: 'latin' },
+    { id: 'playfair-display', label: 'Playfair Display', family: 'Playfair Display', cssValue: 'Playfair Display, serif', hasBold: true, hasItalic: true, descentEm: 0.251, filePrefix: 'playfair-display/PlayfairDisplay', replaces: [], script: 'latin' },
+    { id: 'lora', label: 'Lora', family: 'Lora', cssValue: 'Lora, serif', hasBold: true, hasItalic: true, descentEm: 0.274, filePrefix: 'lora/Lora', replaces: [], script: 'latin' },
+    { id: 'dancing-script', label: 'Dancing Script', family: 'Dancing Script', cssValue: 'Dancing Script, cursive', hasBold: true, hasItalic: false, descentEm: 0.28, filePrefix: 'dancing-script/DancingScript', replaces: [], script: 'latin' },
+    { id: 'caveat', label: 'Caveat', family: 'Caveat', cssValue: 'Caveat, cursive', hasBold: true, hasItalic: false, descentEm: 0.3, filePrefix: 'caveat/Caveat', replaces: [], script: 'latin' },
+    { id: 'lxgw-marker-gothic', label: '漫黑', family: 'LXGW Marker Gothic', cssValue: 'LXGW Marker Gothic, sans-serif', hasBold: false, hasItalic: false, descentEm: 0.198, filePrefix: 'zh/lxgw-marker-gothic/LXGWMarkerGothic', replaces: [], script: 'chinese' },
+    { id: 'lxgw-wenkai', label: '文楷', family: 'LXGW WenKai TC', cssValue: 'LXGW WenKai TC, serif', hasBold: false, hasItalic: false, descentEm: 0.285, filePrefix: 'zh/lxgw-wenkai/LXGWWenKaiTC', replaces: [], script: 'chinese' },
+    { id: 'wdxl-lubrifont', label: '滑油字', family: 'WDXL Lubrifont SC', cssValue: 'WDXL Lubrifont SC, sans-serif', hasBold: false, hasItalic: false, descentEm: 0.235, filePrefix: 'zh/wdxl-lubrifont/WDXLLubrifontSC', replaces: [], script: 'chinese' },
+    { id: 'zcool-kuaile', label: '快乐体', family: 'ZCOOL KuaiLe', cssValue: 'ZCOOL KuaiLe, sans-serif', hasBold: false, hasItalic: false, descentEm: 0.12, filePrefix: 'zh/zcool-kuaile/ZCOOLKuaiLe', replaces: [], script: 'chinese-simplified' },
+    { id: 'zcool-xiaowei', label: '小薇体', family: 'ZCOOL XiaoWei', cssValue: 'ZCOOL XiaoWei, serif', hasBold: false, hasItalic: false, descentEm: 0.12, filePrefix: 'zh/zcool-xiaowei/ZCOOLXiaoWei', replaces: [], script: 'chinese-simplified' },
+    { id: 'long-cang', label: '龙藏体', family: 'Long Cang', cssValue: 'Long Cang, cursive', hasBold: false, hasItalic: false, descentEm: 0.12, filePrefix: 'zh/long-cang/LongCang', replaces: [], script: 'chinese-simplified' },
+    { id: 'ma-shan-zheng', label: '马善政楷书', family: 'Ma Shan Zheng', cssValue: 'Ma Shan Zheng, cursive', hasBold: false, hasItalic: false, descentEm: 0.12, filePrefix: 'zh/ma-shan-zheng/MaShanZheng', replaces: [], script: 'chinese-simplified' },
+    { id: 'zhi-mang-xing', label: '志莽行书', family: 'Zhi Mang Xing', cssValue: 'Zhi Mang Xing, cursive', hasBold: false, hasItalic: false, descentEm: 0.12, filePrefix: 'zh/zhi-mang-xing/ZhiMangXing', replaces: [], script: 'chinese-simplified' },
 ];
+
+/** The fonts as the pickers show them. */
+export const FONT_GROUPS: { label: string; fonts: FontFamily[] }[] = ([
+    ['Latin', 'latin'], ['Chinese', 'chinese'], ['Simplified only', 'chinese-simplified'],
+] as const).map(([label, script]) => ({ label, fonts: FONT_FAMILIES.filter((font) => font.script === script) }));
+
+/** Chinese fonts have thousands of characters and take megabytes, so they are only loaded once text uses them. */
+export const isLargeFont = (font: FontFamily): boolean => font.script !== 'latin';
 
 export const DEFAULT_FONT = FONT_FAMILIES[0];
 
@@ -74,10 +95,10 @@ export function resolveFontFamily(cssValue: string | undefined): FontFamily {
     return byName.get(name) ?? DEFAULT_FONT;
 }
 
-/** The file that shows a style. A style the font does not have falls back to its upright version. */
+/** The file that shows a style. A style the font does not have falls back to the closest one. */
 export function resolveFontFace(style: Pick<TextStyle, 'fontFamily' | 'fontWeight' | 'fontStyle'>): FontFaceFile {
     const font = resolveFontFamily(style.fontFamily);
-    const isBold = style.fontWeight === 'bold';
+    const isBold = style.fontWeight === 'bold' && font.hasBold;
     const isItalic = style.fontStyle === 'italic' && font.hasItalic;
     const suffix = `${isBold ? 'Bold' : ''}${isItalic ? 'Italic' : ''}` || 'Regular';
     return {
@@ -90,10 +111,27 @@ export function resolveFontFace(style: Pick<TextStyle, 'fontFamily' | 'fontWeigh
 
 export function getFamilyFaces(font: FontFamily): FontFaceFile[] {
     const styles: FontStyle[] = font.hasItalic ? ['normal', 'italic'] : ['normal'];
-    return styles.flatMap((fontStyle) => (['normal', 'bold'] as const).map(
+    const weights: FontWeight[] = font.hasBold ? ['normal', 'bold'] : ['normal'];
+    return styles.flatMap((fontStyle) => weights.map(
         (fontWeight) => resolveFontFace({ fontFamily: font.cssValue, fontWeight, fontStyle }),
     ));
 }
+
+/** A small file with only the characters of a large font's label, for the pickers. */
+export const getPreviewFace = (font: FontFamily): FontFaceFile => (
+    { family: `${font.family} Preview`, cssWeight: 400, fontStyle: 'normal', file: `${font.filePrefix}-Preview` }
+);
+
+/** CSS `font-family` that shows a font's label in the font, without loading a large file. */
+export const getLabelFontFamily = (font: FontFamily): string => (
+    isLargeFont(font) ? getPreviewFace(font).family : font.cssValue
+);
+
+/** The files that every device should have, also for later use offline. */
+export const getBasicFaces = (): FontFaceFile[] => [
+    ...FONT_FAMILIES.flatMap((font) => (isLargeFont(font) ? [getPreviewFace(font)] : getFamilyFaces(font))),
+    ...INTERFACE_FACES,
+];
 
 export const getWebFontUrl = (face: FontFaceFile): string => `${FONT_PATH_PREFIX}${FONT_VERSION}/${face.file}.woff2`;
 

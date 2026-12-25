@@ -27,7 +27,7 @@ const MAX_DECODED_PIXELS = 50_000_000
  * Each file is a family of its own. With several files in one family, this canvas ignores weight
  * and style, and draws bold and italic text with whichever file came last.
  */
-const getFamilyName = (face: FontFaceFile) => `export-${face.file.replace('/', '-')}`
+const getFamilyName = (face: FontFaceFile) => `export-${face.file.replaceAll('/', '-')}`
 
 const registered = new Set<string>()
 function registerFont(face: FontFaceFile): void {

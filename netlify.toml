@@ -13,9 +13,12 @@
   # They have a native part, which can't be bundled.
   external_node_modules = ["sharp", "@napi-rs/canvas"]
 
-# Drawing text needs the font files.
-[functions."export-*"]
-  included_files = ["fonts/**/*.ttf"]
+# Drawing text, and checking what can be drawn, needs the font files.
+[functions."export-create"]
+  included_files = ["fonts/**/*.ttf", "public/fonts/v1/zh/**/*.woff2"]
+
+[functions."export-run-background"]
+  included_files = ["fonts/**/*.ttf", "public/fonts/v1/zh/**/*.woff2"]
 
 # Client-side routes from src/App.tsx, so they can be reloaded or opened directly.
 # Listed one by one: a catch-all would answer missing scripts and images with HTML.

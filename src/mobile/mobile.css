@@ -801,6 +801,13 @@ html.mobile-layout body {
   scrollbar-width: none;
 }
 
+.m-chips-label {
+  flex: none;
+  align-self: center;
+  color: var(--m-muted);
+  font-size: 12px;
+}
+
 .m-app .m-chip {
   flex: none;
   min-width: 44px;

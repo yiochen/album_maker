@@ -19,7 +19,7 @@ import { readAlbumJson, readAsset } from './db/rawReader';
 import { loadRemoteAsset } from './remoteAssets';
 import { isAssetPath, isStoredAssetId, parseAssetPath, parseDummyAssetId } from './utils/assets';
 import type { AssetSize } from './utils/assets';
-import { FONT_FAMILIES, FONT_PATH_PREFIX, FONT_VERSION, INTERFACE_FACES, getFamilyFaces, getWebFontUrl } from './utils/fonts';
+import { FONT_PATH_PREFIX, FONT_VERSION, getBasicFaces, getWebFontUrl } from './utils/fonts';
 import { ASSET_ROUTE_READY_QUERY, CACHE_FONTS_MESSAGE, SPREAD_THUMBNAIL_CACHE } from './swMessages';
 
 const GOOGLE_PHOTOS_HOST = 'lh3.googleusercontent.com';
@@ -48,7 +48,7 @@ self.addEventListener('activate', (event) => {
 // (see registerSW.ts). Claiming here also covers pages opened with a hard reload.
 self.addEventListener('message', (event) => {
     if (event.data === CACHE_FONTS_MESSAGE) {
-        event.waitUntil(cacheAllFonts());
+        event.waitUntil(cacheBasicFonts());
         return;
     }
     if (event.data !== ASSET_ROUTE_READY_QUERY) return;
@@ -235,9 +235,9 @@ async function handleFont(url: URL): Promise<Response> {
     return response;
 }
 
-async function cacheAllFonts(): Promise<void> {
+async function cacheBasicFonts(): Promise<void> {
     // One at a time, to leave the connection to whatever the user is doing.
-    for (const face of [...FONT_FAMILIES.flatMap(getFamilyFaces), ...INTERFACE_FACES]) {
+    for (const face of getBasicFaces()) {
         try {
             await handleFont(new URL(getWebFontUrl(face), self.location.origin));
         } catch (error) {

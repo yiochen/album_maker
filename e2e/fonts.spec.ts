@@ -17,6 +17,16 @@ const FONTS = [
   { id: 'dancing-script', label: 'Dancing Script', cssValue: 'Dancing Script, cursive', file: 'dancing-script/DancingScript' },
   { id: 'caveat', label: 'Caveat', cssValue: 'Caveat, cursive', file: 'caveat/Caveat' },
 ];
+const CHINESE_FONTS = [
+  { id: 'lxgw-marker-gothic', label: '漫黑', family: 'LXGW Marker Gothic', cssValue: 'LXGW Marker Gothic, sans-serif' },
+  { id: 'lxgw-wenkai', label: '文楷', family: 'LXGW WenKai TC', cssValue: 'LXGW WenKai TC, serif' },
+  { id: 'wdxl-lubrifont', label: '滑油字', family: 'WDXL Lubrifont SC', cssValue: 'WDXL Lubrifont SC, sans-serif' },
+  { id: 'zcool-kuaile', label: '快乐体', family: 'ZCOOL KuaiLe', cssValue: 'ZCOOL KuaiLe, sans-serif' },
+  { id: 'zcool-xiaowei', label: '小薇体', family: 'ZCOOL XiaoWei', cssValue: 'ZCOOL XiaoWei, serif' },
+  { id: 'long-cang', label: '龙藏体', family: 'Long Cang', cssValue: 'Long Cang, cursive' },
+  { id: 'ma-shan-zheng', label: '马善政楷书', family: 'Ma Shan Zheng', cssValue: 'Ma Shan Zheng, cursive' },
+  { id: 'zhi-mang-xing', label: '志莽行书', family: 'Zhi Mang Xing', cssValue: 'Zhi Mang Xing, cursive' },
+];
 
 interface Run { text: string; x?: number; baselineY?: number; style?: Record<string, unknown> }
 interface TextElement {
@@ -158,7 +168,7 @@ test.describe('Fonts', () => {
     await addText(page, 'Hello');
     await page.getByTestId('text-font-trigger').click();
     const options = page.getByTestId('text-font-menu').getByRole('button');
-    await expect(options).toHaveText(FONTS.map(({ label }) => label));
+    await expect(options).toHaveText([...FONTS, ...CHINESE_FONTS].map(({ label }) => label));
     for (const [index, font] of FONTS.entries()) {
       await expect(options.nth(index)).toHaveCSS('font-family', new RegExp(font.label));
     }
@@ -287,7 +297,7 @@ test.describe('Fonts', () => {
 
   test('fonts nobody has used yet can be picked offline', async ({ appPage: page }) => {
     await expect.poll(() => page.evaluate(async () => (await (await caches.open('fonts-v1')).keys()).length), { timeout: 20_000 })
-      .toBe(34);
+      .toBe(34 + CHINESE_FONTS.length);
     await addText(page, 'Offline');
     await page.context().setOffline(true);
     await page.keyboard.press('ControlOrMeta+a');
@@ -296,6 +306,92 @@ test.describe('Fonts', () => {
       (face) => face.family === 'Caveat' && face.status === 'loaded',
     ))).toBe(true);
   });
+
+  test('Chinese fonts are only downloaded when they are picked', async ({ appPage: page }) => {
+    const downloads: string[] = [];
+    page.context().on('request', (request) => {
+      if (/\/zh\/.*-Regular/.test(request.url())) downloads.push(request.url());
+    });
+    await page.reload();
+    await addText(page, '');
+    await page.getByTestId('text-font-trigger').click();
+    // The names are shown in their fonts.
+    await expect.poll(() => page.evaluate((families) => families.filter((family) => (
+      ![...document.fonts].some((face) => face.family.replace(/"/g, '') === `${family} Preview` && face.status === 'loaded')
+    )), CHINESE_FONTS.map(({ family }) => family))).toEqual([]);
+    await page.waitForTimeout(500);
+    expect(downloads).toEqual([]);
+    await page.getByTestId('text-font-option-zcool-kuaile').click();
+    await expect.poll(() => new Set(downloads).size).toBe(1);
+    await expect(page.getByTestId('text-font-trigger')).toContainText('快乐体');
+    await expect(page.getByTestId('text-font-trigger')).not.toContainText('Loading');
+    await expect(page.getByTestId('text-bold-btn')).toBeDisabled();
+    await expect(page.getByTestId('text-italic-btn')).toBeDisabled();
+  });
+
+  test('a Chinese font that can not be downloaded says so, and works later', async ({ appPage: page }) => {
+    await expect.poll(() => page.evaluate(async () => (await (await caches.open('fonts-v1')).keys()).length), { timeout: 20_000 })
+      .toBe(34 + CHINESE_FONTS.length);
+    await addText(page, '生日快乐');
+    await page.keyboard.press('ControlOrMeta+a');
+    const setBroken = (isBroken: boolean) => page.evaluate(async (isBroken) => {
+      const cache = await caches.open('fonts-v1');
+      const url = new URL('/fonts/v1/zh/long-cang/LongCang-Regular.woff2', location.href).href;
+      if (isBroken) await cache.put(url, new Response('', { status: 503 }));
+      else await cache.delete(url);
+    }, isBroken);
+    await setBroken(true);
+    await pickFont(page, 'long-cang');
+    await expect(page.getByTestId('text-font-trigger')).toContainText('龙藏体 could not be loaded');
+    await setBroken(false);
+    await pickFont(page, 'inter');
+    await pickFont(page, 'long-cang');
+    await expect(page.getByTestId('text-font-trigger')).toHaveText(/^龙藏体/);
+  });
+
+  for (const { id, cssValue } of CHINESE_FONTS) {
+    test(`Chinese text in ${id} is laid out the same when edited and measured`, async ({ appPage: page }) => {
+      const words = '宝宝的第一个生日，我们一家人去海边看日出。Happy birthday 2026！大家都玩得很开心，明年还要再来。';
+      await addText(page, '');
+      // Typed with an input method, as Chinese is.
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Input.imeSetComposition', { text: 'bao bao', selectionStart: 7, selectionEnd: 7 });
+      await cdp.send('Input.insertText', { text: words });
+      await expect(page.getByTestId('tiptap-text-editor')).toHaveText(words);
+      await page.keyboard.press('ControlOrMeta+a');
+      await pickFont(page, id);
+      const saved = await finishText(page);
+      expect(saved.content.runs[0].style?.fontFamily).toBe(cssValue);
+      const lines = getLines(saved.content.runs);
+      expect(lines.length).toBeGreaterThan(1);
+      expect(lines.join('').replace(/ /g, '')).toBe(words.replace(/ /g, ''));
+      // Chinese punctuation never starts a line.
+      expect(lines.filter((line) => /^[，。！]/.test(line))).toEqual([]);
+      // The border of the editor takes 2 pixels of the screen from each side of the box.
+      const zoom = parseInt((await page.locator('.zoom-display').textContent())!) / 100;
+      const inside = { ...saved, box: { ...saved.box, x2: saved.box.x2 - 4 / zoom / 1536 } };
+      const measured = await measure(page, inside);
+      expect(getLines(measured)).toEqual(lines);
+      expect(Math.abs(measured[0].baselineY! - saved.content.runs[0].baselineY!)).toBeLessThan(0.75);
+      // The baseline is where the browser itself puts it.
+      const { expected, actual } = await page.evaluate(({ family, size, first }) => {
+        const host = document.createElement('div');
+        host.style.cssText = `position:absolute;left:0;top:0;font:${size}pt/1.2 "${family}";white-space:nowrap`;
+        host.innerHTML = '宝<span style="display:inline-block;width:0;height:0"></span>';
+        document.body.append(host);
+        const range = document.createRange();
+        range.selectNodeContents(host.firstChild!);
+        const baseline = host.querySelector('span')!.getBoundingClientRect().bottom;
+        const result = { expected: (range.getBoundingClientRect().bottom - baseline) / (size * 96 / 72), actual: first };
+        host.remove();
+        return result;
+      }, { family: cssValue.split(',')[0], size: 75, first: await page.evaluate(async (value) => {
+        const path = '/src/utils/fonts.ts';
+        return (await import(/* @vite-ignore */ path)).resolveFontFamily(value).descentEm;
+      }, cssValue) });
+      expect(Math.abs(expected - actual)).toBeLessThan(0.015);
+    });
+  }
 
   test('export and thumbnails use the fonts of the editor', async ({ page }) => {
     await openAlbum(page, oneTextPerFont());

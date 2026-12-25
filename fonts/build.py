@@ -5,7 +5,8 @@
 """Fetch the pinned upstream fonts and package them for the app. Run with `uv run fonts/build.py`.
 
 Writes the untouched static TTF files to `fonts/<family>/` (for rendering in Node) and the same
-fonts as WOFF2 to `public/fonts/v1/<family>/` (for browsers). The outlines, metrics and tables are
+fonts as WOFF2 to `public/fonts/v1/<family>/` (for browsers). Chinese fonts are large, so they are
+only stored as WOFF2, which Node can read too, with a tiny file that shows their name in the font picker. The outlines, metrics and tables are
 not modified: several families reserve their name under the OFL, so changed versions could not keep it.
 """
 import io
@@ -15,6 +16,7 @@ import shutil
 import urllib.request
 import zipfile
 
+from fontTools import subset
 from fontTools.ttLib import TTFont
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -38,6 +40,20 @@ INTER_ZIP = "https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"
 # Medium and SemiBold are only for the app's own interface.
 INTER_STYLES = [*REGULAR_TO_BOLD_ITALIC, "Medium", "SemiBold"]
 
+GOOGLE_FONTS = "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl"
+# None of these reserves its name, so the preview files may leave out characters.
+CHINESE_FAMILIES = {
+    # folder: (folder in google/fonts, file prefix, label in src/utils/fonts.ts)
+    "lxgw-marker-gothic": ("lxgwmarkergothic", "LXGWMarkerGothic", "漫黑"),
+    "lxgw-wenkai": ("lxgwwenkaitc", "LXGWWenKaiTC", "文楷"),
+    "wdxl-lubrifont": ("wdxllubrifontsc", "WDXLLubrifontSC", "滑油字"),
+    "zcool-kuaile": ("zcoolkuaile", "ZCOOLKuaiLe", "快乐体"),
+    "zcool-xiaowei": ("zcoolxiaowei", "ZCOOLXiaoWei", "小薇体"),
+    "long-cang": ("longcang", "LongCang", "龙藏体"),
+    "ma-shan-zheng": ("mashanzheng", "MaShanZheng", "马善政楷书"),
+    "zhi-mang-xing": ("zhimangxing", "ZhiMangXing", "志莽行书"),
+}
+
 
 def fetch(url: str) -> bytes:
     print("fetch", url)
@@ -60,6 +76,25 @@ def write_family(folder: str, licence: bytes, files: dict[str, bytes]) -> None:
         print(f"  {name}: {version}, {len(data) // 1024} KB, {target.stat().st_size // 1024} KB as WOFF2")
 
 
+def write_chinese_family(folder: str, licence: bytes, name: str, data: bytes, label: str) -> None:
+    target = WEB_DIR / "zh" / folder
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(parents=True)
+    (target / "OFL.txt").write_bytes(licence)
+    font = TTFont(io.BytesIO(data), recalcTimestamp=False, recalcBBoxes=False)
+    version = re.sub(r";.*", "", font["name"].getDebugName(5) or "?")
+    font.flavor = "woff2"
+    font.save(target / f"{name}-Regular.woff2")
+    preview = TTFont(io.BytesIO(data), recalcTimestamp=False)
+    subsetter = subset.Subsetter()
+    subsetter.populate(text=label)
+    subsetter.subset(preview)
+    preview.flavor = "woff2"
+    preview.save(target / f"{name}-Preview.woff2")
+    sizes = [(target / f"{name}-{kind}.woff2").stat().st_size // 1024 for kind in ("Regular", "Preview")]
+    print(f"  {name}: {version}, {sizes[0]} KB as WOFF2, {sizes[1]} KB preview")
+
+
 def main() -> None:
     archive = zipfile.ZipFile(io.BytesIO(fetch(INTER_ZIP)))
     write_family("inter", archive.read("LICENSE.txt"), {
@@ -70,6 +105,10 @@ def main() -> None:
         write_family(folder, fetch(f"{base}/OFL.txt"), {
             f"{prefix}-{style}": fetch(f"{base}/fonts/ttf/{prefix}-{style}.ttf") for style in styles
         })
+
+    for folder, (source, prefix, label) in CHINESE_FAMILIES.items():
+        base = f"{GOOGLE_FONTS}/{source}"
+        write_chinese_family(folder, fetch(f"{base}/OFL.txt"), prefix, fetch(f"{base}/{prefix}-Regular.ttf"), label)
 
 
 if __name__ == "__main__":

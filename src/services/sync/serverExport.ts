@@ -55,7 +55,9 @@ function explain(error: unknown): unknown {
     if (error instanceof ServerUnavailableError) return new SourceUserError('The server can’t be reached.');
     if (!(error instanceof ServerRefusedError)) return error;
     if (error.code === 'unsupported-text') {
-        return new SourceUserError(`The server has no font for these characters: ${error.detail}`);
+        const hint = /\p{Script=Han}/u.test(error.detail ?? '')
+            ? '. Pick one of the Chinese fonts for them. Some of those only have Simplified characters.' : '';
+        return new SourceUserError(`The server has no font for these characters: ${error.detail}${hint}`);
     }
     if (error.code === 'album-changed') return new SourceUserError('The album has just changed on another device. Check it, then retry.');
     if (error.code === 'not-uploaded') return new SourceUserError('Some photos are not on the server yet. Retry in a moment.');

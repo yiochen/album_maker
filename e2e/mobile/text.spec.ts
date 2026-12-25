@@ -71,6 +71,24 @@ test.describe('Mobile text', () => {
     await expect(elementLocator(page, id)).toHaveAttribute('aria-label', 'Hello');
   });
 
+  test('writes a caption in a Chinese font', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    const id = await addText(page, '生日快乐');
+    await tapElement(page, id);
+    await expect(field(page)).toBeFocused();
+    await page.getByTestId('mobile-text-bold').tap();
+    await page.getByTestId('mobile-text-font-zcool-kuaile').tap();
+    await expect(page.getByTestId('mobile-text-font-zcool-kuaile')).toHaveAttribute('aria-pressed', 'true');
+    // It has only one style.
+    await expect(field(page).locator('strong')).toHaveCount(0);
+    await expect(page.getByTestId('mobile-text-bold')).toBeDisabled();
+    await expect(page.getByTestId('mobile-text-sheet')).toContainText('Select words');
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/mobile.png` });
+    await page.getByTestId('mobile-text-sheet-close').tap();
+    await reloadAfterSave(page, 'ZCOOL KuaiLe');
+    await expect(elementLocator(page, id)).toHaveAttribute('aria-label', '生日快乐');
+  });
+
   test('styles only the selected words', async ({ mobilePage: page }) => {
     await openSpread(page, 0);
     const id = await addText(page, 'plain bold');
@@ -128,6 +146,7 @@ test.describe('Mobile text', () => {
     await tapElement(page, id);
     await expect(page.locator('[data-testid^="mobile-text-font-"]')).toHaveText([
       'Inter', 'Arimo', 'Tinos', 'Cousine', 'Gelasio', 'Playfair Display', 'Lora', 'Dancing Script', 'Caveat',
+      '漫黑', '文楷', '滑油字', '快乐体', '小薇体', '龙藏体', '马善政楷书', '志莽行书',
     ]);
     await page.getByTestId('mobile-text-italic').tap();
     await expect(field(page).locator('em')).toHaveText('Fonts');
