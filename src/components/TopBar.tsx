@@ -16,6 +16,8 @@ interface TopBarProps {
   canUndo: boolean;
   canRedo: boolean;
   onExport: () => void;
+  /** Undefined without a server, which sharing needs. */
+  onShare?: () => void;
   onSettingsClick: () => void;
   onAddImage: () => void;
   onAddText: () => void;
@@ -31,6 +33,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   canUndo,
   canRedo,
   onExport,
+  onShare,
   onSettingsClick,
   onAddImage,
   onAddText,
@@ -100,9 +103,15 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       <div className="toolbar-right">
+        {onShare && (
+          <button className="btn btn-secondary" onClick={onShare} data-testid="share-album-button">
+            <ShareIcon width="16" height="16" />
+            SHARE
+          </button>
+        )}
         <button className="btn btn-secondary" onClick={onExport} data-testid="export-album-button">
-          <ShareIcon width="16" height="16" />
-          SHARE
+          {!onShare && <ShareIcon width="16" height="16" />}
+          {onShare ? 'EXPORT' : 'SHARE'}
         </button>
         <button className="btn btn-primary" data-testid="save-button">
           <SaveIcon width="16" height="16" />

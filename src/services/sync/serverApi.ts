@@ -139,6 +139,27 @@ export async function purgeAlbums(ids: string[]): Promise<void> {
     check(await supabase.rpc('purge_albums', { p_ids: ids }));
 }
 
+// ─── Sharing ─────────────────────────────────────────────────────────
+
+/** Code of an album's share link, or null if it is not shared. */
+export async function getShareCode(albumId: string): Promise<string | null> {
+    const supabase = await getSupabase();
+    const rows: { code: string }[] = check(await supabase.from('album_shares').select('code').eq('album_id', albumId));
+    return rows[0]?.code ?? null;
+}
+
+/** Shares an album and returns the code of its link. Null if the server does not have the album yet. */
+export async function shareAlbum(albumId: string): Promise<string | null> {
+    const supabase = await getSupabase();
+    return check<string | null>(await supabase.rpc('share_album', { p_id: albumId }));
+}
+
+/** Makes the link of an album stop working for good. */
+export async function unshareAlbum(albumId: string): Promise<void> {
+    const supabase = await getSupabase();
+    check(await supabase.rpc('unshare_album', { p_id: albumId }));
+}
+
 // ─── Photos ──────────────────────────────────────────────────────────
 
 /** IDs of all photos that the server has in all sizes. */

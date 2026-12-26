@@ -48,6 +48,11 @@ export interface Spread {
   background?: string;
   /** Only set when the right page has another background, after pages were added or deleted. */
   rightBackground?: string;
+  /**
+   * IDs of the two pages, which they keep when they are paired with other pages. Without it, they
+   * follow from the spread ID. Always read them with `getPageId`.
+   */
+  pageIds?: { left: string; right: string };
 }
 
 /**

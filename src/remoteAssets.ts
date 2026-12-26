@@ -10,6 +10,7 @@ import { MAX_ASSET_URLS } from './types/server';
 import { ASSET_URLS_QUERY, REMOTE_ASSET_CACHE } from './swMessages';
 import type { AssetUrlsQuery, AssetUrlsReply } from './swMessages';
 import { assetUrl } from './utils/assets';
+import { isSharePath } from './utils/shareLink';
 import type { AssetSize } from './utils/assets';
 
 /** Requests within this time are sent to the server together. */
@@ -88,7 +89,9 @@ async function getSignedUrl(key: string, assetId: string, size: AssetSize): Prom
 
 /** Asks one page after the other, because a page in the background may be frozen. */
 async function askPages(query: AssetUrlsQuery): Promise<AssetUrlsReply> {
-    const pages = await self.clients.matchAll({ type: 'window' });
+    // Shared albums are shown without a session, so those pages could only let this time out.
+    const pages = (await self.clients.matchAll({ type: 'window' }))
+        .filter(({ url }) => !isSharePath(new URL(url).pathname));
     const isVisible = (page: WindowClient) => page.visibilityState === 'visible';
     for (const page of [...pages.filter(isVisible), ...pages.filter((candidate) => !isVisible(candidate))]) {
         const reply = await askPage(page, query);

@@ -58,9 +58,11 @@ test('returning from Google signs in, and opens the app as a visit of its own', 
     if (request.isNavigationRequest() && !request.redirectedFrom()) visits.push(new URL(request.url()).pathname);
   });
   await page.getByTestId('mobile-menu').tap();
+  await page.getByTestId('mobile-account').tap();
   await page.getByTestId('sign-in').tap();
   await page.waitForURL('**/m');
   await page.getByTestId('mobile-menu').tap();
+  await page.getByTestId('mobile-account').tap();
   await expect(page.getByTestId('account-email')).toHaveText(user.email);
   await expect(page.getByTestId('sync-notice')).toHaveCount(0);
   expect(visits.at(-1)).toBe('/edit');
@@ -102,6 +104,7 @@ test('after a failed sign-in on a phone, the message does not cover the button t
   await page.goto('/?error=access_denied&error_description=Denied');
   await expect(page.getByTestId('sync-notice')).toContainText('Signing in did not work');
   await page.getByTestId('mobile-menu').tap();
+  await page.getByTestId('mobile-account').tap();
   await page.route('**/auth/v1/authorize**', (route) => route.fulfill({ body: 'Google' }));
   await page.getByTestId('sign-in').tap({ timeout: 5000 });
   await page.waitForURL('**/auth/v1/authorize**');
@@ -344,6 +347,7 @@ test('a phone continues an album, and typing is not interrupted by a new version
   await openAlbum(page, 'Phone');
   await expectStatus(page, 'synced');
   await page.getByTestId('mobile-menu').tap();
+  await page.getByTestId('mobile-account').tap();
   await expect(page.getByTestId('account-email')).toHaveText(user.email);
   await page.getByTestId('mobile-account-sheet-close').tap();
 

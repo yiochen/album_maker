@@ -273,6 +273,7 @@ export const Canvas: React.FC<CanvasProps> = ({
                             style={{ width: '100%', height: '100%', position: 'relative', overflow: 'hidden' }}
                         >
                             <canvas ref={canvasElRef} data-testid="canvas-layer" style={{ position: 'relative', zIndex: 1 }} />
+                            <div className="book-fold" data-testid="book-fold" />
                             {currentSpread.elements.length === 0 && (
                                 <div
                                     className="canvas-placeholder"

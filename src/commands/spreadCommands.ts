@@ -115,6 +115,8 @@ export class DuplicateSpreadCommand implements Command<Album> {
                 ...source,
                 id: crypto.randomUUID(),
                 versionId: crypto.randomUUID(),
+                // Its pages are new ones, with IDs of their own.
+                pageIds: undefined,
                 elements: source.elements.map(el => ({ ...el, id: crypto.randomUUID(), box: { ...el.box } })),
             };
         }
@@ -332,6 +334,7 @@ export class InsertBlankPageCommand extends RepairSpreadsCommand {
 function deepCopyPages(pages: LogicalPage[]): LogicalPage[] {
     return pages.map(p => ({
         ...p,
+        id: crypto.randomUUID(),
         spread: undefined,
         elements: p.elements.map(el => ({
             ...el,

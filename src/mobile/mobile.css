@@ -164,21 +164,54 @@ html.mobile-layout body {
   padding: 12px 12px 32px;
 }
 
-.m-app .m-album-info {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 44px;
-  margin-bottom: 6px;
-  padding: 0 4px;
+.m-menu-group + .m-menu-group {
+  margin-top: 18px;
+}
+
+.m-menu-group h3 {
+  margin: 0 6px 6px;
   font-size: 13px;
+  font-weight: 600;
   color: var(--m-muted);
 }
 
-.m-album-info span {
+.m-app .m-menu-group button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--m-line);
+  background: #fff;
+  font-size: 16px;
+  text-align: left;
+}
+
+.m-app .m-menu-group button:first-of-type {
+  border-radius: 12px 12px 0 0;
+}
+
+.m-app .m-menu-group button:last-of-type {
+  border-radius: 0 0 12px 12px;
+}
+
+.m-app .m-menu-group button:only-of-type {
+  border-radius: 12px;
+}
+
+.m-menu-group button + button {
+  margin-top: -1px;
+}
+
+.m-menu-group button span {
+  overflow: hidden;
+  font-size: 14px;
   font-weight: 600;
   color: var(--m-accent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Page size */

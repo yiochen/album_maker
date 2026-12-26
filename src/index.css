@@ -1906,6 +1906,55 @@ body {
   justify-content: space-between;
 }
 
+/* Shadow along the fold, so that a spread looks like an open book. Lies on top of the pages, and is
+   never part of thumbnails or exports. */
+.book-fold {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    90deg,
+    transparent 42%,
+    rgb(0 0 0 / 0.02) 45%,
+    rgb(0 0 0 / 0.07) 48%,
+    rgb(0 0 0 / 0.15) 49.6%,
+    rgb(0 0 0 / 0.26) 50%,
+    rgb(0 0 0 / 0.16) 50.6%,
+    rgb(0 0 0 / 0.08) 52%,
+    rgb(0 0 0 / 0.02) 55%,
+    transparent 58%
+  );
+  pointer-events: none;
+}
+
+.share-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.share-dialog p {
+  margin: 0;
+}
+
+.share-link {
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .trash {
   display: flex;
   flex-direction: column;

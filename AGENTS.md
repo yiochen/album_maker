@@ -31,6 +31,7 @@ The app is organized into modular layers. Always consult the nearest `AGENTS.md`
 - **[Sources](src/sources/AGENTS.md)**: Provider plugin layer (dummy, uploaded, Google Photos).
 - **[Database](src/db/AGENTS.md)**: IndexedDB schema and persistence helpers.
 - **[Sync](src/services/sync/AGENTS.md)**: Sign-in and local-first sync of albums and photos.
+- **Shared albums (`src/share/`)**: The page behind a share link, for people without an account.
 - **[Server](supabase/AGENTS.md)**: Database schema, access rules and Netlify Functions.
 - **Service Worker (`src/sw.ts`)**: Asset and spread thumbnail routes + Google Photos caching.
 
@@ -38,6 +39,12 @@ The app is organized into modular layers. Always consult the nearest `AGENTS.md`
 
 ### Spread Model
 The fundamental design unit is a **Spread** (two pages side by side). Elements are stored at spread scope.
+
+Pages have permanent IDs too, which they keep when spreads are paired anew. Read them with `getPageId` (`src/utils/albumPages.ts`).
+
+### Shared Albums
+- `/share#<code>` shows an album read-only. `main.tsx` starts it instead of the app: it must not create an album, register the service worker or store anything.
+- The code is in the fragment, which browsers never send, so it stays out of logs and link previews. `netlify.toml` keeps the page out of search engines.
 
 ### Desktop and Mobile Layouts
 - `useIsMobileLayout` shows `src/mobile` on phones and `AlbumEditor` everywhere else.
@@ -85,6 +92,7 @@ src/
 ├── hooks/
 ├── mobile/
 ├── services/
+├── share/
 ├── sources/
 ├── states/
 ├── templates/

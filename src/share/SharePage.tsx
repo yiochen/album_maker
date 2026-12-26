@@ -1,0 +1,176 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowLeftIcon } from '../components/icons/ArrowLeftIcon';
+import { ArrowRightIcon } from '../components/icons/ArrowRightIcon';
+import { useElementSize } from '../mobile/useElementSize';
+import type { SharedAlbum } from '../types/server';
+import { SharedSpread } from './SharedSpread';
+import { useSharedAlbum } from './useSharedAlbum';
+import '../index.css';
+import './share.css';
+
+const MARGIN_PX = 12;
+const GAP_PX = 24;
+/** Spreads this far from the open one are drawn ahead. The others would take up too much memory. */
+const DRAW_AHEAD = 2;
+
+interface AlbumViewProps {
+    album: SharedAlbum;
+    loadPhoto: (assetId: string) => Promise<Blob | null>;
+}
+
+/** Swipes through single pages on a phone held upright, and through spreads everywhere else. */
+const AlbumView: React.FC<AlbumViewProps> = ({ album, loadPhoto }) => {
+    const { settings, spreads } = album;
+    const { ref: stageRef, size } = useElementSize();
+    const [scroller, setScroller] = useState<HTMLElement | null>(null);
+    const [chosenView, setChosenView] = useState<'page' | 'spread' | null>(null);
+    const isPortrait = !!size && size.width < size.height;
+    const isPageView = (chosenView ?? (isPortrait ? 'page' : 'spread')) === 'page';
+    /** Position of the open page, counted in pages. The left one in the spread view. */
+    const [openPage, setOpenPage] = useState(0);
+    const openPageRef = useRef(0);
+
+    const pagesPerView = isPageView ? 1 : 2;
+    const viewCount = (spreads.length * 2) / pagesPerView;
+    const pageWidth = size ? Math.floor(Math.min(
+        (size.width - 2 * MARGIN_PX) / pagesPerView,
+        (size.height - 2 * MARGIN_PX) * (settings.pageWidth / settings.pageHeight),
+    )) : 0;
+    const spreadWidth = pageWidth * 2;
+    const view = Math.min(Math.floor(openPage / pagesPerView), viewCount - 1);
+
+    /** How far to scroll until a view is in the middle. */
+    const getScrollLeft = useCallback((index: number) => {
+        const spreadIndex = Math.floor((index * pagesPerView) / 2);
+        const isRightPage = isPageView && index % 2 === 1;
+        return spreadIndex * (spreadWidth + GAP_PX) + (isRightPage ? pageWidth : 0);
+    }, [isPageView, pagesPerView, pageWidth, spreadWidth]);
+
+    // Turning the phone or changing the view keeps the page.
+    useLayoutEffect(() => {
+        if (!scroller || !pageWidth) return;
+        scroller.scrollTo({ left: getScrollLeft(Math.floor(openPageRef.current / pagesPerView)), behavior: 'instant' });
+    }, [scroller, pageWidth, pagesPerView, getScrollLeft]);
+
+    const handleScroll = () => {
+        if (!scroller || !pageWidth) return;
+        let nearest = 0;
+        for (let index = 1; index < viewCount; index++) {
+            const isNearer = Math.abs(getScrollLeft(index) - scroller.scrollLeft) < Math.abs(getScrollLeft(nearest) - scroller.scrollLeft);
+            if (isNearer) nearest = index;
+        }
+        openPageRef.current = nearest * pagesPerView;
+        setOpenPage(nearest * pagesPerView);
+    };
+
+    const goTo = useCallback((index: number) => {
+        if (index < 0 || index >= viewCount) return;
+        scroller?.scrollTo({ left: getScrollLeft(index), behavior: 'smooth' });
+    }, [scroller, viewCount, getScrollLeft]);
+
+    useEffect(() => {
+        const handleKey = (e: KeyboardEvent) => {
+            const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+            if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+            e.preventDefault();
+            goTo(view + step);
+        };
+        window.addEventListener('keydown', handleKey);
+        return () => window.removeEventListener('keydown', handleKey);
+    }, [goTo, view]);
+
+    const pageCount = spreads.length * 2;
+    const first = view * pagesPerView + 1;
+    const openSpreadIndex = Math.floor((first - 1) / 2);
+    return (
+        <div className="shared-album">
+            <header>
+                <h1 data-testid="shared-album-name">{album.name}</h1>
+                <button type="button" onClick={() => setChosenView(isPageView ? 'spread' : 'page')} data-testid="shared-view-toggle">
+                    {isPageView ? 'Both pages' : 'Single page'}
+                </button>
+            </header>
+            <main ref={stageRef}>
+                <div
+                    ref={setScroller}
+                    className="shared-pages"
+                    onScroll={handleScroll}
+                    style={{ '--view-width': `${pageWidth * pagesPerView}px`, gap: GAP_PX } as React.CSSProperties}
+                    data-testid="shared-pages"
+                >
+                    {pageWidth > 0 && spreads.map((spread, index) => (
+                        <div
+                            key={spread.id}
+                            className="shared-spread"
+                            style={{ width: spreadWidth, height: (pageWidth * settings.pageHeight) / settings.pageWidth }}
+                            data-testid="shared-spread"
+                        >
+                            {Math.abs(index - openSpreadIndex) <= DRAW_AHEAD && (
+                                <SharedSpread
+                                    spread={spread}
+                                    settings={settings}
+                                    width={spreadWidth}
+                                    loadPhoto={loadPhoto}
+                                    label={`Pages ${index * 2 + 1} and ${index * 2 + 2}`}
+                                />
+                            )}
+                            <div className="book-fold" />
+                            {/* Where swiping stops */}
+                            {isPageView ? <><i /><i /></> : <i />}
+                        </div>
+                    ))}
+                </div>
+            </main>
+            <footer>
+                <button type="button" onClick={() => goTo(view - 1)} disabled={view === 0} aria-label="Previous" data-testid="shared-previous">
+                    <ArrowLeftIcon width="20" height="20" />
+                </button>
+                <span aria-live="polite" data-testid="shared-position">
+                    {isPageView ? `Page ${first} of ${pageCount}` : `Pages ${first}–${first + 1} of ${pageCount}`}
+                </span>
+                <button type="button" onClick={() => goTo(view + 1)} disabled={view === viewCount - 1} aria-label="Next" data-testid="shared-next">
+                    <ArrowRightIcon width="20" height="20" />
+                </button>
+            </footer>
+        </div>
+    );
+};
+
+const SharedAlbumPage: React.FC<{ code: string }> = ({ code }) => {
+    const { state, loadPhoto, retry } = useSharedAlbum(code);
+    const name = state.status === 'ready' ? state.album.name : null;
+    useEffect(() => {
+        document.title = name ?? 'Photo album';
+    }, [name]);
+
+    if (state.status === 'ready' && state.album.spreads.length > 0) return <AlbumView album={state.album} loadPhoto={loadPhoto} />;
+    return (
+        <div className="shared-message" data-testid="shared-message">
+            {state.status === 'loading' && <p>Opening the album…</p>}
+            {state.status === 'ready' && <p>This album has no pages yet.</p>}
+            {state.status === 'gone' && (
+                <p>This link does not work. Maybe the album is not shared any more, or a part of the link is missing.</p>
+            )}
+            {state.status === 'failed' && (
+                <>
+                    <p>The album can’t be loaded right now.</p>
+                    <button type="button" className="btn btn-primary" onClick={retry}>Try again</button>
+                </>
+            )}
+        </div>
+    );
+};
+
+/** Shows a shared album to anybody who has its link. Works without an account and changes nothing. */
+const SharePage: React.FC = () => {
+    const [code, setCode] = useState(() => window.location.hash.slice(1));
+    useEffect(() => {
+        // Opening another link in the same tab does not load the page again.
+        const update = () => setCode(window.location.hash.slice(1));
+        window.addEventListener('hashchange', update);
+        return () => window.removeEventListener('hashchange', update);
+    }, []);
+    return <SharedAlbumPage key={code} code={code} />;
+};
+
+export default SharePage;
