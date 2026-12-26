@@ -28,6 +28,11 @@
 - `share-view` is the only function without an account. It answers what is on the pages (`toSharedSpreads`) with signed URLs of the 1024 px photos, never the image pool or originals. Check that before adding anything to its answer.
 - `get_shared_album` also checks that the owner is still on the allow-list.
 
+### Comments
+- `album_comments` holds what people leave on a shared album. It is not part of the album document, so it causes no new revision, conflict copy, undo step or export.
+- Visitors only use functions that take the link's code, and need to be on the allow-list. The table itself can only be read by the owner of the album.
+- Comments stay when sharing stops or the album is in the trash. A trigger deletes them when it is purged.
+
 ### Trash and cleanup
 - `deleted_at` puts an album in the trash. `purge_album` deletes its content for good, but keeps the row with `purged_at`: without it, devices would keep the album.
 - Triggers on `album_assets` keep `assets.last_used_at` up to date. Albums in the trash still count as using their photos.

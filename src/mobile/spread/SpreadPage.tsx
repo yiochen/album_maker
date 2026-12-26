@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import type { CommentRequest, CommentThread } from '../../comments/comments';
 import { ArrowLeftIcon } from '../../components/icons/ArrowLeftIcon';
 import { useElementActions } from '../../hooks/useElementActions';
 import { useHoldAlbum } from '../../hooks/useHoldAlbum';
@@ -7,9 +8,12 @@ import { isElementOnSide } from '../../services/templateLayout';
 import { isImageElement, isTextElement, type PageElement } from '../../types';
 import { useAddElement, useAlbumId, useAlbumStore, useAlbumSettings, useAlbumSpreads, useUpdateSpread } from '../../states/albumStore';
 import { useCurrentSpreadIndex, useSelectedPageSide, useSetCurrentSpreadIndex, useSetSelectedPageSide } from '../../states/uiStore';
+import { useCommentStore, usePlacedComments } from '../../states/commentStore';
+import { findPhotoDay } from '../../utils/poolOrder';
 import { SyncStatus } from '../../components/SyncStatus';
 import { getNewTextFont } from '../../services/albumFont';
 import { BackGuard } from '../BackGuard';
+import { CommentsSheet } from '../components/CommentsSheet';
 import { HistoryButtons } from '../components/HistoryButtons';
 import { WholeSpreadIcon } from '../components/icons';
 import { showToast } from '../toastStore';
@@ -31,11 +35,13 @@ import { usePageEditing } from './usePageEditing';
 import { useTextDraft } from './useTextDraft';
 import type { PagePosition } from './viewLayout';
 
-type OpenSheet = { kind: 'photos'; targetFrameId?: string } | { kind: 'layout' } | { kind: 'style' } | { kind: 'pages' };
+type OpenSheet = { kind: 'photos'; targetFrameId?: string; nearDay?: string | null } | { kind: 'layout' } | { kind: 'style' } | { kind: 'pages' } | { kind: 'comments'; threadKey: string | null };
 
 /** Router state for opening a spread with its photo sheet already up. */
 export interface SpreadPageState {
     openPhotos?: boolean;
+    /** The comments on a photo or page to show. */
+    commentThread?: string;
 }
 
 /** Edits one page at a time. The spread is in the URL, so Back returns to the storyboard. */
@@ -51,9 +57,13 @@ export const SpreadPage: React.FC = () => {
     const setCurrentSpreadIndex = useSetCurrentSpreadIndex();
     const location = useLocation();
     const [isWholeSpread, setIsWholeSpread] = useState(false);
-    const [sheet, setSheet] = useState<OpenSheet | null>(() => (
-        (location.state as SpreadPageState | null)?.openPhotos ? { kind: 'photos' } : null
-    ));
+    const [sheet, setSheet] = useState<OpenSheet | null>(() => {
+        const state = location.state as SpreadPageState | null;
+        if (state?.commentThread) return { kind: 'comments', threadKey: state.commentThread };
+        return state?.openPhotos ? { kind: 'photos' } : null;
+    });
+    const { threads } = usePlacedComments();
+    const areMarkersShown = useCommentStore((state) => state.areMarkersShown);
     const { handleImageDrop } = useElementActions();
     const addElement = useAddElement();
     const updateSpread = useUpdateSpread();
@@ -205,6 +215,43 @@ export const SpreadPage: React.FC = () => {
         }
     };
 
+    const openComments = (thread: CommentThread | null) => {
+        if (thread) {
+            goTo({ spreadIndex: Math.floor(thread.pageIndex / 2), side: thread.pageIndex % 2 === 0 ? 'left' : 'right' });
+        }
+        setSheet({ kind: 'comments', threadKey: thread?.key ?? null });
+    };
+
+    const handleCommentRequest = (request: CommentRequest, { photo, pageIndex }: CommentThread) => {
+        setSheet(null);
+        switch (request) {
+            case 'replace':
+                if (photo) {
+                    const pool = useAlbumStore.getState().album?.imagePool ?? [];
+                    setSheet({ kind: 'photos', targetFrameId: photo.id, nearDay: findPhotoDay(photo.content, pool) });
+                }
+                break;
+            case 'remove':
+                if (photo && spread) editing.setElements(removePhoto(spread.elements, photo.id));
+                break;
+            case 'crop':
+                if (photo) startCrop(photo);
+                break;
+            case 'delete-page':
+                pageActions.deletePage(pageIndex);
+                break;
+            case 'bigger':
+            case 'crowded':
+            case 'layout':
+                setSelectedId(null);
+                setSheet({ kind: 'layout' });
+                break;
+            case 'move':
+                navigate('/m');
+                break;
+        }
+    };
+
     const applyStyleToPage = () => {
         if (!spread || !isPhoto(selected)) return;
         editing.setElements(applyPhotoStyle(spread.elements, side, selected));
@@ -277,6 +324,8 @@ export const SpreadPage: React.FC = () => {
                 pill={selected && !sheet && !text.isOpen && !crop && (
                     <ContextPill element={selected} settings={settings} onAction={handleAction} />
                 )}
+                commentThreads={areMarkersShown && !text.isOpen ? threads : []}
+                onCommentTap={(key) => openComments(threads.find((thread) => thread.key === key) ?? null)}
                 onLockedTap={text.isOpen ? text.finish : undefined}
             />
             {!crop && !sheet && !text.isOpen && <BackGuard />}
@@ -294,6 +343,10 @@ export const SpreadPage: React.FC = () => {
                         setSelectedId(null);
                         setSheet({ kind: 'pages' });
                     }}
+                    onComments={() => {
+                        setSelectedId(null);
+                        openComments(null);
+                    }}
                 />
             )}
             {sheet?.kind === 'photos' && (
@@ -303,6 +356,7 @@ export const SpreadPage: React.FC = () => {
                     side={side}
                     pageNumber={pageNumber}
                     targetFrame={targetFrame}
+                    nearDay={sheet.nearDay}
                     onPlace={(image) => {
                         // The position only matters for photos placed outside a frame.
                         if (targetFrame) {
@@ -326,6 +380,14 @@ export const SpreadPage: React.FC = () => {
                 <StyleSheet spreadId={spread.id} element={selected} onApplyToPage={applyStyleToPage} onClose={closeSheet} />
             )}
             {isStyling && !crop && !isPhoto(selected) && <PageStyleSheet spread={spread} onClose={closeSheet} />}
+            {sheet?.kind === 'comments' && (
+                <CommentsSheet
+                    threadKey={sheet.threadKey}
+                    onOpenThread={openComments}
+                    onRequest={handleCommentRequest}
+                    onClose={closeSheet}
+                />
+            )}
             {sheet?.kind === 'pages' && (
                 <PagesSheet
                     spreads={spreads}

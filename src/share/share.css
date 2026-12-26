@@ -111,3 +111,116 @@
   color: #1c2536;
   text-align: center;
 }
+
+.shared-album h1 {
+  flex: 1;
+  min-width: 0;
+}
+
+.shared-album .shared-comment-toggle {
+  padding: 0 14px;
+  border-radius: 22px;
+}
+
+.shared-album .shared-comment-toggle[aria-pressed='true'] {
+  background: #e3ecfd;
+  color: #1d4fb8;
+}
+
+.shared-album .shared-photo-target {
+  position: absolute;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.shared-album .shared-photo-target:hover,
+.shared-album .shared-photo-target:focus-visible {
+  outline: 3px solid #2f6fed;
+  outline-offset: -3px;
+}
+
+.shared-comment-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.shared-album .shared-comment-bar button {
+  padding: 0 14px;
+  border: 1px solid #c9c4bb;
+  border-radius: 22px;
+  background: #fff;
+}
+
+.shared-panel-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.shared-panel-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(28 37 54 / 25%);
+}
+
+.shared-panel-layer section {
+  position: relative;
+  overflow-y: auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 520px;
+  max-height: 80%;
+  margin: 0 auto;
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: 18px 18px 0 0;
+  background: #fff;
+  box-shadow: 0 -4px 24px rgb(28 37 54 / 20%);
+}
+
+.shared-panel-layer header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.shared-panel-layer h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.shared-panel-layer form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.shared-panel-layer li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 12px;
+}
+
+.shared-panel-layer li p {
+  grid-column: 1 / -1;
+}
+
+.shared-panel-layer .comment-actions {
+  margin: 0;
+}
+
+.shared-panel-layer .comment-actions button:not(.comment-marker) {
+  padding: 0 8px;
+  border: 0;
+  color: #1d4fb8;
+}

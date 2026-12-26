@@ -1,5 +1,6 @@
 /** Calls to the database functions and tables of `supabase/migrations`. */
 import type { PostgrestError } from '@supabase/supabase-js';
+import type { AlbumComment } from '../../comments/comments';
 import type { AlbumImport } from '../../types/server';
 import { getSupabase } from './supabaseClient';
 
@@ -158,6 +159,81 @@ export async function shareAlbum(albumId: string): Promise<string | null> {
 export async function unshareAlbum(albumId: string): Promise<void> {
     const supabase = await getSupabase();
     check(await supabase.rpc('unshare_album', { p_id: albumId }));
+}
+
+// ─── Comments ────────────────────────────────────────────────────────
+
+interface CommentRow {
+    id: string;
+    page_id: string;
+    element_id: string | null;
+    kind: AlbumComment['kind'];
+    body: string;
+    request: string | null;
+    author_name: string;
+    created_at: string;
+}
+
+const toComment = (row: CommentRow, isMine: boolean, isDone: boolean): AlbumComment => ({
+    id: row.id,
+    pageId: row.page_id,
+    elementId: row.element_id,
+    kind: row.kind,
+    body: row.body,
+    request: row.request,
+    authorName: row.author_name,
+    isMine,
+    isDone,
+    createdAt: Date.parse(row.created_at),
+});
+
+/** Comments on one of the user's own albums, oldest first. */
+export async function listComments(albumId: string, userId: string): Promise<AlbumComment[]> {
+    const supabase = await getSupabase();
+    const rows: (CommentRow & { author_id: string; done_at: string | null })[] = check(
+        await supabase.from('album_comments')
+            .select('id, page_id, element_id, kind, body, request, author_name, author_id, done_at, created_at')
+            .eq('album_id', albumId).order('created_at').order('id'),
+    );
+    return rows.map((row) => toComment(row, row.author_id === userId, row.done_at !== null));
+}
+
+/** Marks a comment on one of the user's own albums. False if it is gone. */
+export async function setCommentDone(id: string, isDone: boolean): Promise<boolean> {
+    const supabase = await getSupabase();
+    return check(await supabase.rpc('set_comment_done', { p_id: id, p_is_done: isDone })) === true;
+}
+
+/** Comments on the album behind a share link, oldest first. */
+export async function listSharedComments(code: string): Promise<AlbumComment[]> {
+    const supabase = await getSupabase();
+    const rows: (CommentRow & { is_mine: boolean; is_done: boolean })[] = check(
+        await supabase.rpc('list_shared_comments', { p_code: code }),
+    );
+    return rows.map((row) => toComment(row, row.is_mine, row.is_done));
+}
+
+export type NewComment = Pick<AlbumComment, 'pageId' | 'elementId' | 'kind' | 'body' | 'request'>;
+
+/** False if the link does not work any more. */
+export async function addSharedComment(code: string, comment: NewComment): Promise<boolean> {
+    const supabase = await getSupabase();
+    return check(await supabase.rpc('add_shared_comment', {
+        p_code: code, p_page_id: comment.pageId, p_element_id: comment.elementId,
+        p_kind: comment.kind, p_body: comment.body, p_request: comment.request,
+    })) !== null;
+}
+
+/** Changes the text of the user's own comment. False if it is gone. */
+export async function editComment(id: string, body: string): Promise<boolean> {
+    const supabase = await getSupabase();
+    return check(await supabase.rpc('edit_comment', { p_id: id, p_body: body })) === true;
+}
+
+/** Deletes the user's own comment or emoji. */
+export async function deleteComment(id: string): Promise<void> {
+    const supabase = await getSupabase();
+    check(await supabase.rpc('delete_comment', { p_id: id }));
 }
 
 // ─── Photos ──────────────────────────────────────────────────────────

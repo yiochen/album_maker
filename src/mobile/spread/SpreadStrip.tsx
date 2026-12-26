@@ -1,4 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { CommentMarkers } from '../../comments/CommentMarkers';
+import type { CommentThread } from '../../comments/comments';
 import { isElementOnSide, type PageSide } from '../../services/templateLayout';
 import type { AlbumSettings, PageElement, Spread } from '../../types';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
@@ -58,6 +60,9 @@ interface SpreadStripProps {
     onBackgroundTap: () => void;
     /** Actions shown next to the selected element. */
     pill: React.ReactNode;
+    /** Comments to show on the pages. */
+    commentThreads: CommentThread[];
+    onCommentTap: (threadKey: string) => void;
     /** While set, the page is locked and a tap anywhere on it calls this. */
     onLockedTap?: () => void;
 }
@@ -80,6 +85,8 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
     onSelect,
     onBackgroundTap,
     pill,
+    commentThreads,
+    onCommentTap,
     onLockedTap,
 }) => {
     const { ref, element: stage, size } = useElementSize();
@@ -137,6 +144,11 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                 onAddPhotos();
                 return;
             }
+            const threadKey = target.closest<HTMLElement>('[data-comment-thread]')?.dataset.commentThread;
+            if (threadKey) {
+                onCommentTap(threadKey);
+                return;
+            }
             const element = findElement(point);
             const side = element
                 ? SIDES.find((candidate) => isElementOnSide(element, candidate))
@@ -146,6 +158,7 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
             else onBackgroundTap();
         },
         onDoubleTap: (point) => {
+            if (point.target.closest('[data-comment-thread]')) return;
             const element = findElement(point);
             if (element) onElementDoubleTap(element);
         },
@@ -262,6 +275,14 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                                 />
                             )}
                             {isCurrent && <GutterGrips gutters={gutters} drag={drag?.kind === 'gutter' && drag.move ? drag : null} />}
+                            {isCurrent && !drag && !crop && (
+                                <CommentMarkers
+                                    threads={commentThreads.filter(({ pageIndex }) => Math.floor(pageIndex / 2) === index)}
+                                    scale={1 / transform.scale}
+                                    onOpen={onCommentTap}
+                                    hasStageTaps
+                                />
+                            )}
                         </div>
                     );
                 })}

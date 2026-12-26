@@ -10,6 +10,7 @@ import { getPhotosOnSide, type PageSide } from '../../services/templateLayout';
 import { useAddSpreads, useAlbum, useAlbumStore, useHasRoomForSpread, useSetName } from '../../states/albumStore';
 import { useSetSelectedPageSide } from '../../states/uiStore';
 import { BottomSheet } from '../components/BottomSheet';
+import { CommentsSheet } from '../components/CommentsSheet';
 import { HistoryButtons } from '../components/HistoryButtons';
 import { MoreIcon } from '../components/icons';
 import type { SpreadPageState } from '../spread/SpreadPage';
@@ -63,6 +64,8 @@ export const StoryboardPage: React.FC = () => {
     const closeMenu = useCallback(() => setIsMenuOpen(false), []);
     const [isAccountOpen, setIsAccountOpen] = useState(false);
     const closeAccount = useCallback(() => setIsAccountOpen(false), []);
+    const [areCommentsOpen, setAreCommentsOpen] = useState(false);
+    const closeComments = useCallback(() => setAreCommentsOpen(false), []);
     const closeActions = useCallback(() => setActionSpreadId(null), []);
 
     if (!album) return null;
@@ -140,10 +143,23 @@ export const StoryboardPage: React.FC = () => {
                 <AlbumMenuSheet
                     album={album}
                     onShare={() => setIsShareOpen(true)}
+                    onShowComments={() => setAreCommentsOpen(true)}
                     onExport={() => navigate('/export')}
                     onChangeSize={() => setIsSizeOpen(true)}
                     onShowAccount={() => setIsAccountOpen(true)}
                     onClose={closeMenu}
+                />
+            )}
+            {areCommentsOpen && (
+                <CommentsSheet
+                    threadKey={null}
+                    onOpenThread={(thread) => {
+                        const spread = thread && album.spreads[Math.floor(thread.pageIndex / 2)];
+                        if (!spread) return;
+                        setSelectedPageSide(thread.pageIndex % 2 === 0 ? 'left' : 'right');
+                        navigate(`/m/spread/${spread.id}`, { state: { commentThread: thread.key } satisfies SpreadPageState });
+                    }}
+                    onClose={closeComments}
                 />
             )}
             {isAccountOpen && (

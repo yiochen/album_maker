@@ -10,7 +10,7 @@ import { useImageVersion } from '../../states/syncStore';
 import type { AlbumSettings, ImagePageElement, PoolImage } from '../../types';
 import { assetUrl } from '../../utils/assets';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
-import { sortUnusedFirst } from '../../utils/poolOrder';
+import { sortSameOccasionFirst } from '../../utils/poolOrder';
 import { GoogleImportStatus } from '../../components/GoogleImportStatus';
 import { PhotoUploadStatus } from '../../components/PhotoUploadStatus';
 import { BottomSheet } from '../components/BottomSheet';
@@ -25,6 +25,8 @@ interface PhotoSheetProps {
     pageNumber: number;
     /** The frame to put one photo in. Without it, several photos can be picked for the page. */
     targetFrame?: ImagePageElement;
+    /** Photos from around this day come first. */
+    nearDay?: string | null;
     onPlace: (image: PoolImage) => void;
     onClose: () => void;
 }
@@ -37,6 +39,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     side,
     pageNumber,
     targetFrame,
+    nearDay = null,
     onPlace,
     onClose,
 }) => {
@@ -57,7 +60,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     const [isChoosingLayout, setIsChoosingLayout] = useState(false);
 
     const isUsed = (image: PoolImage) => usedImageKeys.has(`${image.sourceId}/${image.sourceImageId}`);
-    const visible = showUnusedOnly ? pool.filter((image) => !isUsed(image)) : sortUnusedFirst(pool, usedImageKeys);
+    const visible = showUnusedOnly ? pool.filter((image) => !isUsed(image)) : sortSameOccasionFirst(pool, usedImageKeys, nearDay);
     const picked = useMemo(() => {
         const byId = new Map(pool.map((image) => [image.id, image]));
         return pickedIds.flatMap((id) => byId.get(id) ?? []);
@@ -140,7 +143,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     return (
         <BottomSheet
             title={targetFrame ? 'Choose a photo' : 'Photos'}
-            subtitle={targetFrame ? 'Tap a photo to put it in the frame' : `Select photos for page ${pageNumber}`}
+            subtitle={targetFrame ? (nearDay ? 'Those from around the same day come first' : 'Tap a photo to put it in the frame') : `Select photos for page ${pageNumber}`}
             onClose={onClose}
             closeLabel="Cancel"
             footer={footer}

@@ -8,6 +8,8 @@ import { useTextEditing } from '../hooks/useTextEditing';
 import { useTextEditingSelection } from '../hooks/useTextEditingSelection';
 import { CanvasImageElement } from '../hooks/CanvasImageElement';
 import { useCanvasViewportLayout } from '../hooks/useCanvasViewportLayout';
+import { CommentMarkers } from '../comments/CommentMarkers';
+import { useCommentStore, usePlacedComments } from '../states/commentStore';
 import { DroppableCanvas } from './DroppableCanvas';
 import { TiptapTextEditor } from './canvas/TiptapTextEditor';
 import { TextEditingToolbar } from './canvas/TextEditingToolbar';
@@ -43,6 +45,7 @@ interface CanvasProps {
         position: { x: number; y: number },
         targetElementId?: string
     ) => void;
+    onOpenComments: (threadKey: string) => void;
 }
 
 /**
@@ -51,7 +54,10 @@ interface CanvasProps {
  */
 export const Canvas: React.FC<CanvasProps> = ({
     onImageDrop,
+    onOpenComments,
 }) => {
+    const { threads } = usePlacedComments();
+    const areMarkersShown = useCommentStore((state) => state.areMarkersShown);
     const spreads = useAlbumSpreads();
     const settings = useAlbumSettings();
     const addSpreads = useAddSpreads();
@@ -307,6 +313,13 @@ export const Canvas: React.FC<CanvasProps> = ({
                                 />
                             )}
                         </div>
+                        {areMarkersShown && !currentActiveEditorId && (
+                            <CommentMarkers
+                                threads={threads.filter(({ pageIndex }) => Math.floor(pageIndex / 2) === currentSpreadIndex)}
+                                scale={100 / zoom}
+                                onOpen={onOpenComments}
+                            />
+                        )}
                     </DroppableCanvas>
                 </div>
             </div>
