@@ -1,5 +1,6 @@
 import type { Album } from '../types';
 import { isImageElement } from '../types';
+import { isPendingAssetId, PENDING_PREFIX } from './assets';
 
 /**
  * Every Asset ID an album refers to, from its image pool and its spreads.
@@ -14,6 +15,12 @@ export function collectAssetIds(album: Album): Set<string> {
     }
     return ids;
 }
+
+/** Photos in an album whose originals the server is still importing. */
+export const findPendingAssetIds = (album: Album): string[] => [...collectAssetIds(album)].filter(isPendingAssetId);
+
+/** The same question for a stored album document, without parsing it. */
+export const hasPendingAssets = (data: string): boolean => data.includes(`"assetId":"${PENDING_PREFIX}`);
 
 /** Whether nothing has been added yet, as in the album that a new device starts with. */
 export const isEmptyAlbum = (album: Album): boolean => (

@@ -28,13 +28,16 @@ import {
     SetSettingsCommand
 } from '../commands/albumCommands';
 import { CommandManager } from '../commands/commandManager';
-import { mergeIntoPool, updatePlaced } from '../utils/importedPhotos';
-import type { PhotoVersion } from '../utils/importedPhotos';
+import { mergeIntoPool, replaceAssets, updatePlaced } from '../utils/importedPhotos';
+import type { AssetReplacement, PhotoVersion } from '../utils/importedPhotos';
 import { setVal } from '../utils/typeUtil';
 
 
 // Command Manager Instance (shared singleton for the store)
 const commandManager = new CommandManager<Album>();
+
+/** Pending photos whose originals have arrived since the app was opened. */
+const replacedAssets = new Map<string, AssetReplacement>();
 
 /** Whether one more spread fits within the album's page limit. */
 const hasRoomForSpread = (album: Album): boolean =>
@@ -73,6 +76,8 @@ interface AlbumState {
      * Frames keep their size, crop and rotation. Returns how many photos have changed.
      */
     updatePlacedPhotos: (photos: PhotoVersion[]) => number;
+    /** Puts originals in the place of pending photos. Not an undo step, and undoing does not bring the old IDs back. */
+    replaceAssets: (replacements: ReadonlyMap<string, AssetReplacement>) => void;
     removeFromPool: (imageId: string) => void;
     clearPool: () => void;
     moveElement: (fromSpreadId: string, toSpreadId: string, elementId: string, updates?: Partial<PageElement>) => void;
@@ -86,8 +91,12 @@ interface AlbumState {
 export const useAlbumStore = create<AlbumState>((set, get) => {
     // Helper to sync state from command manager
     const syncState = () => {
+        // Commands and copied elements may still have IDs from before.
+        const present = commandManager.getState();
+        const album = present && replaceAssets(present, replacedAssets);
+        if (album && album !== present) commandManager.updatePresent(album);
         set({
-            album: commandManager.getState(),
+            album,
             canUndo: commandManager.canUndo(),
             canRedo: commandManager.canRedo(),
         });
@@ -333,6 +342,11 @@ export const useAlbumStore = create<AlbumState>((set, get) => {
             commandManager.execute(new ReplaceElementsCommand(newElements, oldElements));
             syncState();
             return photoCount;
+        },
+
+        replaceAssets: (replacements: ReadonlyMap<string, AssetReplacement>) => {
+            replacements.forEach((replacement, assetId) => replacedAssets.set(assetId, replacement));
+            syncState();
         },
 
         removeFromPool: (imageId: string) => {

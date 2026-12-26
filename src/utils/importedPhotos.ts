@@ -1,5 +1,5 @@
 /** Puts photos from Google Photos into an album. Shared with the server, which does it when no device has the app open. */
-import type { Album, PageElement, PoolImage, Spread } from '../types';
+import type { Album, ImageContent, PageElement, PoolImage, Spread } from '../types';
 import { isImageElement } from '../types';
 import type { GoogleImportedPhoto } from '../types/server';
 import { calculateThumbnailSize, THUMBNAIL_MAX_DIMENSION } from './assetSizes';
@@ -34,6 +34,14 @@ export function findNewImages<T extends PhotoVersion>(pool: PoolImage[], photos:
     return photos.filter((photo) => assetIds.get(photoKey(photo)) !== photo.assetId);
 }
 
+const toVersion = (content: ImageContent, { assetId, width, height }: AssetReplacement): ImageContent => ({
+    ...content,
+    assetId,
+    originalWidth: width,
+    originalHeight: height,
+    originalAspectRatio: (width || 1) / (height || 1),
+});
+
 export interface PlacedPhotoUpdate {
     /** By element ID, before and after. */
     oldElements: Map<string, PageElement>;
@@ -51,21 +59,40 @@ export function updatePlaced(spreads: Spread[], photos: PhotoVersion[]): PlacedP
         if (!isImageElement(element) || element.content.isPlaceholder) continue;
         const photo = latest.get(photoKey(element.content));
         if (!photo || photo.assetId === element.content.assetId) continue;
-        const { assetId, width, height } = photo;
         oldElements.set(element.id, element);
-        newElements.set(element.id, {
-            ...element,
-            content: {
-                ...element.content,
-                assetId,
-                originalWidth: width,
-                originalHeight: height,
-                originalAspectRatio: (width || 1) / (height || 1),
-            },
-        });
+        newElements.set(element.id, { ...element, content: toVersion(element.content, photo) });
         changedKeys.add(photoKey(photo));
     }
     return { oldElements, newElements, photoCount: changedKeys.size };
+}
+
+/** What takes the place of an Asset ID. */
+export type AssetReplacement = Pick<PoolImage, 'assetId' | 'width' | 'height'>;
+
+/** Puts originals in the place of their pending versions. Nothing looks different, so page thumbnails stay valid. */
+export function replaceAssets(album: Album, replacements: ReadonlyMap<string, AssetReplacement>): Album {
+    if (replacements.size === 0) return album;
+    let hasChanged = false;
+    const find = (assetId: string | null) => {
+        const replacement = assetId ? replacements.get(assetId) : undefined;
+        if (replacement) hasChanged = true;
+        return replacement;
+    };
+    const imagePool = album.imagePool.map((image) => {
+        const replacement = find(image.assetId);
+        return replacement ? { ...image, ...replacement } : image;
+    });
+    const spreads = album.spreads.map((spread) => {
+        if (!spread.elements.some((element) => isImageElement(element) && find(element.content.assetId))) return spread;
+        return {
+            ...spread,
+            elements: spread.elements.map((element) => {
+                const replacement = isImageElement(element) ? find(element.content.assetId) : undefined;
+                return replacement && isImageElement(element) ? { ...element, content: toVersion(element.content, replacement) } : element;
+            }),
+        };
+    });
+    return hasChanged ? { ...album, imagePool, spreads } : album;
 }
 
 /** Adds photos to the image pool and updates them on the pages. Null if the album has them all already. */

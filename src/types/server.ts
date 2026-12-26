@@ -124,6 +124,36 @@ export interface GoogleImportedPhoto {
     createdAt?: number;
 }
 
+/** A photo that the user has picked, before the server has imported it. */
+export interface GooglePickedPhoto {
+    /** ID of the photo at Google. */
+    id: string;
+    filename: string;
+    mimeType: string;
+    /** Works for an hour, together with the token and a size. */
+    baseUrl: string;
+    /** Size of the original. Google does not say whether it is turned already. */
+    width?: number;
+    height?: number;
+    /** In ms since 1970. */
+    createdAt?: number;
+}
+
+/** Body of `POST /.netlify/functions/google-picked`. */
+export interface GooglePickedRequest {
+    /** ID of the picker session. */
+    sessionId: string;
+}
+
+/** What the device needs to get small versions from Google by itself. */
+export type GooglePickedAnswer =
+    /** The user is still picking. */
+    | { status: 'picking' }
+    /** The session is over, so the import on the server has to do. */
+    | { status: 'expired' }
+    /** `token` can only read what this user has picked, and runs out within an hour. Never store it. */
+    | { status: 'picked'; token: string; photos: GooglePickedPhoto[] };
+
 export type GoogleImportAnswer =
     /** The user is still picking. */
     | { status: 'picking' }

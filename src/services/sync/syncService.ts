@@ -15,6 +15,7 @@ import { answerAssetUrlQueries, checkAwaitedAssets } from './assetUrls';
 import { holdAlbum, isAlbumHeld, onHoldReleased } from './editHold';
 import { resumeGoogleImports } from './googleImport';
 import { offerLocalUpload } from './localUpload';
+import { settlePendingPhotos } from './pendingPhotos';
 import { isAccountEnabled, ServerUnavailableError } from './serverApi';
 import { onConnectionChanged } from './uploadBatch';
 import { getSupabase, hasStoredSession, isServerConfigured } from './supabaseClient';
@@ -114,11 +115,13 @@ function schedule(delayMs: number): void {
 async function updateAlbumStates(): Promise<void> {
     const { account } = getState();
     if (!account) return;
-    const albums = Object.fromEntries((await albumSyncDB.getAll(account.id))
+    const albums = Object.fromEntries(await Promise.all((await albumSyncDB.getAll(account.id))
         .filter((sync) => !sync.isDeleted)
-        .map((sync) => [sync.albumId, {
-            isSynced: !hasUnsyncedChanges(sync), isAwaitingPhotos: sync.upload === 'photos',
-        }]));
+        .map(async (sync) => [sync.albumId, {
+            isSynced: !hasUnsyncedChanges(sync),
+            isAwaitingPhotos: sync.upload === 'photos',
+            isAwaitingOriginals: hasUnsyncedChanges(sync) && await albumSyncDB.isAwaitingOriginals(sync.albumId),
+        }] as const)));
     if (getState().account?.id === account.id) setState({ albums });
 }
 
@@ -183,7 +186,9 @@ export function syncNow(): Promise<void> {
         await announceStoredAlbums();
         // Something was edited while this was running.
         const hasMore = Object.entries(getState().albums)
-            .some(([id, { isSynced, isAwaitingPhotos }]) => !isSynced && !isAwaitingPhotos && !getState().failedAlbumIds.includes(id));
+            .some(([id, { isSynced, isAwaitingPhotos, isAwaitingOriginals }]) => (
+                !isSynced && !isAwaitingPhotos && !isAwaitingOriginals && !getState().failedAlbumIds.includes(id)
+            ));
         if (hasMore && getState().phase === 'idle') schedule(AFTER_CHANGE_MS);
     })()
         .catch((error) => console.error('Failed to update after syncing:', error))
@@ -221,6 +226,7 @@ export function startSync(onChanged: () => Promise<void>): void {
     hasStarted = true;
     void removeExpiredTrash().then(deleteUnusedAssets)
         .catch((error) => console.warn('Deleted albums were not tidied up:', error));
+    void settlePendingPhotos();
     onAlbumsChanged(({ conflictCopyName }) => {
         if (conflictCopyName) {
             showConflict([conflictCopyName]);

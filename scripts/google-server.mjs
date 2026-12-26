@@ -47,7 +47,7 @@ async function answer(request, url, body) {
   }
   if (path === '/test/pick') {
     const { sessionId, items } = JSON.parse(body);
-    for (const item of items) photos.set(item.id, { ...item, data: Buffer.from(item.data ?? '', 'base64'), downloads: 0 });
+    for (const item of items) photos.set(item.id, { ...item, data: Buffer.from(item.data ?? '', 'base64'), downloads: 0, smallDownloads: 0 });
     Object.assign(sessions.get(sessionId), { mediaItemsSet: true, itemIds: items.map(({ id }) => id) });
     return [200, {}];
   }
@@ -56,6 +56,7 @@ async function answer(request, url, body) {
       grants: [...grants.values()].map(({ code, redirectUri, refreshCount }) => ({ code, redirectUri, refreshCount })),
       sessions: [...sessions.keys()],
       downloads: Object.fromEntries([...photos].map(([id, { downloads }]) => [id, downloads])),
+      smallDownloads: Object.fromEntries([...photos].map(([id, { smallDownloads }]) => [id, smallDownloads])),
     }];
   }
   if (path.startsWith('/picker/')) return [200, 'Picker'];
@@ -94,18 +95,32 @@ async function answer(request, url, body) {
     if (photo.downloads <= (photo.busyCount ?? 0)) return [503, {}];
     return photo.status ? [photo.status, {}] : [200, photo.data];
   }
+  // A small version, which browsers get by themselves. Like the original, unless the test says otherwise.
+  if (path.startsWith('/media/') && path.endsWith('=w1024-h1024')) {
+    const photo = photos.get(path.slice('/media/'.length, -'=w1024-h1024'.length));
+    if (!photo) return [404, {}];
+    photo.smallDownloads += 1;
+    const status = photo.smallStatus ?? photo.status ?? 200;
+    return [status, status === 200 ? photo.data : {}, photo.mimeType];
+  }
   return [404, {}];
 }
 
 createServer(async (request, response) => {
+  response.setHeader('Access-Control-Allow-Origin', '*');
+  response.setHeader('Access-Control-Allow-Headers', 'Authorization');
+  if (request.method === 'OPTIONS') {
+    response.end();
+    return;
+  }
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
-  const [status, content] = await answer(request, new URL(request.url, origin), Buffer.concat(chunks)).catch((error) => {
+  const [status, content, mimeType = 'application/octet-stream'] = await answer(request, new URL(request.url, origin), Buffer.concat(chunks)).catch((error) => {
     console.error('The stand-in for Google failed:', error);
     return [500, {}];
   });
   const isText = typeof content === 'string';
   const isFile = Buffer.isBuffer(content);
-  response.writeHead(status, { 'Content-Type': isFile ? 'application/octet-stream' : isText ? 'text/html' : 'application/json' });
+  response.writeHead(status, { 'Content-Type': isFile ? mimeType : isText ? 'text/html' : 'application/json' });
   response.end(isFile || isText ? content : JSON.stringify(content));
 }).listen(port, '127.0.0.1');

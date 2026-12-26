@@ -12,7 +12,7 @@
 
 ### Google Photos
 - `google_connections`, `import_jobs` and `import_items` are only for functions. Clients can't even read their own rows.
-- Tokens are encrypted by `netlify/lib/tokenCrypto.ts`. Never log or return one, and only send them to Google (`isGoogleAddress`).
+- Tokens are encrypted by `netlify/lib/tokenCrypto.ts`. Never log one, and only send them to Google (`isGoogleAddress`). Only `google-picked` returns one: the user's own short-lived access token, never the refresh token.
 - `google-import-background` waits for the end of picking, stores the photos and adds them to the album (`netlify/lib/albumImport.ts`), so the app can be closed after the first call of `google-import`. A job is only `done` when the album has them.
 - Only `save_import` may change an album on the server. It sets `albums.imported`, which tells devices that they can add the photos to their own changes. Any other write to `data` would cause conflict copies.
 - One run at a time works on a job: `claimJob` sets `run_id`, and a heartbeat keeps `updated_at` fresh. A job without a run, or without a sign of life for a minute, is started again by the next call of `google-import`.

@@ -12,7 +12,9 @@ import { assetDB } from '../db';
 import type { AssetRecord } from '../db';
 import { assetUrl, isStoredAssetId, parseDummyAssetId } from '../utils/assets';
 import type { AssetSize } from '../utils/assets';
-import { collectAssetIds } from '../utils/albumAssets';
+import { collectAssetIds, findPendingAssetIds } from '../utils/albumAssets';
+import { SourceUserError } from '../sources/types';
+import { ORIGINALS_MISSING } from './sync/pendingPhotos';
 import { albumStorage, parseAlbumDocument } from './storage';
 
 const ARCHIVE_FORMAT = 'photo-album-archive';
@@ -70,6 +72,7 @@ function describeAsset(album: Album, assetId: string, record: AssetRecord | unde
 
 /** Download an album and its assets as one zip. */
 export async function exportAlbumArchive(album: Album): Promise<AlbumTransferResult> {
+    if (findPendingAssetIds(album).length > 0) throw new SourceUserError(ORIGINALS_MISSING);
     const zip = new JSZip();
     const assets: ArchiveManifest['assets'] = {};
     let missingAssetCount = 0;
