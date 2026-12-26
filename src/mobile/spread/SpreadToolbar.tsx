@@ -3,6 +3,7 @@ import { ColorPaletteIcon } from '../../components/icons/ColorPaletteIcon';
 import { ImageIcon } from '../../components/icons/ImageIcon';
 import { LayoutIcon } from '../../components/icons/LayoutIcon';
 import { TextIcon } from '../../components/icons/TextIcon';
+import { PagesIcon } from '../components/icons';
 
 interface SpreadToolbarProps {
     onPhotos: () => void;
@@ -10,7 +11,7 @@ interface SpreadToolbarProps {
     onText: () => void;
     /** Styles the selected photo, or the page when none is selected. */
     onStyle: () => void;
-    isPhotoSelected: boolean;
+    onPages: () => void;
 }
 
 export const SpreadToolbar: React.FC<SpreadToolbarProps> = ({
@@ -18,7 +19,7 @@ export const SpreadToolbar: React.FC<SpreadToolbarProps> = ({
     onLayout,
     onText,
     onStyle,
-    isPhotoSelected,
+    onPages,
 }) => (
     <nav className="m-toolbar" aria-label="Page tools" data-testid="mobile-toolbar">
         <button type="button" onClick={onPhotos} data-testid="mobile-tool-photos">
@@ -35,7 +36,11 @@ export const SpreadToolbar: React.FC<SpreadToolbarProps> = ({
         </button>
         <button type="button" onClick={onStyle} data-testid="mobile-tool-style">
             <ColorPaletteIcon width="22" height="22" />
-            {isPhotoSelected ? 'Style' : 'Page'}
+            Style
+        </button>
+        <button type="button" onClick={onPages} data-testid="mobile-tool-pages">
+            <PagesIcon />
+            Pages
         </button>
     </nav>
 );

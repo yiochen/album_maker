@@ -17,11 +17,12 @@ import {
     DeleteSpreadsCommand,
     DeletePagesCommand,
     DuplicateSpreadCommand,
+    InsertBlankPageCommand,
     InsertPagesCommand,
     ReorderSpreadsCommand,
     UpdateSpreadCommand,
 } from '../commands/spreadCommands';
-import type { LogicalPage } from '../commands/spreadCommands';
+import { insertBlankPage, type LogicalPage } from '../utils/albumPages';
 import {
     ReplaceElementsCommand,
     SetAlbumNameCommand,
@@ -39,9 +40,15 @@ const commandManager = new CommandManager<Album>();
 /** Pending photos whose originals have arrived since the app was opened. */
 const replacedAssets = new Map<string, AssetReplacement>();
 
+const getMaxSpreads = (album: Album): number => Math.ceil((album.settings?.maxPages ?? 40) / 2);
+
 /** Whether one more spread fits within the album's page limit. */
-const hasRoomForSpread = (album: Album): boolean =>
-    album.spreads.length < Math.ceil((album.settings?.maxPages ?? 40) / 2);
+export const hasRoomForSpread = (album: Album): boolean => album.spreads.length < getMaxSpreads(album);
+
+/** Whether a blank page fits at this 0-based index. A blank last page makes room for it. */
+export const hasRoomForPage = (album: Album, atPageIndex: number): boolean => (
+    hasRoomForSpread(album) || insertBlankPage(album.spreads, atPageIndex).length <= getMaxSpreads(album)
+);
 
 interface AlbumState {
     album: Album | null;
@@ -63,6 +70,8 @@ interface AlbumState {
     deleteSpreads: (spreadIds: string[]) => void;
     deletePages: (pageNumbers: number[]) => void;
     insertPages: (pages: LogicalPage[], atPageIndex?: number) => void;
+    /** Adds a blank page that gets this 0-based index. All later pages change sides. */
+    insertBlankPage: (atPageIndex: number) => void;
     reorderSpreads: (fromIndex: number, toIndex: number) => void;
     updateSpread: (spreadId: string, updates: Partial<Spread>) => void;
     addElement: (spreadId: string, element: PageElement) => void;
@@ -210,6 +219,13 @@ export const useAlbumStore = create<AlbumState>((set, get) => {
             const album = get().album;
             if (!album || pages.length === 0) return;
             commandManager.execute(new InsertPagesCommand(pages, atPageIndex));
+            syncState();
+        },
+
+        insertBlankPage: (atPageIndex: number) => {
+            const album = get().album;
+            if (!album || !hasRoomForPage(album, atPageIndex)) return;
+            commandManager.execute(new InsertBlankPageCommand(atPageIndex));
             syncState();
         },
 
@@ -494,6 +510,9 @@ export const useAddSpreads = () => useAlbumStore(state => state.addSpreads);
 
 /** Select duplicateSpread action */
 export const useDuplicateSpread = () => useAlbumStore(state => state.duplicateSpread);
+
+/** Select insertBlankPage action */
+export const useInsertBlankPage = () => useAlbumStore(state => state.insertBlankPage);
 
 /** Select reorderSpreads action */
 export const useReorderSpreads = () => useAlbumStore(state => state.reorderSpreads);

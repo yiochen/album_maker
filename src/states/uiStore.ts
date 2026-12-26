@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { LogicalPage } from '../commands/spreadCommands';
+import type { LogicalPage } from '../utils/albumPages';
 import type { PageElement } from '../types';
 
 interface UIState {

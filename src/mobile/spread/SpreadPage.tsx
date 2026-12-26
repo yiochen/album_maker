@@ -5,8 +5,8 @@ import { useElementActions } from '../../hooks/useElementActions';
 import { useHoldAlbum } from '../../hooks/useHoldAlbum';
 import { isElementOnSide } from '../../services/templateLayout';
 import { isImageElement, isTextElement, type PageElement } from '../../types';
-import { useAddElement, useAlbumId, useAlbumSettings, useAlbumSpreads, useUpdateSpread } from '../../states/albumStore';
-import { useSelectedPageSide, useSetCurrentSpreadIndex, useSetSelectedPageSide } from '../../states/uiStore';
+import { useAddElement, useAlbumId, useAlbumStore, useAlbumSettings, useAlbumSpreads, useUpdateSpread } from '../../states/albumStore';
+import { useCurrentSpreadIndex, useSelectedPageSide, useSetCurrentSpreadIndex, useSetSelectedPageSide } from '../../states/uiStore';
 import { SyncStatus } from '../../components/SyncStatus';
 import { getNewTextFont } from '../../services/albumFont';
 import { BackGuard } from '../BackGuard';
@@ -18,6 +18,7 @@ import { CropBar } from './CropBar';
 import { canCrop } from './cropMath';
 import { applyPhotoStyle, createTextElement, duplicateElement, isPhoto, removePhoto } from './elementEdits';
 import { LayoutSheet } from './LayoutSheet';
+import { PagesSheet } from './PagesSheet';
 import { PageStyleSheet } from './PageStyleSheet';
 import { PhotoSheet } from './PhotoSheet';
 import { SpreadStrip } from './SpreadStrip';
@@ -25,11 +26,12 @@ import { SpreadToolbar } from './SpreadToolbar';
 import { StyleSheet } from './StyleSheet';
 import { TextSheet } from './TextSheet';
 import { useCrop } from './useCrop';
+import { usePageActions } from './usePageActions';
 import { usePageEditing } from './usePageEditing';
 import { useTextDraft } from './useTextDraft';
 import type { PagePosition } from './viewLayout';
 
-type OpenSheet = { kind: 'photos'; targetFrameId?: string } | { kind: 'layout' } | { kind: 'style' };
+type OpenSheet = { kind: 'photos'; targetFrameId?: string } | { kind: 'layout' } | { kind: 'style' } | { kind: 'pages' };
 
 /** Router state for opening a spread with its photo sheet already up. */
 export interface SpreadPageState {
@@ -45,6 +47,7 @@ export const SpreadPage: React.FC = () => {
     const albumId = useAlbumId();
     const side = useSelectedPageSide();
     const setSide = useSetSelectedPageSide();
+    const currentSpreadIndex = useCurrentSpreadIndex();
     const setCurrentSpreadIndex = useSetCurrentSpreadIndex();
     const location = useLocation();
     const [isWholeSpread, setIsWholeSpread] = useState(false);
@@ -61,11 +64,20 @@ export const SpreadPage: React.FC = () => {
         if (location.state) navigate(location.pathname, { replace: true, state: null });
     }, [location, navigate]);
 
-    const spreadIndex = spreads.findIndex((spread) => spread.id === spreadId);
+    const foundIndex = spreads.findIndex((spread) => spread.id === spreadId);
+    const [hasShownSpread, setHasShownSpread] = useState(false);
+    if (foundIndex >= 0 && !hasShownSpread) setHasShownSpread(true);
+    // Undo, redo and moved pages can take away the spread in the URL. Then the one in its place is next.
+    const spreadIndex = foundIndex === -1 && hasShownSpread ? Math.min(currentSpreadIndex, spreads.length - 1) : foundIndex;
+    const replacementId = foundIndex === -1 ? spreads[spreadIndex]?.id : undefined;
 
     useEffect(() => {
         if (spreadIndex >= 0) setCurrentSpreadIndex(spreadIndex);
     }, [spreadIndex, setCurrentSpreadIndex]);
+
+    useEffect(() => {
+        if (replacementId) navigate(`/m/spread/${replacementId}`, { replace: true });
+    }, [navigate, replacementId]);
 
     const handlePositionChange = useCallback((next: PagePosition) => {
         setSide(next.side);
@@ -73,6 +85,16 @@ export const SpreadPage: React.FC = () => {
         const nextId = spreads[next.spreadIndex]?.id;
         if (nextId && nextId !== spreadId) navigate(`/m/spread/${nextId}`, { replace: true });
     }, [navigate, setSide, spreadId, spreads]);
+
+    const goTo = (next: PagePosition) => {
+        setSide(next.side);
+        setSelectedId(null);
+        setCurrentSpreadIndex(next.spreadIndex);
+        // Not `spreads`: this comes right after a change to the album.
+        const nextId = useAlbumStore.getState().album?.spreads[next.spreadIndex]?.id;
+        if (nextId) navigate(`/m/spread/${nextId}`, { replace: true });
+    };
+    const pageActions = usePageActions({ spreadIndex, side }, goTo);
 
     const spread = spreads.at(spreadIndex);
     const editing = usePageEditing(spreadIndex === -1 ? undefined : spread, settings, side);
@@ -193,7 +215,6 @@ export const SpreadPage: React.FC = () => {
         setCropElementId(null);
     };
 
-    // Undo can remove the spread being shown, for example after duplicating it.
     if (spreadIndex === -1 || !spread || !settings) return <Navigate to="/m" replace />;
 
     const pageNumber = spreadIndex * 2 + (side === 'left' ? 1 : 2);
@@ -243,6 +264,7 @@ export const SpreadPage: React.FC = () => {
                 position={{ spreadIndex, side }}
                 isWholeSpread={isWholeSpread}
                 onPositionChange={handlePositionChange}
+                onInsert={pageActions.insert}
                 onElementTap={handleElementTap}
                 onElementDoubleTap={handleElementDoubleTap}
                 crop={crop}
@@ -268,7 +290,10 @@ export const SpreadPage: React.FC = () => {
                     }}
                     onText={addText}
                     onStyle={() => setSheet({ kind: 'style' })}
-                    isPhotoSelected={isPhoto(selected)}
+                    onPages={() => {
+                        setSelectedId(null);
+                        setSheet({ kind: 'pages' });
+                    }}
                 />
             )}
             {sheet?.kind === 'photos' && (
@@ -301,6 +326,15 @@ export const SpreadPage: React.FC = () => {
                 <StyleSheet spreadId={spread.id} element={selected} onApplyToPage={applyStyleToPage} onClose={closeSheet} />
             )}
             {isStyling && !crop && !isPhoto(selected) && <PageStyleSheet spread={spread} onClose={closeSheet} />}
+            {sheet?.kind === 'pages' && (
+                <PagesSheet
+                    spreads={spreads}
+                    position={{ spreadIndex, side }}
+                    onInsert={pageActions.insert}
+                    onDeletePage={pageActions.deletePage}
+                    onClose={closeSheet}
+                />
+            )}
             {sheet?.kind === 'layout' && (
                 <LayoutSheet
                     key={`${spread.id}-${side}`}

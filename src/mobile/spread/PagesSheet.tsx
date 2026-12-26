@@ -1,0 +1,64 @@
+import React from 'react';
+import { canRemovePage } from '../../utils/albumPages';
+import type { Spread } from '../../types';
+import { BottomSheet } from '../components/BottomSheet';
+import { hasRoomFor } from './usePageActions';
+import type { Insertion, PagePosition } from './viewLayout';
+
+interface PagesSheetProps {
+    spreads: Spread[];
+    position: PagePosition;
+    onInsert: (insertion: Insertion) => void;
+    onDeletePage: (pageIndex: number) => void;
+    onClose: () => void;
+}
+
+/** The same as holding while swiping, for those who don't know about it, and deleting the page. */
+export const PagesSheet: React.FC<PagesSheetProps> = ({ spreads, position, onInsert, onDeletePage, onClose }) => {
+    const { spreadIndex, side } = position;
+    const pageIndex = spreadIndex * 2 + (side === 'left' ? 0 : 1);
+    const insertions: { id: string; label: string; insertion: Insertion }[] = [
+        { id: 'page-before', label: 'Add a page before this one', insertion: { kind: 'page', index: pageIndex } },
+        { id: 'page-after', label: 'Add a page after this one', insertion: { kind: 'page', index: pageIndex + 1 } },
+        { id: 'spread-before', label: 'Add a spread before this one', insertion: { kind: 'spread', index: spreadIndex } },
+        { id: 'spread-after', label: 'Add a spread after this one', insertion: { kind: 'spread', index: spreadIndex + 1 } },
+    ];
+    const isFull = insertions.some(({ insertion }) => !hasRoomFor(insertion));
+
+    return (
+        <BottomSheet title="Pages" subtitle={`Page ${pageIndex + 1} of ${spreads.length * 2}`} onClose={onClose} testId="mobile-pages-sheet">
+            <div className="m-action-list">
+                {insertions.map(({ id, label, insertion }) => (
+                    <button
+                        key={id}
+                        type="button"
+                        disabled={!hasRoomFor(insertion)}
+                        onClick={() => {
+                            onClose();
+                            onInsert(insertion);
+                        }}
+                        data-testid={`mobile-pages-${id}`}
+                    >
+                        {label}
+                    </button>
+                ))}
+                <button
+                    type="button"
+                    className="destructive"
+                    disabled={!canRemovePage(spreads, pageIndex)}
+                    onClick={() => {
+                        onClose();
+                        onDeletePage(pageIndex);
+                    }}
+                    data-testid="mobile-pages-delete"
+                >
+                    Delete this page
+                </button>
+            </div>
+            <p className="m-hint">
+                {isFull ? 'This album is at its page limit. ' : 'You can also swipe until the gap or fold is in the middle, and hold. '}
+                Adding or deleting one page moves all later pages to the other side.
+            </p>
+        </BottomSheet>
+    );
+};

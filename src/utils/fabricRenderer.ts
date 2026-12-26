@@ -7,7 +7,7 @@ import { CustomFabricObject, ExtendedFabricObject } from '../hooks/fabricTypes';
 import { APP_CONFIG } from '../config';
 import { FabricRenderOptions } from './rendererTypes';
 import { getImageUrlForPpi } from './imageSourceSelection';
-import { getPageBackground } from './pageBackground';
+import { DEFAULT_PAGE_BACKGROUND, getPageBackgrounds } from './pageBackground';
 import { getPhotoDate, PHOTO_DATE_FACE } from './photoDate';
 import { getTextFaces } from './fonts';
 import { areFontsLoaded, loadFonts } from './fontLoader';
@@ -41,6 +41,24 @@ const SHARED_SELECTION_STYLE: Partial<fabric.FabricObjectProps> = {
 
 /** What each canvas shows when its spread has no background of its own. */
 const plainBackgrounds = new WeakMap<fabric.StaticCanvas, fabric.StaticCanvas['backgroundColor']>();
+
+/** One color, or a gradient with a hard edge at the fold if the pages differ. */
+function getCanvasBackground(spread: Spread, plain: fabric.StaticCanvas['backgroundColor'], canvasWidth: number): fabric.StaticCanvas['backgroundColor'] {
+    const { left, right } = getPageBackgrounds(spread);
+    if (left === right) return left ?? plain;
+    const plainColor = typeof plain === 'string' && plain ? plain : DEFAULT_PAGE_BACKGROUND;
+    return new fabric.Gradient({
+        type: 'linear',
+        gradientUnits: 'pixels',
+        coords: { x1: 0, y1: 0, x2: canvasWidth, y2: 0 },
+        colorStops: [
+            { offset: 0, color: left ?? plainColor },
+            { offset: 0.5, color: left ?? plainColor },
+            { offset: 0.5, color: right ?? plainColor },
+            { offset: 1, color: right ?? plainColor },
+        ],
+    });
+}
 
 /**
  * Calculates UI sizes (corners, borders, seam) compensated for zoom.
@@ -95,7 +113,7 @@ export async function renderSpread(
     }
 
     if (!plainBackgrounds.has(canvas)) plainBackgrounds.set(canvas, canvas.backgroundColor);
-    canvas.backgroundColor = getPageBackground(spread) ?? plainBackgrounds.get(canvas)!;
+    canvas.backgroundColor = getCanvasBackground(spread, plainBackgrounds.get(canvas)!, canvasWidth);
 
     const currentObjects = canvas.getObjects() as CustomFabricObject[];
     const objectsById = new Map<string, CustomFabricObject>();

@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useAlbumSpreads, useAlbumSettings, useAlbumId, useAddSpreads, useDeleteSpread, useDeletePages, useInsertPages } from '../states/albumStore';
+import { useAlbumStore, useAlbumSpreads, useAlbumSettings, useAlbumId, useAddSpreads, useDeleteSpread, useDeletePages, useInsertPages } from '../states/albumStore';
 import {
     useCurrentSpreadIndex, useSelectedPageSide, useSetCurrentSpreadIndex, useSetSelectedPageSide,
     useSelectedPages, useTogglePageSelection, useSetSelectedPages, useClearPageSelection,
     useClipboardPages, useClipboardMode, useSetClipboard, useClearClipboard,
     useInsertionPoint, useSetInsertionPoint, useClipboardType,
 } from '../states/uiStore';
-import { extractPages } from '../commands/spreadCommands';
+import { extractPages } from '../utils/albumPages';
 import { SpreadThumbnail } from './SpreadThumbnail';
 import { Spread } from '../types';
 import { PlusIcon } from './icons/PlusIcon';
@@ -243,7 +243,7 @@ export const PageNavigator: React.FC = () => {
                     if (remainingCount < 1) return;
                     preserveScroll(() => deletePages([...selectedPages]));
                     clearPageSelection();
-                    const newSpreadCount = Math.ceil(remainingCount / 2);
+                    const newSpreadCount = useAlbumStore.getState().album?.spreads.length ?? 1;
                     if (currentSpreadIndex >= newSpreadCount) {
                         setCurrentSpreadIndex(Math.max(0, newSpreadCount - 1));
                     }
@@ -277,7 +277,7 @@ export const PageNavigator: React.FC = () => {
 
                 preserveScroll(() => deletePages([...selectedPages]));
                 clearPageSelection();
-                const newSpreadCount = Math.ceil(remainingCount / 2);
+                const newSpreadCount = useAlbumStore.getState().album?.spreads.length ?? 1;
                 if (currentSpreadIndex >= newSpreadCount) {
                     setCurrentSpreadIndex(Math.max(0, newSpreadCount - 1));
                 }

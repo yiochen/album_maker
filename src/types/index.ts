@@ -44,7 +44,10 @@ export interface Spread {
   id: string; // ID of the spread (can be same as left page ID)
   versionId: string; // Unique ID for cache invalidation (UUID)
   elements: PageElement[];
+  /** Background of both pages, or of the left one if `rightBackground` is set. */
   background?: string;
+  /** Only set when the right page has another background, after pages were added or deleted. */
+  rightBackground?: string;
 }
 
 /**
