@@ -1,4 +1,4 @@
-import { hasRoomForPage, hasRoomForSpread, useAddSpreads, useAlbumStore, useDeletePages, useInsertBlankPage, useUndo } from '../../states/albumStore';
+import { hasRoomForPage, hasRoomForSpread, useAddSpreads, useAlbumStore, useDeletePages, useDeleteSpread, useInsertBlankPage, useUndo } from '../../states/albumStore';
 import { countFittedElements } from '../../utils/albumPages';
 import { showToast } from '../toastStore';
 import type { Insertion, PagePosition } from './viewLayout';
@@ -19,6 +19,7 @@ export const usePageActions = (position: PagePosition, goTo: (position: PagePosi
     const addSpreads = useAddSpreads();
     const insertBlankPage = useInsertBlankPage();
     const deletePages = useDeletePages();
+    const deleteSpread = useDeleteSpread();
     const undo = useUndo();
 
     /** Tells what happened, with an Undo that comes back to this page. */
@@ -50,5 +51,14 @@ export const usePageActions = (position: PagePosition, goTo: (position: PagePosi
         ));
     };
 
-    return { insert, deletePage };
+    const deleteOpenSpread = () => {
+        const { spreadIndex } = position;
+        const spread = getAlbum()?.spreads[spreadIndex];
+        if (!spread) return;
+        run(() => deleteSpread(spread.id), `Spread ${spreadIndex + 1} deleted`, () => (
+            { spreadIndex: Math.min(spreadIndex, (getAlbum()?.spreads.length ?? 1) - 1), side: 'left' }
+        ));
+    };
+
+    return { insert, deletePage, deleteOpenSpread };
 };

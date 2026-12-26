@@ -332,6 +332,7 @@ export const SpreadPage: React.FC = () => {
                     position={{ spreadIndex, side }}
                     onInsert={pageActions.insert}
                     onDeletePage={pageActions.deletePage}
+                    onDeleteSpread={pageActions.deleteOpenSpread}
                     onClose={closeSheet}
                 />
             )}

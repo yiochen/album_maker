@@ -10,11 +10,12 @@ interface PagesSheetProps {
     position: PagePosition;
     onInsert: (insertion: Insertion) => void;
     onDeletePage: (pageIndex: number) => void;
+    onDeleteSpread: () => void;
     onClose: () => void;
 }
 
-/** The same as holding while swiping, for those who don't know about it, and deleting the page. */
-export const PagesSheet: React.FC<PagesSheetProps> = ({ spreads, position, onInsert, onDeletePage, onClose }) => {
+/** The same as holding while swiping, for those who don't know about it, and deleting the page or spread. */
+export const PagesSheet: React.FC<PagesSheetProps> = ({ spreads, position, onInsert, onDeletePage, onDeleteSpread, onClose }) => {
     const { spreadIndex, side } = position;
     const pageIndex = spreadIndex * 2 + (side === 'left' ? 0 : 1);
     const insertions: { id: string; label: string; insertion: Insertion }[] = [
@@ -53,6 +54,18 @@ export const PagesSheet: React.FC<PagesSheetProps> = ({ spreads, position, onIns
                     data-testid="mobile-pages-delete"
                 >
                     Delete this page
+                </button>
+                <button
+                    type="button"
+                    className="destructive"
+                    disabled={spreads.length <= 1}
+                    onClick={() => {
+                        onClose();
+                        onDeleteSpread();
+                    }}
+                    data-testid="mobile-pages-delete-spread"
+                >
+                    Delete this spread
                 </button>
             </div>
             <p className="m-hint">

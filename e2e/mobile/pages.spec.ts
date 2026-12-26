@@ -135,6 +135,30 @@ test.describe('Adding and deleting pages on a phone', () => {
     await expect(page.getByTestId('mobile-spread-view')).toBeVisible();
   });
 
+  test('the Pages sheet deletes the spread, but never the last one', async ({ mobilePage: page }) => {
+    await makePage(page, [0], 'one-image-full-bleed');
+    const assetIds = await getAssetIds(page);
+    await page.getByTestId('mobile-tool-pages').tap();
+    await page.getByTestId('mobile-pages-delete-spread').tap();
+    await expect(page.getByTestId('mobile-toast')).toContainText('Spread 1 deleted');
+    await expect(spreadTitle(page)).toHaveText('Spread 1 of 1');
+    await expect.poll(() => getAssetIds(page)).toEqual([]);
+    await page.getByTestId('mobile-tool-pages').tap();
+    await expect(page.getByTestId('mobile-pages-delete-spread')).toBeDisabled();
+    await page.getByTestId('mobile-pages-sheet-close').tap();
+    await page.getByTestId('mobile-undo').tap();
+    // The open spread stays open, behind the one that is back.
+    await expect(spreadTitle(page)).toHaveText('Spread 2 of 2');
+
+    // Deleting the last spread goes to the one before, and Undo in the message comes back.
+    await page.getByTestId('mobile-tool-pages').tap();
+    await page.getByTestId('mobile-pages-delete-spread').tap();
+    await expect(spreadTitle(page)).toHaveText('Spread 1 of 1');
+    await expect.poll(() => getAssetIds(page)).toEqual(assetIds);
+    await page.getByTestId('mobile-toast-action').tap();
+    await expect(spreadTitle(page)).toHaveText('Spread 2 of 2');
+  });
+
   test('pages keep their own background', async ({ mobilePage: page }) => {
     await makePage(page, [0], 'one-image-full-bleed');
     await page.getByTestId('mobile-tool-style').tap();
