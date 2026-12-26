@@ -22,7 +22,8 @@ export interface GooglePhotosImportedAsset {
     mimeType: string;
     width?: number;
     height?: number;
-    createdAt: number;
+    /** When it was taken, if known. */
+    createdAt?: number;
     thumbnailWidth: number;
     thumbnailHeight: number;
 }

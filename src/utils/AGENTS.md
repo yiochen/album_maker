@@ -35,6 +35,11 @@ The application uses two specialized renderers that share a common visual logic:
 - Chinese fonts (`isLargeFont`) have megabytes. Never load them just to list them: show their labels with `getLabelFontFamily`.
 - `fonts/README.md` says how to add or update a font.
 
+### Photo Dates (`photoDate.ts`)
+The album option `settings.showPhotoDates` prints the day a photo was taken in its corner. Both renderers call `drawPhotoDate`, which only uses physical sizes, so the date never scales with a photo or its crop.
+- Elements keep the day as `content.takenOn`, set with `getTakenOn` when a photo is placed, because exports get no image pool and the server is in another time zone.
+- `PoolImage.createdAt` can be the time of an import. Use `getTakenOn`, which leaves out dates that are not known.
+
 ### Text Style Utilities (`textStyleUtils.ts`)
 Converts between our `TextRun[]` data model and Fabric.js's per-character style format.
 - **`runsToFabricStyles`**: TextRun[] → Fabric format (for React→Fabric sync).

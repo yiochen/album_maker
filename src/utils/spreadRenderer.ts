@@ -10,6 +10,7 @@ import { getRectCenter } from './rotatedBounds';
 import { resolveElementShadow } from './shadowPresets';
 import { applyElementShadowToContext, renderRectElementShadow } from './shadowRendering';
 import { getTextFaces, type FontFaceFile } from './fonts';
+import { drawPhotoDate, getDateInsets, getPhotoDate, PHOTO_DATE_FACE } from './photoDate';
 
 /** The photo exists, but its bytes can't be loaded right now. Trying again later can help. */
 export class ImageUnavailableError extends Error {}
@@ -270,6 +271,7 @@ export async function drawSpread(
     }
 
     const faces = spread.elements.flatMap((element) => (isTextElement(element) ? getTextFaces(element.content) : []));
+    if (settings.showPhotoDates) faces.push(PHOTO_DATE_FACE);
     await platform.loadFonts(faces);
 
     const images = createImageQueue(spread.elements, ppi, platform);
@@ -388,6 +390,13 @@ export async function drawSpread(
                 ctx.drawImage(bitmap.source, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
 
                 ctx.restore();
+
+                const date = getPhotoDate(settings, element.content);
+                if (date) {
+                    const photo = computeInsetRect(box, borderWidthPx);
+                    const insets = getDateInsets(photo, { width: spreadWidthPx, height: pageHeightPx }, element.rotation, ppi);
+                    drawPhotoDate(ctx, date, innerBox, insets, ppi, platform.getFont);
+                }
             });
         } catch (error) {
             errors.push(error);

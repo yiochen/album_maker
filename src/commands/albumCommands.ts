@@ -52,7 +52,8 @@ export class SetSettingsCommand implements Command<Album> {
     execute(state: Album): Album {
         const needsSpreadRebuild = this.updates.pageWidth !== undefined ||
             this.updates.pageHeight !== undefined ||
-            this.updates.isSquare !== undefined;
+            this.updates.isSquare !== undefined ||
+            this.updates.showPhotoDates !== undefined;
 
         return {
             ...state,

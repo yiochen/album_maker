@@ -47,7 +47,6 @@ const importItem = async (
         request.thumbnailMaxWidth,
         request.thumbnailMaxHeight,
     );
-    const createdAt = item.createdAt ?? Date.now();
 
     // The Asset ID comes from the original's bytes, so the original has to be fetched first.
     const original = await fetchBlob(`${item.baseUrl}=d`, request.accessToken, item.mimeType);
@@ -70,7 +69,7 @@ const importItem = async (
             height: item.height,
             sourceId: 'google-photos',
             sourceImageId: item.sourceImageId,
-            createdAt,
+            createdAt: item.createdAt ?? Date.now(),
         });
     }
 
@@ -81,7 +80,7 @@ const importItem = async (
         mimeType: item.mimeType,
         width: item.width,
         height: item.height,
-        createdAt,
+        createdAt: item.createdAt,
         thumbnailWidth: thumbnailSize.width,
         thumbnailHeight: thumbnailSize.height,
     };

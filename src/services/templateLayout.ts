@@ -14,6 +14,7 @@ import type {
   Alignment,
 } from '../types';
 import { isImageElement, isTextElement } from '../types';
+import { getTakenOn } from '../utils/photoDate';
 import { resolveFontFamily } from '../utils/fonts';
 
 interface LayoutRect {
@@ -198,6 +199,7 @@ function templateContentToElement(
         assetId: boundImage?.assetId ?? null,
         originalWidth: boundImage?.width,
         originalHeight: boundImage?.height,
+        takenOn: boundImage && getTakenOn(boundImage),
         sourceId: boundImage?.sourceId ?? 'placeholder',
         sourceImageId: boundImage?.sourceImageId ?? `placeholder-${Date.now()}-${crypto.randomUUID()}`,
         contentTransform: {
@@ -424,6 +426,7 @@ export function createImageContent(image: PoolImage): ImageContent {
     border: { widthPt: 0, color: '#ffffff' },
     originalWidth: image.width,
     originalHeight: image.height,
+    takenOn: getTakenOn(image),
     sourceId: image.sourceId,
     sourceImageId: image.sourceImageId,
     contentTransform: { zoom: 1, panX: 0.5, panY: 0.5 },
