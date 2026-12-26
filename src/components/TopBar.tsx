@@ -18,6 +18,9 @@ interface TopBarProps {
   onExport: () => void;
   /** Undefined without a server, which sharing needs. */
   onShare?: () => void;
+  /** Undefined while nobody has left comments. */
+  onComments?: () => void;
+  openCommentCount: number;
   onSettingsClick: () => void;
   onAddImage: () => void;
   onAddText: () => void;
@@ -34,6 +37,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   canRedo,
   onExport,
   onShare,
+  onComments,
+  openCommentCount,
   onSettingsClick,
   onAddImage,
   onAddText,
@@ -103,6 +108,12 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       <div className="toolbar-right">
+        {onComments && (
+          <button className="btn btn-secondary" onClick={onComments} data-testid="comments-button">
+            💬 {openCommentCount}
+            <span className="sr-only">open comments</span>
+          </button>
+        )}
         {onShare && (
           <button className="btn btn-secondary" onClick={onShare} data-testid="share-album-button">
             <ShareIcon width="16" height="16" />

@@ -1,6 +1,7 @@
 import React from 'react';
 import { usePhotoDates } from '../../hooks/usePhotoDates';
 import { isServerConfigured } from '../../services/sync/supabaseClient';
+import { useHasComments, useOpenCommentCount } from '../../states/commentStore';
 import { useAccount } from '../../states/syncStore';
 import type { Album } from '../../types';
 import { BottomSheet } from '../components/BottomSheet';
@@ -8,6 +9,7 @@ import { BottomSheet } from '../components/BottomSheet';
 interface AlbumMenuSheetProps {
     album: Album;
     onShare: () => void;
+    onShowComments: () => void;
     onExport: () => void;
     onChangeSize: () => void;
     onShowAccount: () => void;
@@ -18,6 +20,7 @@ interface AlbumMenuSheetProps {
 export const AlbumMenuSheet: React.FC<AlbumMenuSheetProps> = ({
     album,
     onShare,
+    onShowComments,
     onExport,
     onChangeSize,
     onShowAccount,
@@ -25,6 +28,8 @@ export const AlbumMenuSheet: React.FC<AlbumMenuSheetProps> = ({
 }) => {
     const account = useAccount();
     const photoDates = usePhotoDates();
+    const hasComments = useHasComments();
+    const openCommentCount = useOpenCommentCount();
     const { pageWidth, pageHeight, unit } = album.settings;
     const closeAnd = (action: () => void) => () => {
         onClose();
@@ -38,6 +43,12 @@ export const AlbumMenuSheet: React.FC<AlbumMenuSheetProps> = ({
                 {isServerConfigured && (
                     <button type="button" onClick={closeAnd(onShare)} data-testid="mobile-share">
                         Share a view-only link
+                    </button>
+                )}
+                {hasComments && (
+                    <button type="button" onClick={closeAnd(onShowComments)} data-testid="mobile-comments">
+                        Comments
+                        <span>{openCommentCount} open</span>
                     </button>
                 )}
                 <button type="button" onClick={closeAnd(onExport)} data-testid="mobile-export">
