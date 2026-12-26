@@ -99,6 +99,13 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({ albumId, albumName, on
             );
         }
         if (account.isEnabled === false) return <p>This account can’t share albums.</p>;
+        if (isEnabled && syncStatus === 'local' && !code) {
+            return (
+                <p data-testid="share-local">
+                    This album is only on this device, because it was made before you signed in. Upload it in the account settings first, then you can share it.
+                </p>
+            );
+        }
         if (!code) {
             return (
                 <>

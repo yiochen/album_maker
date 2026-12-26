@@ -194,6 +194,14 @@ test('swiping, turning the phone, and photos on the shared pages', async ({ user
 
 test('sharing an album from the menu on a phone', async ({ user, openDevice }) => {
   const { page } = await openDevice(user, devices['Pixel 7']);
+  // The album from before signing in is not on the server.
+  await expectStatus(page, 'local');
+  await page.getByTestId('mobile-menu').tap();
+  await page.getByTestId('mobile-share').tap();
+  await expect(page.getByTestId('share-local')).toBeVisible();
+  await page.getByTestId('modal-close').tap();
+
+  await createAlbum(page, 'Holiday');
   await expectStatus(page, 'synced');
   await page.getByTestId('mobile-menu').tap();
   await expect(page.getByTestId('mobile-account')).toContainText(user.email);
