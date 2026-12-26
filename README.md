@@ -11,7 +11,7 @@ A web-based photo album editor with a Google Slides-like interface. Create beaut
 
 ## Features
 
-- 📸 **Multi-source Import** - Google Photos, dummy test images, or add your own
+- 📸 **Multi-source Import** - Google Photos or your own files
 - 📁 **Multi-album Support** - Create, switch, and manage multiple albums, and restore deleted ones for 30 days
 - 🎨 **7 Page Templates** - Full page, square, portrait, landscape, polaroid, grids
 - 🖱️ **Drag & Drop** - Place and resize images on the canvas

@@ -29,7 +29,7 @@ async function createPhoto(page: Page, width: number, height: number, accent = '
 
 /** PNG whose red and green channels encode x and y, so any shift, stretch or turn changes the samples. */
 async function createGradientPhoto(page: Page): Promise<number[]> {
-  await page.goto('/vite.svg');
+  await page.goto('/favicon.svg');
   return page.evaluate(async () => {
     const canvas = new OffscreenCanvas(1200, 800);
     const ctx = canvas.getContext('2d')!;
@@ -83,7 +83,7 @@ async function seedOldDatabase(
   uploads: Array<{ id: string; bytes?: number[]; previewBytes?: number[]; filename: string }>,
   albums: Array<Json & { id: string; name: string }>,
 ): Promise<void> {
-  await page.goto('/vite.svg');
+  await page.goto('/favicon.svg');
   await page.evaluate(async ({ name, uploads, albums }) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(name, 10);
@@ -298,7 +298,7 @@ test.describe('Assets', () => {
   });
 
   test('migrates an old URL-based database once and keeps every image', async ({ page }) => {
-    await page.goto('/vite.svg');
+    await page.goto('/favicon.svg');
     const photo = Array.from(await createPhoto(page, 1200, 800));
     const other = Array.from(await createPhoto(page, 1200, 800, '#ff00ff'));
     const crop = { contentTransform: CROP };
@@ -365,7 +365,7 @@ test.describe('Assets', () => {
   });
 
   test('keeps an upload it cannot read, and still opens the album', async ({ page }) => {
-    await page.goto('/vite.svg');
+    await page.goto('/favicon.svg');
     const photo = Array.from(await createPhoto(page, 1200, 800));
     await seedOldDatabase(page, [{ id: 'upload-a', bytes: photo, filename: 'a.png' }], [
       oldAlbum('current', [
@@ -430,7 +430,7 @@ test.describe('Assets', () => {
   });
 
   test('imports an old JSON-only export when its images are on this device', async ({ page }) => {
-    await page.goto('/vite.svg');
+    await page.goto('/favicon.svg');
     const photo = Array.from(await createPhoto(page, 1200, 800));
     const album = oldAlbum('current', [
       oldElement('one', [0.1, 0.1, 0.4, 0.4], { ...oldUrls('upload-a'), sourceId: 'uploaded', sourceImageId: 'a.png' }),

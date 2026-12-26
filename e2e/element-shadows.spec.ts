@@ -396,7 +396,7 @@ test.describe('Element Shadows', () => {
     await openNonImagePanel(appPage, 'shapes');
     await appPage.getByTestId('shape-preset-rectangle').click();
     await appPage.waitForTimeout(100);
-    await appPage.goto('/vite.svg');
+    await appPage.goto('/favicon.svg');
     await replaceStoredShadowPreset(appPage, 'future-soft');
 
     await appPage.goto('/');

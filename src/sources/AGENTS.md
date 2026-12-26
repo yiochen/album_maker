@@ -7,7 +7,7 @@ Manages integration with external image providers (e.g., Google Photos, local fi
 - **`PhotoSource` Interface**: Defined in `types.ts`. All sources must implement this interface to provide authentication and fetching. Every `SourceImage` and `PoolImage` carries an `assetId`, never a URL.
 - **Registry**: `index.ts` maintains a registry of available sources. New sources must be registered here to be accessible in the UI.
 - **Current Providers**:
-  - `dummy-colors`: deterministic local test images. Their `dummy-<hex>-<w>x<h>` IDs describe the image, and the service worker generates the bytes, so nothing is stored.
+  - `dummy-colors`: deterministic local test images. Not offered in production (`VITE_HAS_DUMMY_SOURCE` in `vite.config.ts`). Their `dummy-<hex>-<w>x<h>` IDs describe the image, and the service worker generates the bytes, so nothing is stored.
   - `uploaded`: lists assets the user uploaded from IndexedDB.
   - `google-photos`: remote provider via Google Photos API. For synced albums the server imports them (`src/services/sync/googleImport.ts`). Otherwise a worker downloads the originals and stores them as assets; each photo is reported once it is fully saved.
 
