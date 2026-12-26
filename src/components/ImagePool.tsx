@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { PoolImage } from '../types';
 import { getAllSources } from '../sources';
+import { sortUnusedFirst } from '../utils/poolOrder';
 import { useImageImport } from '../hooks/useImageImport';
 import { useImageUpload } from '../hooks/useImageUpload';
 import { GoogleImportStatus } from './GoogleImportStatus';
@@ -60,6 +61,7 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
     const errorMessage = uploadErrorMessage ?? importErrorMessage;
     const hasUploadError = !!uploadErrorMessage;
     const hasImportError = !!importErrorMessage;
+    const sortedImages = React.useMemo(() => sortUnusedFirst(images, usedImageKeys ?? new Set()), [images, usedImageKeys]);
     const selectedImageIdSet = new Set(selectedImageIds);
 
     const handleImportClick = () => {
@@ -198,7 +200,7 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
                     </div>
                 ) : (
                     <div className="image-masonry" data-testid="image-grid">
-                        {images.map(image => (
+                        {sortedImages.map(image => (
                             <DraggablePoolImage
                                 key={image.id}
                                 image={image}

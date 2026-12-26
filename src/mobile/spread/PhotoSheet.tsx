@@ -10,6 +10,7 @@ import { useImageVersion } from '../../states/syncStore';
 import type { AlbumSettings, ImagePageElement, PoolImage } from '../../types';
 import { assetUrl } from '../../utils/assets';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
+import { sortUnusedFirst } from '../../utils/poolOrder';
 import { GoogleImportStatus } from '../../components/GoogleImportStatus';
 import { PhotoUploadStatus } from '../../components/PhotoUploadStatus';
 import { BottomSheet } from '../components/BottomSheet';
@@ -56,7 +57,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     const [isChoosingLayout, setIsChoosingLayout] = useState(false);
 
     const isUsed = (image: PoolImage) => usedImageKeys.has(`${image.sourceId}/${image.sourceImageId}`);
-    const visible = showUnusedOnly ? pool.filter((image) => !isUsed(image)) : pool;
+    const visible = showUnusedOnly ? pool.filter((image) => !isUsed(image)) : sortUnusedFirst(pool, usedImageKeys);
     const picked = useMemo(() => {
         const byId = new Map(pool.map((image) => [image.id, image]));
         return pickedIds.flatMap((id) => byId.get(id) ?? []);

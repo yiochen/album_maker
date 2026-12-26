@@ -107,8 +107,9 @@ test.describe('Mobile photos and layouts', () => {
     await page.getByTestId('mobile-layout-sheet-close').tap();
 
     await page.getByTestId('mobile-tool-photos').tap();
+    // The photo that is used already is last.
+    await page.getByTestId('mobile-photo').nth(0).tap();
     await page.getByTestId('mobile-photo').nth(1).tap();
-    await page.getByTestId('mobile-photo').nth(2).tap();
     await expect(page.getByTestId('mobile-fill-empty')).toHaveText('Fill 3 empty');
     await page.getByTestId('mobile-fill-empty').tap();
     await expect.poll(() => getAssetIds(page)).toEqual([
@@ -116,12 +117,16 @@ test.describe('Mobile photos and layouts', () => {
     ]);
   });
 
-  test('marks used photos and can hide them', async ({ mobilePage: page }) => {
-    await makePage(page, [0], 'one-image-full-bleed');
+  test('shows used photos last, marks them and can hide them', async ({ mobilePage: page }) => {
+    await makePage(page, [1], 'one-image-full-bleed');
     await page.getByTestId('mobile-tool-photos').tap();
     const photos = page.getByTestId('mobile-photo');
-    await expect(photos.first()).toContainText('Used');
-    const count = await photos.count();
+    await expect(photos.last()).toContainText('Used');
+    await expect(photos.filter({ hasText: 'Used' })).toHaveCount(1);
+    const names = await photos.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label')));
+    expect(names.slice(0, 2)).toEqual(['EF4444_4032x3024.png', 'EF4444_5472x3648.png']);
+    expect(names.at(-1)).toBe('EF4444_6000x4000.png');
+    const count = names.length;
     await page.getByTestId('mobile-unused-only').tap();
     await expect(photos).toHaveCount(count - 1);
   });

@@ -13,7 +13,8 @@ const sources: Map<string, PhotoSource> = new Map();
 
 // Register built-in sources
 sources.set(googlePhotosSource.id, googlePhotosSource);
-sources.set(dummyColorsSource.id, dummyColorsSource);
+// Only for development and tests. Albums that have such photos still show them everywhere.
+if (import.meta.env.VITE_HAS_DUMMY_SOURCE) sources.set(dummyColorsSource.id, dummyColorsSource);
 sources.set(uploadPhotoSource.id, uploadPhotoSource);
 
 // Get a source by ID

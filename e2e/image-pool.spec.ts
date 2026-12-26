@@ -106,28 +106,36 @@ test.describe('Image Pool', () => {
   test.describe('Used State', () => {
     test('marks a pool image as used after dragging it onto canvas', async ({ appPage }) => {
       await importDummyImages(appPage);
-      const firstPoolImage = appPage.getByTestId('pool-image').first();
+      const poolImages = appPage.getByTestId('pool-image');
+      const firstName = await poolImages.first().getByRole('img').getAttribute('alt');
 
-      await expect(firstPoolImage).toHaveAttribute('data-used', 'false');
+      await expect(poolImages.first()).toHaveAttribute('data-used', 'false');
       await dragFirstPoolImageToCanvas(appPage);
 
-      await expect(firstPoolImage).toHaveAttribute('data-used', 'true');
-      await expect(firstPoolImage.getByText('Used')).toBeVisible();
+      // Used photos come last.
+      await expect(poolImages.last()).toHaveAttribute('data-used', 'true');
+      await expect(poolImages.last().getByText('Used')).toBeVisible();
+      await expect(poolImages.last().getByRole('img')).toHaveAttribute('alt', firstName!);
+      await expect(poolImages.first()).toHaveAttribute('data-used', 'false');
     });
 
     test('used marker clears when the placed image element is deleted', async ({ appPage }) => {
       await importDummyImages(appPage);
       const firstPoolImage = appPage.getByTestId('pool-image').first();
 
+      const usedImages = appPage.locator('[data-testid="pool-image"][data-used="true"]');
+      const firstName = await firstPoolImage.getByRole('img').getAttribute('alt');
+
       await dragFirstPoolImageToCanvas(appPage);
-      await expect(firstPoolImage).toHaveAttribute('data-used', 'true');
+      await expect(usedImages).toHaveCount(1);
 
       await selectFirstCanvasObject(appPage);
       await appPage.evaluate(() => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
       });
 
-      await expect(firstPoolImage).toHaveAttribute('data-used', 'false');
+      await expect(usedImages).toHaveCount(0);
+      await expect(firstPoolImage.getByRole('img')).toHaveAttribute('alt', firstName!);
     });
   });
 

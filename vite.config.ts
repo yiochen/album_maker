@@ -45,7 +45,13 @@ function serviceWorkerPlugin(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  define: {
+    // The dev server, which the tests use too, and Netlify's previews and test site.
+    'import.meta.env.VITE_HAS_DUMMY_SOURCE': JSON.stringify(
+      command === 'serve' || ['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT ?? ''),
+    ),
+  },
   plugins: [react(), serviceWorkerPlugin()],
   css: {
     devSourcemap: true,
@@ -59,4 +65,4 @@ export default defineConfig({
     // Set by scripts/test-server.mjs. In development, `netlify dev` serves the functions.
     proxy: process.env.TEST_FUNCTIONS_URL ? { '/.netlify/functions': process.env.TEST_FUNCTIONS_URL } : undefined,
   },
-})
+}))
