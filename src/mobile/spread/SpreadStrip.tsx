@@ -227,6 +227,7 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                             data-testid={isCurrent ? 'mobile-current-spread' : undefined}
                         >
                             <SpreadCanvas spread={isCurrent && shownSpread ? shownSpread : spread} settings={settings} displayWidth={spreadWidth} />
+                            <div className="book-fold" />
                             {SIDES.map((side) => {
                                 const isFocused = isWholeSpread || (isCurrent && side === position.side);
                                 return (

@@ -114,6 +114,7 @@ const AlbumView: React.FC<AlbumViewProps> = ({ album, loadPhoto }) => {
                                     label={`Pages ${index * 2 + 1} and ${index * 2 + 2}`}
                                 />
                             )}
+                            <div className="book-fold" />
                             {/* Where swiping stops */}
                             {isPageView ? <><i /><i /></> : <i />}
                         </div>
