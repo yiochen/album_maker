@@ -191,3 +191,14 @@ test('swiping, turning the phone, and photos on the shared pages', async ({ user
   await expect(visitor.getByTestId('shared-spread-canvas')).toHaveCount(3);
   await visitor.context().close();
 });
+
+test('sharing an album from the menu on a phone', async ({ user, openDevice }) => {
+  const { page } = await openDevice(user, devices['Pixel 7']);
+  await expectStatus(page, 'synced');
+  await page.getByTestId('mobile-menu').tap();
+  await expect(page.getByTestId('mobile-account')).toContainText(user.email);
+  await page.getByTestId('mobile-share').tap();
+  await expect(page.getByTestId('mobile-menu-sheet')).toHaveCount(0);
+  await page.getByTestId('share-create').tap();
+  await expect(page.getByTestId('share-link')).toHaveValue(/\/share#[\w-]{24}$/);
+});

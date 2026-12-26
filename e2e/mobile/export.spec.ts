@@ -7,6 +7,7 @@ test.describe('Mobile export', () => {
   test.beforeEach(async ({ mobilePage: page }) => {
     await makePage(page, [0, 1], 'two-image-full-bleed-vertical');
     await page.getByTestId('mobile-back').tap();
+    await page.getByTestId('mobile-menu').tap();
     await page.getByTestId('mobile-export').tap();
   });
 

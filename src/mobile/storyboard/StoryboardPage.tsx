@@ -5,9 +5,7 @@ import { AlbumSelector } from '../../components/AlbumSelector';
 import { ShareDialog } from '../../components/ShareDialog';
 import { SyncStatus } from '../../components/SyncStatus';
 import { PlusIcon } from '../../components/icons/PlusIcon';
-import { ShareIcon } from '../../components/icons/ShareIcon';
 import { useAlbumLifecycle } from '../../hooks/useAlbumLifecycle';
-import { isServerConfigured } from '../../services/sync/supabaseClient';
 import { getPhotosOnSide, type PageSide } from '../../services/templateLayout';
 import { useAddSpreads, useAlbum, useAlbumStore, useHasRoomForSpread, useSetName } from '../../states/albumStore';
 import { useSetSelectedPageSide } from '../../states/uiStore';
@@ -15,7 +13,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { HistoryButtons } from '../components/HistoryButtons';
 import { MoreIcon } from '../components/icons';
 import type { SpreadPageState } from '../spread/SpreadPage';
-import { usePhotoDates } from '../../hooks/usePhotoDates';
+import { AlbumMenuSheet } from './AlbumMenuSheet';
 import { PageSizeSheet } from './PageSizeSheet';
 import { SpreadActionSheet } from './SpreadActionSheet';
 import { SpreadCard } from './SpreadCard';
@@ -58,16 +56,17 @@ export const StoryboardPage: React.FC = () => {
         const added = useAlbumStore.getState().album?.spreads.at(-1);
         if (added) open(added.id, 'left');
     };
-    const photoDates = usePhotoDates();
     const [isSizeOpen, setIsSizeOpen] = useState(false);
     const [isShareOpen, setIsShareOpen] = useState(false);
     const closeShare = useCallback(() => setIsShareOpen(false), []);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const closeMenu = useCallback(() => setIsMenuOpen(false), []);
+    const [isAccountOpen, setIsAccountOpen] = useState(false);
+    const closeAccount = useCallback(() => setIsAccountOpen(false), []);
     const closeActions = useCallback(() => setActionSpreadId(null), []);
 
     if (!album) return null;
-    const { pageWidth, pageHeight, unit } = album.settings;
+    const { pageWidth, pageHeight } = album.settings;
 
     return (
         <div className="m-screen" data-testid="mobile-storyboard">
@@ -87,23 +86,12 @@ export const StoryboardPage: React.FC = () => {
                 <button
                     type="button"
                     className="m-icon-button"
-                    onClick={() => navigate('/export')}
-                    aria-label="Export pages"
-                    data-testid="mobile-export"
+                    onClick={() => setIsMenuOpen(true)}
+                    aria-label="Menu"
+                    data-testid="mobile-menu"
                 >
-                    <ShareIcon width="20" height="20" />
+                    <MoreIcon />
                 </button>
-                {isServerConfigured && (
-                    <button
-                        type="button"
-                        className="m-icon-button"
-                        onClick={() => setIsMenuOpen(true)}
-                        aria-label="Account"
-                        data-testid="mobile-menu"
-                    >
-                        <MoreIcon />
-                    </button>
-                )}
             </header>
             <main className="m-scroll">
                 <button type="button" className="m-start" onClick={startFromPhotos} data-testid="mobile-start-from-photos">
@@ -113,35 +101,6 @@ export const StoryboardPage: React.FC = () => {
                     </span>
                     <span className="m-button">Pick</span>
                 </button>
-                <button
-                    type="button"
-                    className="m-album-info"
-                    onClick={() => setIsSizeOpen(true)}
-                    data-testid="mobile-album-info"
-                >
-                    {pageWidth} × {pageHeight} {unit} · {album.spreads.length * 2} pages
-                    <span>Change size</span>
-                </button>
-                <button
-                    type="button"
-                    role="switch"
-                    aria-checked={photoDates.isOn}
-                    className="m-album-info"
-                    onClick={() => photoDates.setIsOn(!photoDates.isOn)}
-                    data-testid="mobile-photo-dates"
-                >
-                    Print the date on photos
-                    <span>{photoDates.isOn ? 'On' : 'Off'}</span>
-                </button>
-                {photoDates.isOn && photoDates.undatedHint && (
-                    <p className="m-hint" data-testid="mobile-photo-dates-hint">{photoDates.undatedHint}</p>
-                )}
-                {isServerConfigured && (
-                    <button type="button" className="m-album-info" onClick={() => setIsShareOpen(true)} data-testid="mobile-share">
-                        Show the album to someone
-                        <span>Share link</span>
-                    </button>
-                )}
                 <ul className="m-storyboard">
                     {album.spreads.map((spread, index) => (
                         <SpreadCard
@@ -178,7 +137,17 @@ export const StoryboardPage: React.FC = () => {
             )}
             {isShareOpen && <ShareDialog albumId={album.id} albumName={album.name} onClose={closeShare} />}
             {isMenuOpen && (
-                <BottomSheet title="Account" onClose={closeMenu} testId="mobile-account-sheet">
+                <AlbumMenuSheet
+                    album={album}
+                    onShare={() => setIsShareOpen(true)}
+                    onExport={() => navigate('/export')}
+                    onChangeSize={() => setIsSizeOpen(true)}
+                    onShowAccount={() => setIsAccountOpen(true)}
+                    onClose={closeMenu}
+                />
+            )}
+            {isAccountOpen && (
+                <BottomSheet title="Account" onClose={closeAccount} testId="mobile-account-sheet">
                     <AccountPanel />
                 </BottomSheet>
             )}

@@ -3,9 +3,11 @@ import { expect, reloadAfterSave, test } from './fixtures';
 
 test('dates on photos can be turned on, and stay on', async ({ mobilePage: page }) => {
   const toggle = page.getByTestId('mobile-photo-dates');
+  await page.getByTestId('mobile-menu').tap();
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await toggle.tap();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('mobile-menu-sheet-close').tap();
 
   const buffer = await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#3a6ea5' } })
     .withExif({ IFD2: { DateTimeOriginal: '2026:07:04 23:30:00' } }).jpeg().toBuffer();
@@ -23,6 +25,7 @@ test('dates on photos can be turned on, and stay on', async ({ mobilePage: page 
 
   await reloadAfterSave(page, '"takenOn":"2026-07-04"');
   await page.goto('/');
+  await page.getByTestId('mobile-menu').tap();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('mobile-photo-dates-hint')).toHaveCount(0);
   if (process.env.SHOT) {

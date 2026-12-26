@@ -1,0 +1,78 @@
+import React from 'react';
+import { usePhotoDates } from '../../hooks/usePhotoDates';
+import { isServerConfigured } from '../../services/sync/supabaseClient';
+import { useAccount } from '../../states/syncStore';
+import type { Album } from '../../types';
+import { BottomSheet } from '../components/BottomSheet';
+
+interface AlbumMenuSheetProps {
+    album: Album;
+    onShare: () => void;
+    onExport: () => void;
+    onChangeSize: () => void;
+    onShowAccount: () => void;
+    onClose: () => void;
+}
+
+/** Everything about the album as a whole, and the account. Choices that open something close the menu first. */
+export const AlbumMenuSheet: React.FC<AlbumMenuSheetProps> = ({
+    album,
+    onShare,
+    onExport,
+    onChangeSize,
+    onShowAccount,
+    onClose,
+}) => {
+    const account = useAccount();
+    const photoDates = usePhotoDates();
+    const { pageWidth, pageHeight, unit } = album.settings;
+    const closeAnd = (action: () => void) => () => {
+        onClose();
+        action();
+    };
+
+    return (
+        <BottomSheet title="Menu" subtitle={`${album.name} · ${album.spreads.length * 2} pages`} onClose={onClose} testId="mobile-menu-sheet">
+            <section className="m-menu-group" aria-label="Share and print">
+                <h3>Share and print</h3>
+                {isServerConfigured && (
+                    <button type="button" onClick={closeAnd(onShare)} data-testid="mobile-share">
+                        Share a view-only link
+                    </button>
+                )}
+                <button type="button" onClick={closeAnd(onExport)} data-testid="mobile-export">
+                    Export for printing
+                </button>
+            </section>
+            <section className="m-menu-group" aria-label="Album">
+                <h3>Album</h3>
+                <button type="button" onClick={closeAnd(onChangeSize)} data-testid="mobile-album-info">
+                    Page size
+                    <span>{pageWidth} × {pageHeight} {unit}</span>
+                </button>
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={photoDates.isOn}
+                    onClick={() => photoDates.setIsOn(!photoDates.isOn)}
+                    data-testid="mobile-photo-dates"
+                >
+                    Print the date on photos
+                    <span>{photoDates.isOn ? 'On' : 'Off'}</span>
+                </button>
+                {photoDates.isOn && photoDates.undatedHint && (
+                    <p className="m-hint" data-testid="mobile-photo-dates-hint">{photoDates.undatedHint}</p>
+                )}
+            </section>
+            {isServerConfigured && (
+                <section className="m-menu-group" aria-label="Account">
+                    <h3>Account</h3>
+                    <button type="button" onClick={closeAnd(onShowAccount)} data-testid="mobile-account">
+                        {account ? 'Sync and sign out' : 'Sign in and sync'}
+                        <span>{account?.email}</span>
+                    </button>
+                </section>
+            )}
+        </BottomSheet>
+    );
+};

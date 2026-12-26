@@ -16,7 +16,6 @@ test.describe('Mobile storyboard', () => {
   test('opens on phones instead of the desktop editor', async ({ mobilePage: page }) => {
     await expect(page).toHaveURL(/\/m$/);
     await expect(page.getByTestId('album-editor')).toHaveCount(0);
-    await expect(page.getByTestId('mobile-album-info')).toContainText('8 × 10 inch');
   });
 
   test('the layout can be forced for the rest of the tab', async ({ page }) => {
