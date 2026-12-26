@@ -14,6 +14,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { HistoryButtons } from '../components/HistoryButtons';
 import { MoreIcon } from '../components/icons';
 import type { SpreadPageState } from '../spread/SpreadPage';
+import { usePhotoDates } from '../../hooks/usePhotoDates';
 import { PageSizeSheet } from './PageSizeSheet';
 import { SpreadActionSheet } from './SpreadActionSheet';
 import { SpreadCard } from './SpreadCard';
@@ -56,6 +57,7 @@ export const StoryboardPage: React.FC = () => {
         const added = useAlbumStore.getState().album?.spreads.at(-1);
         if (added) open(added.id, 'left');
     };
+    const photoDates = usePhotoDates();
     const [isSizeOpen, setIsSizeOpen] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const closeMenu = useCallback(() => setIsMenuOpen(false), []);
@@ -117,6 +119,20 @@ export const StoryboardPage: React.FC = () => {
                     {pageWidth} × {pageHeight} {unit} · {album.spreads.length * 2} pages
                     <span>Change size</span>
                 </button>
+                <button
+                    type="button"
+                    role="switch"
+                    aria-checked={photoDates.isOn}
+                    className="m-album-info"
+                    onClick={() => photoDates.setIsOn(!photoDates.isOn)}
+                    data-testid="mobile-photo-dates"
+                >
+                    Print the date on photos
+                    <span>{photoDates.isOn ? 'On' : 'Off'}</span>
+                </button>
+                {photoDates.isOn && photoDates.undatedHint && (
+                    <p className="m-hint" data-testid="mobile-photo-dates-hint">{photoDates.undatedHint}</p>
+                )}
                 <ul className="m-storyboard">
                     {album.spreads.map((spread, index) => (
                         <SpreadCard

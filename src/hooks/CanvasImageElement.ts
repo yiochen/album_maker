@@ -1,6 +1,7 @@
 import * as fabric from 'fabric';
 import { APP_CONFIG } from '../config';
-import { DEFAULT_FONT } from '../utils/fonts';
+import { DEFAULT_FONT, getCanvasFont } from '../utils/fonts';
+import { drawPhotoDate, getDateInsets } from '../utils/photoDate';
 import type { ImageContent, ImagePageElement } from '../types';
 import { applyCoverTransform } from '../utils/imageUtils';
 import { computeNormalizedBoxFromObjectGeometry } from '../utils/boxLayout';
@@ -36,6 +37,9 @@ export class CanvasImageElement extends fabric.Group {
     private canvasZoomPercent: number;
     private currentInnerRect: { left: number; top: number; width: number; height: number; insetPx: number };
     public currentUrl: string = '';
+    /** The date in the corner, if the album shows them. */
+    public photoDate?: string;
+    private dateInsets = { right: 0, bottom: 0 };
 
     constructor(
         element: ImagePageElement,
@@ -273,6 +277,24 @@ export class CanvasImageElement extends fabric.Group {
             );
         }
         super.drawObject(ctx, forClipping, context);
+        if (!forClipping) this.drawDate(ctx);
+    }
+
+    private drawDate(ctx: CanvasRenderingContext2D) {
+        if (!this.photoDate || !this.innerImage.visible || !this.innerImage.getElement()) return;
+        const { left, top, width, height } = this.currentInnerRect;
+        const scaleX = this.scaleX || 1;
+        const scaleY = this.scaleY || 1;
+        ctx.save();
+        // While a handle is dragged the whole object is scaled, but the date must keep its size.
+        ctx.scale(1 / scaleX, 1 / scaleY);
+        drawPhotoDate(ctx as unknown as OffscreenCanvasRenderingContext2D, this.photoDate, {
+            left: (left - (this.width ?? 0) / 2) * scaleX,
+            top: (top - (this.height ?? 0) / 2) * scaleY,
+            width: width * scaleX,
+            height: height * scaleY,
+        }, this.dateInsets, APP_CONFIG.SCREEN_PPI, getCanvasFont);
+        ctx.restore();
     }
 
     /**
@@ -327,6 +349,9 @@ export class CanvasImageElement extends fabric.Group {
         });
 
         this.currentInnerRect = localInnerRect;
+        this.dateInsets = getDateInsets(
+            innerRect, { width: canvasWidth, height: canvasHeight }, this.pageElement.rotation, APP_CONFIG.SCREEN_PPI,
+        );
         this.imageViewport.dirty = true;
         this.dirty = true;
         this.updatePlaceholderLayout(localInnerRect.width, localInnerRect.height, localInnerRect.left, localInnerRect.top);

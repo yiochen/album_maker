@@ -68,6 +68,8 @@ interface TokenExchangeResponse {
 
 interface PickedMediaItem {
     id?: string;
+    /** When it was taken. */
+    createTime?: string;
     mediaFile?: {
         baseUrl?: string;
         filename?: string;
@@ -75,7 +77,6 @@ interface PickedMediaItem {
         mediaFileMetadata?: {
             width?: string;
             height?: string;
-            creationTime?: string;
         };
     };
 }
@@ -441,9 +442,7 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
                 height: mediaFile.mediaFileMetadata?.height
                     ? Number.parseInt(mediaFile.mediaFileMetadata.height, 10)
                     : undefined,
-                createdAt: mediaFile.mediaFileMetadata?.creationTime
-                    ? new Date(mediaFile.mediaFileMetadata.creationTime).getTime()
-                    : Date.now(),
+                createdAt: Date.parse(item.createTime ?? '') || undefined,
             } satisfies GooglePhotosImportItem];
         });
 

@@ -16,6 +16,7 @@ import { useSetSelectedElementId, useSetSelectedPageId, useSetEditingTextElement
 import { calculateThumbnailSize } from '../utils/assetSizes';
 import { APP_CONFIG } from '../config';
 import { getNewTextFont } from '../services/albumFont';
+import { getTakenOn } from '../utils/photoDate';
 import type { ShapePreset } from '../utils/shapePresets';
 import { normalizeShapeContent } from '../utils/shapeUtils';
 
@@ -72,6 +73,7 @@ export const useElementActions = () => {
                             assetId: image.assetId,
                             originalWidth: image.width,
                             originalHeight: image.height,
+                            takenOn: getTakenOn(image),
                             sourceId: image.sourceId,
                             sourceImageId: image.sourceImageId,
                             contentTransform: {
@@ -124,6 +126,7 @@ export const useElementActions = () => {
                     border: DEFAULT_IMAGE_BORDER,
                     originalWidth: image.width,
                     originalHeight: image.height,
+                    takenOn: getTakenOn(image),
                     sourceId: image.sourceId,
                     sourceImageId: image.sourceImageId,
                     contentTransform: {

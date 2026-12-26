@@ -14,6 +14,8 @@ export interface AlbumSettings {
   unit: Unit;
   isSquare: boolean;
   maxPages: number;
+  /** Prints the day each photo was taken in its corner. */
+  showPhotoDates?: boolean;
 }
 
 
@@ -61,6 +63,8 @@ export interface ImageContent {
   originalWidth?: number;
   /** Original source image height in pixels (full resolution). */
   originalHeight?: number;
+  /** The day the photo was taken as YYYY-MM-DD, if known. Kept even while the album does not show dates. */
+  takenOn?: string;
   /** Editor-only frame placeholder state. Placeholder image elements are skipped during export rendering. */
   isPlaceholder?: boolean;
   /** Identifies which photo source/provider this image came from (e.g., "google-photos", "dummy-colors") */

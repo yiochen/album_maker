@@ -1,5 +1,6 @@
 import React from 'react';
 import type { AlbumSettings, Unit } from '../types';
+import { usePhotoDates } from '../hooks/usePhotoDates';
 import { NumberInput } from './common/NumberInput';
 
 /**
@@ -23,6 +24,8 @@ export const AlbumSettingsPanel: React.FC<AlbumSettingsPanelProps> = ({
     onSettingsChange,
     currentPageCount,
 }) => {
+    const photoDates = usePhotoDates();
+
     const handleWidthChange = (val: string) => {
         const value = parseFloat(val);
         if (!isNaN(value) && value >= 1) {
@@ -130,6 +133,21 @@ export const AlbumSettingsPanel: React.FC<AlbumSettingsPanelProps> = ({
                     />
                     <span>Square pages</span>
                 </label>
+            </div>
+
+            <div className="settings-group">
+                <label className="settings-checkbox">
+                    <input
+                        type="checkbox"
+                        checked={photoDates.isOn}
+                        onChange={(e) => photoDates.setIsOn(e.target.checked)}
+                        data-testid="photo-dates-checkbox"
+                    />
+                    <span>Print the date on photos</span>
+                </label>
+                {photoDates.isOn && photoDates.undatedHint && (
+                    <span className="text-muted settings-hint" data-testid="photo-dates-hint">{photoDates.undatedHint}</span>
+                )}
             </div>
 
             <div className="settings-group">

@@ -1,5 +1,6 @@
 /** Exports drawn on the server must look like those drawn in the browser. Needs no server. */
 import { createHash } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import type { Page } from 'playwright/test';
 import sharp from 'sharp';
 import { exportSpread } from '../netlify/lib/spreadExport';
@@ -9,7 +10,7 @@ import { FONT_FAMILIES, getFamilyFaces, isLargeFont, type FontFaceFile } from '.
 import { ELEMENT_SHADOW_PRESETS } from '../src/utils/shadowPresets';
 import { expect, test } from './fixtures';
 
-const settings: AlbumSettings = { pageWidth: 6, pageHeight: 6, unit: 'inch', isSquare: true, maxPages: 40 };
+const defaultSettings: AlbumSettings = { pageWidth: 6, pageHeight: 6, unit: 'inch', isSquare: true, maxPages: 40 };
 const WIDTH = 3600;
 const HEIGHT = 1800;
 
@@ -57,7 +58,7 @@ async function createPhotos() {
 type Photos = Awaited<ReturnType<typeof createPhotos>>;
 
 /** Draws with the worker that exports on the device use. */
-async function drawInBrowser(page: Page, spread: Spread, photos: Photos, format: 'png' | 'jpeg' = 'png'): Promise<Buffer> {
+async function drawInBrowser(page: Page, spread: Spread, photos: Photos, format: 'png' | 'jpeg' = 'png', settings = defaultSettings): Promise<Buffer> {
   const base64 = await page.evaluate(async ({ spread, settings, photos, format }) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('AlbumEditorDB-v1');
@@ -92,7 +93,7 @@ async function drawInBrowser(page: Page, spread: Spread, photos: Photos, format:
   return Buffer.from(base64, 'base64');
 }
 
-const drawOnServer = async (spread: Spread, photos: Photos, format: 'png' | 'jpeg' = 'png') => (
+const drawOnServer = async (spread: Spread, photos: Photos, format: 'png' | 'jpeg' = 'png', settings = defaultSettings) => (
   await exportSpread(spread, settings, [null], { format, quality: 0.85 }, async (id) => (
     Object.values(photos).find((photo) => photo.id === id)!.file
   ))
@@ -185,6 +186,64 @@ test.describe('Exports drawn on the server look like those of the browser', () =
     const { x1, x2, ...rest } = first.box;
     const moved = { ...first, box: { ...rest, x1: x1 + 0.005, x2: x2 + 0.005 } } as PageElement;
     expect((await compare(browser, await drawOnServer({ ...spread, elements: [moved, ...others] }, photos))).visibleShare).toBeGreaterThan(0.002);
+  });
+
+  test('dates have the same printed size on every photo', async ({ appPage: page }) => {
+    const file = await sharp({ create: { width: 300, height: 300, channels: 3, background: '#3a6ea5' } }).png().toBuffer();
+    const photos = { blue: { id: `sha256-${createHash('sha256').update(file).digest('hex')}`, file } } as unknown as Photos;
+    const { id } = (photos as unknown as { blue: { id: string } }).blue;
+    const dated = { takenOn: '2026-07-04' };
+    const zoomed = { ...dated, contentTransform: { zoom: 3, panX: 0.1, panY: 0.9, orientation: [0, 1, -1, 0] as [number, number, number, number] } };
+    const boxes: Box[] = [[0.05, 0.05, 0.1, 0.2], [0.2, 0.05, 0.25, 0.5], [0.55, 0.05, 0.2, 0.2], [0, 0.6, 0.5, 0.4]];
+    const spread: Spread = {
+      id: 'dates', versionId: '1', background: '#ffffff',
+      elements: [
+        image(id, boxes[0], dated), image(id, boxes[1], dated), image(id, boxes[2], zoomed), image(id, boxes[3], dated),
+        // Without a date: not known, or no room for it.
+        image(id, [0.8, 0.05, 0.15, 0.3]), image(id, [0.8, 0.5, 0.04, 0.3], dated),
+      ],
+    };
+    const settings = { ...defaultSettings, showPhotoDates: true };
+    const server = await drawOnServer(spread, photos, 'png', settings);
+    if (process.env.SHOT) await writeFile(`${process.env.SHOT}/dates.png`, server);
+    const { average, visibleShare } = await compare(await drawInBrowser(page, spread, photos, 'png', settings), server);
+    expect(average).toBeLessThan(0.5);
+    expect(visibleShare).toBeLessThan(0.002);
+
+    /** Where the picture changes with dates on, relative to the bottom right corner of a photo. */
+    const plain = await drawOnServer(spread, photos);
+    const [withDates, without] = await Promise.all([server, plain].map((image) => sharp(image).flatten().removeAlpha().raw().toBuffer()));
+    const findDate = ([left, top, width, height]: Box) => {
+      const right = Math.round((left + width) * WIDTH);
+      const bottom = Math.round((top + height) * HEIGHT);
+      let [minX, minY, maxX, maxY] = [Infinity, Infinity, -1, -1];
+      for (let y = Math.round(top * HEIGHT); y < bottom; y++) {
+        for (let x = Math.round(left * WIDTH); x < right; x++) {
+          const index = (y * WIDTH + x) * 3;
+          if (Math.abs(withDates[index] - without[index]) < 40) continue;
+          [minX, minY, maxX, maxY] = [Math.min(minX, x), Math.min(minY, y), Math.max(maxX, x), Math.max(maxY, y)];
+        }
+      }
+      return maxX < 0 ? null : { width: maxX - minX, height: maxY - minY, right: right - maxX, bottom: bottom - maxY };
+    };
+    const [small, large, crop, atEdge] = boxes.map((box) => findDate(box)!);
+    for (const date of [small, large, crop, atEdge]) {
+      // At 300 pixels per inch: less than half an inch wide, and about 1.5 mm high.
+      expect(date.width).toBeGreaterThan(100);
+      expect(date.width).toBeLessThan(150);
+      expect(date.height).toBeLessThan(26);
+      expect(Math.abs(date.width - small.width)).toBeLessThanOrEqual(2);
+      expect(Math.abs(date.height - small.height)).toBeLessThanOrEqual(2);
+    }
+    for (const date of [small, large, crop]) {
+      expect(date.right).toBeLessThan(22);
+      expect(date.bottom).toBeLessThan(22);
+    }
+    // Away from the fold and from where the page is trimmed.
+    expect(atEdge.right).toBeGreaterThan(65);
+    expect(atEdge.bottom).toBeGreaterThan(65);
+    expect(findDate([0.8, 0.05, 0.15, 0.3])).toBeNull();
+    expect(findDate([0.8, 0.5, 0.04, 0.3])).toBeNull();
   });
 
   test('a photo too large to decode in full', async ({ appPage: page }) => {

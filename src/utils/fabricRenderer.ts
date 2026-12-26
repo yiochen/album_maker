@@ -8,6 +8,7 @@ import { APP_CONFIG } from '../config';
 import { FabricRenderOptions } from './rendererTypes';
 import { getImageUrlForPpi } from './imageSourceSelection';
 import { getPageBackground } from './pageBackground';
+import { getPhotoDate, PHOTO_DATE_FACE } from './photoDate';
 import { getTextFaces } from './fonts';
 import { areFontsLoaded, loadFonts } from './fontLoader';
 
@@ -125,6 +126,7 @@ export async function renderSpread(
 
             if (existingImage) {
                 existingImage.pageElement = element;
+                existingImage.photoDate = getPhotoDate(settings, element.content);
 
                 existingImage.set({
                     ...SHARED_SELECTION_STYLE,
@@ -184,6 +186,7 @@ export async function renderSpread(
                     panControlSize: uiSizes.panControlSize,
                     onContentTransformChange: interactiveOpts?.onContentTransformChange,
                 });
+                canvasEl.photoDate = getPhotoDate(settings, element.content);
                 // Set custom property outside constructor to avoid TS error
                 (canvasEl as unknown as { borderLineWidth: number }).borderLineWidth = uiSizes.borderLineWidth;
                 if (isInteractive) {
@@ -310,6 +313,10 @@ export async function renderSpread(
                 text.isWaitingForFont = false;
             }));
     });
+
+    if (settings.showPhotoDates && !areFontsLoaded([PHOTO_DATE_FACE])) {
+        loadPromises.push(loadFonts([PHOTO_DATE_FACE]).catch((error) => console.error('Failed to load a font:', error)));
+    }
 
     // 3. Remove orphaned objects
     [...objectsById.values()].forEach(obj => {
