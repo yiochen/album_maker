@@ -5,6 +5,7 @@ import { LocalUploadDialog } from './components/LocalUploadDialog';
 import { SyncNotice } from './components/SyncNotice';
 import { AlbumEditor } from './components/AlbumEditor';
 import { ExportPage } from './components/ExportPage';
+import { SpeedTestPage } from './components/SpeedTestPage';
 import { MobileApp } from './mobile/MobileApp';
 import { StoryboardPage } from './mobile/storyboard/StoryboardPage';
 import { SpreadPage } from './mobile/spread/SpreadPage';
@@ -32,6 +33,7 @@ const App: React.FC = () => {
           <Route path="spread/:spreadId" element={<SpreadPage />} />
         </Route>
         <Route path="/export" element={<ExportPage />} />
+        <Route path="/speed-test" element={<SpeedTestPage />} />
         <Route path="/" element={<Navigate to="/edit" replace />} />
       </Routes>
       <LocalUploadDialog />

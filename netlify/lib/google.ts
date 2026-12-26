@@ -245,3 +245,12 @@ export async function downloadPhoto(token: string, baseUrl: string, maxBytes: nu
   if (original.length > maxBytes) throw new GoogleRefusedError('The photo is too large', 413)
   return original
 }
+
+/** A version that fits into 1024 x 1024 pixels. Only for the speed test. */
+export async function fetchSmallPhoto(token: string, baseUrl: string): Promise<Response> {
+  const url = `${baseUrl}=w1024-h1024`
+  if (!URL.canParse(url) || !isGoogleAddress(url)) throw new GoogleRefusedError('The photo is not at Google', 400)
+  const response = await fetchFromGoogle(url, { headers: { Authorization: `Bearer ${token}` } })
+  if (!response.ok) throw new GoogleRefusedError(`Google answered ${response.status} to the download`, response.status)
+  return response
+}

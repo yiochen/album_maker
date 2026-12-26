@@ -507,3 +507,17 @@ test('Google tokens and imports are private', async ({ user }) => {
   expect((await call(googleConnect, { code: 'bad' }, other.session.access_token)).status).toBe(400);
   expect((await call(googleConnect, {}, other.session.access_token)).status).toBe(400);
 });
+
+test('the speed test gets small photos in all three ways', async ({ user, openDevice }) => {
+  const { page } = await openConnected(openDevice, user);
+  await page.goto('/speed-test');
+  const sessionId = await openPicker(page, () => page.getByTestId('speed-start').click());
+  await pick(sessionId, [
+    item('a.png', await createPng(1200, 800, 1)), item('b.png', await createPng(1200, 800, 2)), item('c.png', await createPng(1200, 800, 3)),
+  ]);
+  await expect(page.getByTestId('speed-message')).toContainText('Done', { timeout: 60_000 });
+  for (const way of ['google', 'server', 'today']) {
+    await expect(page.getByTestId(`speed-${way}`)).toContainText('Loaded: 3 of 3');
+    await expect(page.getByTestId(`speed-${way}`)).not.toContainText('Problem');
+  }
+});

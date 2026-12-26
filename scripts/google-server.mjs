@@ -94,10 +94,18 @@ async function answer(request, url, body) {
     if (photo.downloads <= (photo.busyCount ?? 0)) return [503, {}];
     return photo.status ? [photo.status, {}] : [200, photo.data];
   }
+  // A small version, for browsers.
+  if (path.startsWith('/media/') && path.endsWith('=w1024-h1024')) {
+    const photo = photos.get(path.slice('/media/'.length, -'=w1024-h1024'.length));
+    return photo ? [200, photo.data] : [404, {}];
+  }
   return [404, {}];
 }
 
 createServer(async (request, response) => {
+  response.setHeader('Access-Control-Allow-Origin', '*');
+  response.setHeader('Access-Control-Allow-Headers', 'Authorization');
+  if (request.method === 'OPTIONS') return response.end();
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
   const [status, content] = await answer(request, new URL(request.url, origin), Buffer.concat(chunks)).catch((error) => {
