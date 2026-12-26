@@ -8,6 +8,7 @@ import { isImageElement, isTextElement, type PageElement } from '../../types';
 import { useAddElement, useAlbumId, useAlbumSettings, useAlbumSpreads, useUpdateSpread } from '../../states/albumStore';
 import { useSelectedPageSide, useSetCurrentSpreadIndex, useSetSelectedPageSide } from '../../states/uiStore';
 import { SyncStatus } from '../../components/SyncStatus';
+import { getNewTextFont } from '../../services/albumFont';
 import { BackGuard } from '../BackGuard';
 import { HistoryButtons } from '../components/HistoryButtons';
 import { WholeSpreadIcon } from '../components/icons';
@@ -115,7 +116,7 @@ export const SpreadPage: React.FC = () => {
 
     const addText = () => {
         if (!spread) return;
-        const element = createTextElement(side);
+        const element = createTextElement(side, getNewTextFont(albumId, spreads));
         setSelectedId(element.id);
         text.open(spread.id, element, true);
     };

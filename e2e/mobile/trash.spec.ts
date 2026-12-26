@@ -27,7 +27,8 @@ test.describe('Mobile trash', () => {
     await expect(row(page, 'First')).toContainText('30 days left');
     await expect(row(page, 'First')).not.toContainText('only on this device');
     for (const button of [row(page, 'First').getByTestId('trash-restore'), row(page, 'First').getByTestId('trash-delete')]) {
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // Not `boundingBox()`: at a fractional position its height can be a tiny bit less than 44.
+      expect(await button.evaluate((node) => (node as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44);
     }
     await row(page, 'First').getByTestId('trash-restore').tap();
     await expect(page.getByTestId('trash-message')).toContainText('“First” is back');

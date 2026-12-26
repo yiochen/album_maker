@@ -9,6 +9,8 @@
 import React, { useCallback, useState, useEffect, useRef, useLayoutEffect } from 'react';
 import type { Editor } from '@tiptap/react';
 import type { TextContent } from '../../types';
+import { isAllTextSelected, rememberFont } from '../../services/albumFont';
+import { useAlbumId } from '../../states/albumStore';
 import { useTiptapEditor } from '../../states/editorInfraStore';
 import { useLargeFontLoading } from '../../hooks/useLargeFontLoading';
 import { FONT_FAMILIES, getLabelFontFamily, isSimplifiedOnly, resolveFontFamily } from '../../utils/fonts';
@@ -139,6 +141,7 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
     verticalAlign,
 }) => {
     const editor = useTiptapEditor();
+    const albumId = useAlbumId();
     const toolbarRef = useRef<HTMLDivElement>(null);
     const [isFontMenuOpen, setIsFontMenuOpen] = useState(false);
     const fontMenuRef = useRef<HTMLDivElement>(null);
@@ -229,12 +232,13 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
 
     const handleFontChange = useCallback((font: FontFamily) => {
         if (!editor) return;
+        if (albumId && isAllTextSelected(editor)) rememberFont(albumId, font);
         const chain = editor.chain().focus().setFontFamily(font.cssValue);
         if (!font.hasBold) chain.unsetBold();
         if (!font.hasItalic) chain.unsetItalic();
         chain.run();
         setIsFontMenuOpen(false);
-    }, [editor]);
+    }, [albumId, editor]);
 
     const handleSizeChange = useCallback((deltaPt: number) => {
         if (!editor) return;

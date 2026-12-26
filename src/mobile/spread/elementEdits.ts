@@ -7,7 +7,7 @@ import {
     type PageElement,
     type TextPageElement,
 } from '../../types';
-import { DEFAULT_FONT } from '../../utils/fonts';
+import type { FontFamily } from '../../utils/fonts';
 
 /** How far a duplicate sits below the original, as a share of the page height. */
 const DUPLICATE_OFFSET = 0.08;
@@ -94,7 +94,7 @@ export function applyPhotoStyle(elements: PageElement[], side: PageSide, source:
 }
 
 /** An empty text box in the middle of a page. */
-export function createTextElement(side: PageSide): TextPageElement {
+export function createTextElement(side: PageSide, font: FontFamily): TextPageElement {
     const centerX = side === 'left' ? 0.25 : 0.75;
     return {
         id: crypto.randomUUID(),
@@ -103,7 +103,7 @@ export function createTextElement(side: PageSide): TextPageElement {
         content: {
             runs: [{ text: '' }],
             defaultStyle: {
-                fontFamily: DEFAULT_FONT.cssValue,
+                fontFamily: font.cssValue,
                 fontSize: 24,
                 fontWeight: 'normal',
                 fontStyle: 'normal',
