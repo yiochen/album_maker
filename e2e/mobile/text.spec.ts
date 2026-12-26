@@ -117,6 +117,38 @@ test.describe('Mobile text', () => {
     await expect(page.getByTestId('mobile-text-font')).toContainText('志莽行书');
   });
 
+  test('new text starts in the font last picked for a whole text', async ({ mobilePage: page }) => {
+    const font = page.getByTestId('mobile-text-font');
+    const selectWord = async () => {
+      // Opening the field puts the cursor at the end shortly after the focus.
+      await expect(async () => {
+        await field(page).press('End');
+        for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowLeft');
+        await page.waitForTimeout(100);
+        expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('two');
+      }).toPass();
+    };
+    await openSpread(page, 0);
+    await page.getByTestId('mobile-tool-text').tap();
+    await expect(font).toContainText('Inter');
+    await field(page).tap();
+    await page.keyboard.type('one two');
+    await pickFont(page, 'lora');
+    // A font for some of the words does not count.
+    await selectWord();
+    await pickFont(page, 'caveat');
+    await page.getByTestId('mobile-text-sheet-close').tap();
+    await reloadAfterSave(page, 'Caveat');
+    await page.getByTestId('mobile-tool-text').tap();
+    await expect(font).toContainText('Lora');
+    await page.getByTestId('mobile-text-sheet-close').tap();
+
+    // Without a remembered font, such as on another device, the font of most of the text is used.
+    await page.evaluate(() => localStorage.removeItem('album-maker-last-fonts'));
+    await page.getByTestId('mobile-tool-text').tap();
+    await expect(font).toContainText('Lora');
+  });
+
   test('styles only the selected words', async ({ mobilePage: page }) => {
     await openSpread(page, 0);
     const id = await addText(page, 'plain bold');

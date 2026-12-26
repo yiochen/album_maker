@@ -18,6 +18,8 @@ Contains pure business logic and external integrations, such as export generatio
   - A reference it cannot resolve becomes a `legacy-` ID and is retried on the next start. Its blob is never deleted.
 - **Font Migration (`fontMigration.ts`)**:
   - Runs at startup and for every album that is read. Replaces system fonts with the bundled ones that have the same metrics, and lays out only text whose lines no longer fit.
+- **Album Font (`albumFont.ts`)**:
+  - The font new text boxes start with. The last pick is kept per album in localStorage on this device, never in the album. Captions of layouts keep their own font.
 - **Album Archive (`albumArchive.ts`)**:
   - Exports an album as a zip (`manifest.json`, `album.json`, `assets/<id>/...`) and imports zips or older JSON-only files. Gets bytes that are not on this device from the server.
 - **Asset Usage (`assetUsage.ts`)**:

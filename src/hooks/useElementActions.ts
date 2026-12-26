@@ -11,11 +11,11 @@
 import { useCallback } from 'react';
 import type { PageElement, PoolImage, TextContent } from '../types';
 import { isImageElement } from '../types';
-import { useAddElement, useUpdateElement, useDeleteElement, useAlbumSettings, useAlbumSpreads } from '../states/albumStore';
+import { useAddElement, useUpdateElement, useDeleteElement, useAlbumId, useAlbumSettings, useAlbumSpreads } from '../states/albumStore';
 import { useSetSelectedElementId, useSetSelectedPageId, useSetEditingTextElementId } from '../states/uiStore';
 import { calculateThumbnailSize } from '../utils/assetSizes';
 import { APP_CONFIG } from '../config';
-import { DEFAULT_FONT } from '../utils/fonts';
+import { getNewTextFont } from '../services/albumFont';
 import type { ShapePreset } from '../utils/shapePresets';
 import { normalizeShapeContent } from '../utils/shapeUtils';
 
@@ -44,6 +44,7 @@ export const useElementActions = () => {
     const setSelectedPageId = useSetSelectedPageId();
     const setEditingTextElementId = useSetEditingTextElementId();
 
+    const albumId = useAlbumId();
     const settings = useAlbumSettings();
     const spreads = useAlbumSpreads();
     const ppi = APP_CONFIG.PPI;
@@ -233,7 +234,7 @@ export const useElementActions = () => {
             };
 
             const defaultStyle: TextContent['defaultStyle'] = {
-                fontFamily: DEFAULT_FONT.cssValue,
+                fontFamily: getNewTextFont(albumId, spreads).cssValue,
                 fontSize: 24, // 24pt
                 fontWeight: 'normal',
                 fontStyle: 'normal',
@@ -259,7 +260,7 @@ export const useElementActions = () => {
             setSelectedPageId(spreadId);
             setEditingTextElementId(newElement.id);
         },
-        [addElement, setSelectedElementId, setSelectedPageId, setEditingTextElementId, settings]
+        [addElement, albumId, setSelectedElementId, setSelectedPageId, setEditingTextElementId, settings, spreads]
     );
 
     /**
