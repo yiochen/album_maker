@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import type { ChainedCommands, Editor } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
+import { isAllTextSelected, rememberFont } from '../../services/albumFont';
 import { createTextEditorExtensions } from '../../services/textEditorExtensions';
+import { useAlbumId } from '../../states/albumStore';
 import type { TextContent } from '../../types';
 import { useLargeFontLoading } from '../../hooks/useLargeFontLoading';
 import { getLabelFontFamily, resolveFontFamily } from '../../utils/fonts';
@@ -35,6 +37,7 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
     const [extensions] = useState(() => [...createTextEditorExtensions(), KeptSelection]);
     const [initialDoc] = useState(() => textContentToTiptapDoc(content));
     const [isPickingFont, setIsPickingFont] = useState(false);
+    const albumId = useAlbumId();
     const { defaultStyle } = content;
 
     const report = (editor: Editor, style = defaultStyle) => {
@@ -100,6 +103,7 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
     };
 
     const setFont = (font: FontFamily) => {
+        if (albumId && (!hasSelection(editor) || isAllTextSelected(editor))) rememberFont(albumId, font);
         if (!font.hasBold) toText((chain) => chain.unsetBold());
         if (!font.hasItalic) toText((chain) => chain.unsetItalic());
         setStyle(

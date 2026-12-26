@@ -316,6 +316,34 @@ test.describe('Fonts', () => {
     expect(getLines(saved.content.runs)).toEqual(getLines(await measure(page, saved)));
   });
 
+  test('new text starts in the font last picked for a whole text of the album', async ({ appPage: page }) => {
+    const trigger = page.getByTestId('text-font-trigger');
+    const close = async () => {
+      await page.getByTestId('canvas-layer').click({ position: { x: 10, y: 10 }, force: true });
+      await expect(page.getByTestId('text-editing-toolbar')).toHaveCount(0);
+    };
+    await addText(page, 'one two');
+    await expect(trigger).toContainText('Inter');
+    // With only the cursor in the text, the font is for what is typed next.
+    await pickFont(page, 'caveat');
+    await close();
+    await addText(page, 'three');
+    await expect(trigger).toContainText('Inter');
+    await page.keyboard.press('ControlOrMeta+a');
+    await pickFont(page, 'lora');
+    await close();
+    await addText(page, 'four');
+    await expect(trigger).toContainText('Lora');
+    // Picked before typing.
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await pickFont(page, 'tinos');
+    await page.keyboard.type('five');
+    await close();
+    await addText(page, 'six');
+    await expect(trigger).toContainText('Tinos');
+  });
+
   test('fonts nobody has used yet can be picked offline', async ({ appPage: page }) => {
     await expect.poll(() => page.evaluate(async () => (await (await caches.open('fonts-v1')).keys()).length), { timeout: 20_000 })
       .toBe(34 + CHINESE_FONTS.length);
