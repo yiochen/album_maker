@@ -8,16 +8,15 @@ interface AddMarkerProps {
     x: number;
 }
 
-/** Sits on the seam while swiping, and fills up while the finger rests. */
+/** Shows on the seam once the finger rests, and fills up. Stays on the screen when the seam is at its edge. */
 export const AddMarker: React.FC<AddMarkerProps> = ({ kind, phase, x }) => {
     const label = {
-        near: `Hold to add a ${kind}`,
         holding: `Hold to add a ${kind}`,
         ready: `Release to add a ${kind}`,
         full: 'Album is full',
     }[phase];
     return (
-        <div className={`m-add-marker ${phase}`} style={{ left: x }} data-phase={phase} data-testid="mobile-add-marker">
+        <div className={`m-add-marker ${phase}`} style={{ '--m-seam': `${x}px` } as React.CSSProperties} data-phase={phase} data-testid="mobile-add-marker">
             {phase !== 'full' && (
                 <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
                     <circle className="m-add-marker-disc" cx="24" cy="24" r="20" />

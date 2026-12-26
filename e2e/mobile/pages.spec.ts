@@ -18,13 +18,8 @@ async function swipeAndHold(page: Page, dx: number, whileDown: () => Promise<voi
   });
 }
 
-/** How far to swipe until the seam is in the middle. `edge` is the page edge next to the seam. */
-async function distanceToMiddle(page: Page, side: 'left' | 'right', edge: 'left' | 'right', gap = 0): Promise<number> {
-  await waitUntilStill(page.getByTestId('mobile-current-spread'));
-  const box = (await page.getByTestId(`mobile-page-${side}`).boundingBox())!;
-  const seam = edge === 'left' ? box.x - gap : box.x + box.width + gap;
-  return page.viewportSize()!.width / 2 - seam;
-}
+/** Far enough to count as a swipe, but nowhere near the next page. */
+const A_BIT = 60;
 
 const isReady = (page: Page) => () => expect(marker(page)).toHaveAttribute('data-phase', 'ready');
 
@@ -38,7 +33,7 @@ test.describe('Adding and deleting pages on a phone', () => {
     await openSpread(page, 0);
     await swipeStage(page, 'left');
     await expect(pageTitle(page)).toHaveText('Right page · p2');
-    await swipeAndHold(page, await distanceToMiddle(page, 'right', 'right', 14), async () => {
+    await swipeAndHold(page, -A_BIT, async () => {
       await expect(marker(page)).toContainText('Hold to add a spread');
       await isReady(page)();
       await expect(marker(page)).toContainText('Release to add a spread');
@@ -56,39 +51,62 @@ test.describe('Adding and deleting pages on a phone', () => {
 
   test('holding past both ends adds a spread there', async ({ mobilePage: page }) => {
     await openSpread(page, 0);
-    await swipeAndHold(page, await distanceToMiddle(page, 'left', 'left', 14), isReady(page));
+    await swipeAndHold(page, A_BIT, isReady(page));
     await expect(spreadTitle(page)).toHaveText('Spread 1 of 3');
     for (let i = 0; i < 5; i++) await swipeStage(page, 'left');
     await expect(pageTitle(page)).toHaveText('Right page · p6');
-    await swipeAndHold(page, await distanceToMiddle(page, 'right', 'right', 14), isReady(page));
+    await swipeAndHold(page, -A_BIT, isReady(page));
     await expect(spreadTitle(page)).toHaveText('Spread 4 of 4');
   });
 
-  test('a swipe without holding only changes the page', async ({ mobilePage: page }) => {
+  test('a swipe without holding, or that goes on after it, only changes the page', async ({ mobilePage: page }) => {
     await openSpread(page, 0);
-    await swipeStage(page, 'left');
-    await swipeAndHold(page, await distanceToMiddle(page, 'right', 'right', 14), async () => undefined);
-    await expect(spreadTitle(page)).toHaveText('Spread 2 of 2');
+    await swipeAndHold(page, -A_BIT, async () => undefined);
+    await expect(pageTitle(page)).toHaveText('Right page · p2');
 
-    // Moving on after holding does not add anything either.
-    const center = await centerOf(page.getByTestId('mobile-stage'));
-    const dx = await distanceToMiddle(page, 'left', 'left', 14);
+    await waitUntilStill(page.getByTestId('mobile-current-spread'));
+    const { y } = await centerOf(page.getByTestId('mobile-stage'));
     await withTouch(page, async (touch) => {
-      await touch.start([{ x: 60, y: center.y }]);
-      for (let step = 1; step <= 10; step++) await touch.move([{ x: 60 + (dx * step) / 10, y: center.y }]);
+      await touch.start([{ x: 300, y }]);
+      await touch.move([{ x: 270, y }]);
+      await touch.move([{ x: 240, y }]);
       await isReady(page)();
-      await touch.move([{ x: 60 + dx + 60, y: center.y }]);
-      await expect(marker(page)).toHaveAttribute('data-phase', 'near');
+      await touch.move([{ x: 200, y }]);
+      await expect(marker(page)).toHaveAttribute('data-phase', 'holding');
       await touch.end();
     });
-    await expect(pageTitle(page)).toHaveText('Right page · p2');
-    await expect(spreadTitle(page)).toHaveText('Spread 1 of 2');
+    await expect(pageTitle(page)).toHaveText('Left page · p3');
+    await expect(spreadTitle(page)).toHaveText('Spread 2 of 2');
+
+    // Going back to where the swipe began cancels everything.
+    await waitUntilStill(page.getByTestId('mobile-current-spread'));
+    await withTouch(page, async (touch) => {
+      await touch.start([{ x: 200, y }]);
+      await touch.move([{ x: 260, y }]);
+      await isReady(page)();
+      await touch.move([{ x: 205, y }]);
+      await expect(marker(page)).toHaveCount(0);
+      await touch.end();
+    });
+    await expect(spreadTitle(page)).toHaveText('Spread 2 of 2');
+    await expect(pageTitle(page)).toHaveText('Left page · p3');
+  });
+
+  test('in the whole spread view, holding adds spreads', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    await page.getByTestId('mobile-whole-spread').tap();
+    await swipeAndHold(page, -A_BIT, async () => {
+      await isReady(page)();
+      const label = (await marker(page).locator('span').boundingBox())!;
+      expect(label.x + label.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    });
+    await expect(spreadTitle(page)).toHaveText('Spread 2 of 3');
   });
 
   test('holding at the fold adds a page, and undo stays on the page', async ({ mobilePage: page }) => {
     await makePage(page, [0], 'one-image-full-bleed');
     const [assetId] = await getAssetIds(page);
-    await swipeAndHold(page, await distanceToMiddle(page, 'left', 'right'), async () => {
+    await swipeAndHold(page, -A_BIT, async () => {
       await isReady(page)();
       await expect(marker(page)).toContainText('Release to add a page');
     });
@@ -193,7 +211,7 @@ test.describe('Adding and deleting pages on a phone', () => {
       const storePath = '/src/states/albumStore.ts';
       (await import(/* @vite-ignore */ storePath)).useAlbumStore.getState().setSettings({ maxPages: 4 });
     });
-    await swipeAndHold(page, await distanceToMiddle(page, 'left', 'left', 14), async () => {
+    await swipeAndHold(page, A_BIT, async () => {
       await expect(marker(page)).toHaveText('Album is full');
       await page.waitForTimeout(700);
     });

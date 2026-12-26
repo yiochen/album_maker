@@ -1,43 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Insertion } from './viewLayout';
 
-/** Time the finger has to rest before letting go adds something. Quick swipes pass the same spots. */
+/** Time the finger has to rest before letting go adds something. */
 export const HOLD_MS = 500;
-/** In landscape, a seam can be near the middle before the swipe has begun. */
-const MIN_TRAVEL_PX = 50;
-/** How far the seam may be from the middle of the screen. */
-const BAND_PX = 34;
-/** From here on the marker shows, as a hint. */
-const NEAR_PX = 110;
-/** A finger that rests still moves a little. */
-const STILL_PX = 10;
+const MIN_TRAVEL_PX = 40;
+/** A finger that rests still moves a little, and a bit more when it lifts. */
+const REST_SLOP_PX = 10;
+const READY_SLOP_PX = 20;
 
-export type HoldPhase = 'near' | 'holding' | 'ready' | 'full';
+export type HoldPhase = 'holding' | 'ready' | 'full';
 
 interface Hold {
     insertion: Insertion;
     phase: HoldPhase;
-    /** Counts the attempts, so that the marker fills up from the start each time. */
+    /** Counts the rests, so that the marker starts anew each time. */
     attempt: number;
 }
 
 interface HoldUpdate {
+    /** What the swipe goes towards. */
     insertion: Insertion;
-    /** From the seam to the middle of the screen, in CSS px. */
-    distance: number;
-    /** Travel since the touch began. */
-    dx: number;
-    x: number;
-    y: number;
     hasRoom: boolean;
+    /** Travel since the touch began, in CSS px. */
+    dx: number;
+    dy: number;
 }
 
-/** While swiping: rest with a seam in the middle of the screen, then let go to add a spread or page there. */
+/** Swipe a bit, rest, and let go to add a spread or page on that side. Swiping on cancels it. */
 export const useHoldToAdd = () => {
     const [hold, setHold] = useState<Hold | null>(null);
     // Touches arrive faster than renders.
     const latestRef = useRef<Hold | null>(null);
-    const restRef = useRef({ x: 0, y: 0 });
+    const restRef = useRef({ dx: 0, dy: 0 });
+    const attemptRef = useRef(0);
     const timerRef = useRef<number | undefined>(undefined);
 
     useEffect(() => () => window.clearTimeout(timerRef.current), []);
@@ -52,27 +47,22 @@ export const useHoldToAdd = () => {
         if (latestRef.current) change(null);
     };
 
-    const update = ({ insertion, distance, dx, x, y, hasRoom }: HoldUpdate) => {
-        const latest = latestRef.current;
-        const attempt = latest?.attempt ?? 0;
-        if (Math.abs(distance) > NEAR_PX || Math.abs(dx) < MIN_TRAVEL_PX) {
+    const update = ({ insertion, hasRoom, dx, dy }: HoldUpdate) => {
+        if (Math.abs(dx) < MIN_TRAVEL_PX || Math.abs(dx) < Math.abs(dy)) {
             clear();
             return;
         }
-        if (!hasRoom || Math.abs(distance) > BAND_PX) {
-            window.clearTimeout(timerRef.current);
-            const phase = hasRoom ? 'near' : 'full';
-            if (latest?.phase !== phase || latest.insertion.index !== insertion.index) change({ insertion, phase, attempt });
-            return;
-        }
-        if (latest?.phase === 'ready') return;
-        if (latest?.phase === 'holding' && Math.hypot(x - restRef.current.x, y - restRef.current.y) <= STILL_PX) return;
+        const latest = latestRef.current;
+        const slop = latest?.phase === 'ready' ? READY_SLOP_PX : REST_SLOP_PX;
+        if (latest && Math.hypot(dx - restRef.current.dx, dy - restRef.current.dy) <= slop) return;
 
-        restRef.current = { x, y };
         window.clearTimeout(timerRef.current);
-        change({ insertion, phase: 'holding', attempt: attempt + 1 });
+        restRef.current = { dx, dy };
+        const attempt = ++attemptRef.current;
+        change({ insertion, phase: hasRoom ? 'holding' : 'full', attempt });
+        if (!hasRoom) return;
         timerRef.current = window.setTimeout(() => {
-            change({ insertion, phase: 'ready', attempt: attempt + 1 });
+            change({ insertion, phase: 'ready', attempt });
             navigator.vibrate?.(15);
         }, HOLD_MS);
     };

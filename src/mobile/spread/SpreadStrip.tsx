@@ -41,7 +41,7 @@ interface SpreadStripProps {
     position: PagePosition;
     isWholeSpread: boolean;
     onPositionChange: (position: PagePosition) => void;
-    /** The finger rested on the line between two pages or spreads. */
+    /** The finger rested during a swipe towards the line between two pages or spreads. */
     onInsert: (insertion: Insertion) => void;
     onElementTap: (element: PageElement) => void;
     onElementDoubleTap: (element: PageElement) => void;
@@ -105,7 +105,7 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
         return { layout, transform };
     };
     const view = getView();
-    /** The line that a swipe moves towards the middle, and where it is on the stage before the swipe. */
+    /** The line between pages or spreads that a swipe goes towards, and where it is on the stage before the swipe. */
     const findSwipeSeam = (dx: number) => {
         if (!view || dx === 0) return null;
         const { insertion, x } = findSeam(view.layout, position, dx < 0 ? 1 : -1, isWholeSpread);
@@ -172,11 +172,9 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
             setSwipeOffset(offset);
             holdToAdd.update({
                 insertion: seam.insertion,
-                distance: seam.restX + offset - middle,
-                dx,
-                x: update.x,
-                y: update.y,
                 hasRoom: hasRoomFor(seam.insertion),
+                dx,
+                dy,
             });
         },
         onDragEnd: (update, cancelled) => {

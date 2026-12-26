@@ -69,7 +69,7 @@ export const PagesSheet: React.FC<PagesSheetProps> = ({ spreads, position, onIns
                 </button>
             </div>
             <p className="m-hint">
-                {isFull ? 'This album is at its page limit. ' : 'You can also swipe until the gap or fold is in the middle, and hold. '}
+                {isFull ? 'This album is at its page limit. ' : 'You can also swipe a bit to either side, hold, and let go. '}
                 Adding or deleting one page moves all later pages to the other side.
             </p>
         </BottomSheet>
