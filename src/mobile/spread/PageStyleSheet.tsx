@@ -1,7 +1,7 @@
 import React from 'react';
 import { useUpdateSpread } from '../../states/albumStore';
 import type { Spread } from '../../types';
-import { DEFAULT_PAGE_BACKGROUND, getPageBackground } from '../../utils/pageBackground';
+import { DEFAULT_PAGE_BACKGROUND, getPageBackgrounds } from '../../utils/pageBackground';
 import { BottomSheet } from '../components/BottomSheet';
 import { Swatches } from '../components/Swatches';
 
@@ -27,8 +27,8 @@ export const PageStyleSheet: React.FC<PageStyleSheetProps> = ({ spread, onClose 
             <Swatches
                 label="Page background"
                 colors={BACKGROUNDS}
-                selected={getPageBackground(spread) ?? DEFAULT_PAGE_BACKGROUND}
-                onSelect={(background) => updateSpread(spread.id, { background })}
+                selected={getPageBackgrounds(spread).left ?? DEFAULT_PAGE_BACKGROUND}
+                onSelect={(background) => updateSpread(spread.id, { background, rightBackground: undefined })}
                 testId="mobile-page-background"
             />
         </BottomSheet>

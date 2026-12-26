@@ -18,6 +18,12 @@ export const WholeSpreadIcon: React.FC = () => (
     </svg>
 );
 
+export const PagesIcon: React.FC = () => (
+    <svg {...base} aria-hidden="true">
+        <path d="M8 3.5h9a2 2 0 0 1 2 2V16M5 7.5h8.5a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V9A1.5 1.5 0 0 1 5 7.5zM9.25 11v6M6.25 14h6" />
+    </svg>
+);
+
 export const MoreIcon: React.FC = () => (
     <svg {...base} strokeWidth={3} aria-hidden="true">
         <path d="M5 12h.01M12 12h.01M19 12h.01" />

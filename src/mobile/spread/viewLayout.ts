@@ -70,6 +70,21 @@ export function computeStripTransform(
     return { x: x - spreadLeft, y: (viewHeight - pageHeight) / 2, scale: 1 };
 }
 
+/** A blank spread or page that gets this 0-based index. */
+export interface Insertion {
+    kind: 'spread' | 'page';
+    index: number;
+}
+
+/** The next line between two spreads or pages when going one step, with its place on the strip. Also at both ends of the album. */
+export function findSeam(layout: StripLayout, position: PagePosition, step: 1 | -1, isWholeSpread: boolean): { insertion: Insertion; x: number } {
+    const { spreadIndex, side } = position;
+    const isAtFold = !isWholeSpread && (step === 1) === (side === 'left');
+    if (isAtFold) return { insertion: { kind: 'page', index: spreadIndex * 2 + 1 }, x: spreadIndex * layout.spreadStride + layout.pageWidth };
+    const index = step === 1 ? spreadIndex + 1 : spreadIndex;
+    return { insertion: { kind: 'spread', index }, x: index * layout.spreadStride - SPREAD_GAP / 2 };
+}
+
 /** Zoom on top of the fitted view. A point at `p` in the fitted view shows at `offset + p * scale`. */
 export interface ViewZoom {
     scale: number;

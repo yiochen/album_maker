@@ -1,74 +1,7 @@
 import { Command } from './Command';
-import { Album, Spread, PageElement } from '../types';
+import { Album, Spread } from '../types';
 import { createNewSpread } from '../services/storage';
-
-/** A logical page extracted from a spread. */
-export interface LogicalPage {
-    elements: PageElement[];
-    side: 'left' | 'right';
-    background?: string;
-}
-
-function isElementOnLeft(el: PageElement): boolean {
-    return el.box.x1 + el.box.x2 < 1;
-}
-
-/** Shift element x-coordinates when a page changes side within a spread. */
-function shiftElementSide(el: PageElement, from: 'left' | 'right', to: 'left' | 'right'): PageElement {
-    if (from === to) return el;
-    const dx = to === 'right' ? 0.5 : -0.5;
-    return {
-        ...el,
-        box: {
-            ...el.box,
-            x1: el.box.x1 + dx,
-            x2: el.box.x2 + dx,
-        },
-    };
-}
-
-/** Extract logical pages from spreads. Returns a flat array of pages (2 per spread). */
-export function extractPages(spreads: Spread[]): LogicalPage[] {
-    const pages: LogicalPage[] = [];
-    for (const spread of spreads) {
-        const leftElements = spread.elements.filter(el => isElementOnLeft(el));
-        const rightElements = spread.elements.filter(el => !isElementOnLeft(el));
-        pages.push({ elements: leftElements, side: 'left', background: spread.background });
-        pages.push({ elements: rightElements, side: 'right', background: spread.background });
-    }
-    return pages;
-}
-
-/** Pad to even count so we never have a half spread. */
-function ensureEvenPages(pages: LogicalPage[]): LogicalPage[] {
-    if (pages.length % 2 !== 0) {
-        pages.push({ elements: [], side: 'right' });
-    }
-    return pages;
-}
-
-/** Re-pair logical pages into spreads. */
-function pairPagesIntoSpreads(pages: LogicalPage[]): Spread[] {
-    pages = ensureEvenPages(pages);
-    const spreads: Spread[] = [];
-    for (let i = 0; i < pages.length; i += 2) {
-        const leftPage = pages[i];
-        const rightPage = pages[i + 1]; // may be undefined if odd count
-
-        const elements: PageElement[] = [
-            ...leftPage.elements.map(el => shiftElementSide(el, leftPage.side, 'left')),
-            ...(rightPage ? rightPage.elements.map(el => shiftElementSide(el, rightPage.side, 'right')) : []),
-        ];
-
-        spreads.push({
-            id: crypto.randomUUID(),
-            versionId: crypto.randomUUID(),
-            elements,
-            background: leftPage.background,
-        });
-    }
-    return spreads;
-}
+import { extractPages, insertBlankPage, pairPagesIntoSpreads, removePages, type LogicalPage } from '../utils/albumPages';
 
 export class AddSpreadCommand implements Command<Album> {
     readonly type = 'ADD_SPREAD';
@@ -349,51 +282,49 @@ export class DeleteSpreadsCommand implements Command<Album> {
     }
 }
 
-export class DeletePagesCommand implements Command<Album> {
-    readonly type = 'DELETE_PAGES';
+/** Keeps the spreads from before and after, because re-paired spreads get new IDs. */
+abstract class RepairSpreadsCommand implements Command<Album> {
+    abstract readonly type: string;
     private originalSpreads: Spread[] | null = null;
+    private newSpreads: Spread[] | null = null;
 
-    constructor(
-        public readonly pageNumbers: number[]
-    ) { }
+    protected abstract change(spreads: Spread[]): Spread[];
 
     execute(state: Album): Album {
-        // Store original spreads for undo (only on first execute)
-        if (!this.originalSpreads) {
-            this.originalSpreads = state.spreads;
-        }
-
-        const pagesToDelete = new Set(this.pageNumbers);
-        const allPages = extractPages(state.spreads);
-
-        // Filter out deleted pages (pageNumbers are 1-based)
-        const remainingPages = allPages.filter((_, i) => !pagesToDelete.has(i + 1));
-
-        // Ensure at least one page remains
-        if (remainingPages.length === 0) {
-            if (allPages.length > 0) {
-                remainingPages.push(allPages[0]);
-            } else {
-                return state;
-            }
-        }
-
-        const newSpreads = pairPagesIntoSpreads(remainingPages);
-
-        return {
-            ...state,
-            spreads: newSpreads,
-            updatedAt: Date.now(),
-        };
+        this.originalSpreads ??= state.spreads;
+        this.newSpreads ??= this.change(state.spreads);
+        return { ...state, spreads: this.newSpreads, updatedAt: Date.now() };
     }
 
     undo(state: Album): Album {
         if (!this.originalSpreads) return state;
-        return {
-            ...state,
-            spreads: this.originalSpreads,
-            updatedAt: Date.now(),
-        };
+        return { ...state, spreads: this.originalSpreads, updatedAt: Date.now() };
+    }
+}
+
+export class DeletePagesCommand extends RepairSpreadsCommand {
+    readonly type = 'DELETE_PAGES';
+
+    /** @param pageNumbers 1-based. */
+    constructor(public readonly pageNumbers: number[]) {
+        super();
+    }
+
+    protected change(spreads: Spread[]): Spread[] {
+        return removePages(spreads, new Set(this.pageNumbers.map((pageNumber) => pageNumber - 1)));
+    }
+}
+
+export class InsertBlankPageCommand extends RepairSpreadsCommand {
+    readonly type = 'INSERT_BLANK_PAGE';
+
+    /** @param atPageIndex 0-based index that the new page gets. */
+    constructor(public readonly atPageIndex: number) {
+        super();
+    }
+
+    protected change(spreads: Spread[]): Spread[] {
+        return insertBlankPage(spreads, this.atPageIndex);
     }
 }
 
@@ -401,6 +332,7 @@ export class DeletePagesCommand implements Command<Album> {
 function deepCopyPages(pages: LogicalPage[]): LogicalPage[] {
     return pages.map(p => ({
         ...p,
+        spread: undefined,
         elements: p.elements.map(el => ({
             ...el,
             id: crypto.randomUUID(),

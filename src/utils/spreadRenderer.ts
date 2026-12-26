@@ -1,4 +1,4 @@
-import { DEFAULT_PAGE_BACKGROUND, getPageBackground } from './pageBackground';
+import { DEFAULT_PAGE_BACKGROUND, getPageBackgrounds } from './pageBackground';
 import { isTextElement } from '../types';
 import type { Spread, AlbumSettings, ImageContent, TextContent, TextStyle, ShapeContent } from '../types';
 import { calculateGaplessRect, applyCoverTransform } from './imageUtils';
@@ -258,17 +258,19 @@ export async function drawSpread(
     { ppi, format }: Pick<OffscreenRenderOptions, 'ppi' | 'format'>,
     platform: RenderPlatform,
 ): Promise<RenderResult> {
-    const { width: spreadWidthPx, pageHeight: pageHeightPx } = getSpreadSize(settings, ppi);
+    const { width: spreadWidthPx, pageWidth: pageWidthPx, pageHeight: pageHeightPx } = getSpreadSize(settings, ppi);
 
     // Clear canvas
     ctx.clearRect(0, 0, spreadWidthPx, pageHeightPx);
 
     // JPEG has no transparency, so plain paper has to be painted white
-    const background = getPageBackground(spread) ?? (format === 'jpeg' ? DEFAULT_PAGE_BACKGROUND : null);
-    if (background) {
+    const backgrounds = getPageBackgrounds(spread);
+    [backgrounds.left, backgrounds.right].forEach((chosen, index) => {
+        const background = chosen ?? (format === 'jpeg' ? DEFAULT_PAGE_BACKGROUND : null);
+        if (!background) return;
         ctx.fillStyle = background;
-        ctx.fillRect(0, 0, spreadWidthPx, pageHeightPx);
-    }
+        ctx.fillRect(index * pageWidthPx, 0, pageWidthPx, pageHeightPx);
+    });
 
     const faces = spread.elements.flatMap((element) => (isTextElement(element) ? getTextFaces(element.content) : []));
     if (settings.showPhotoDates) faces.push(PHOTO_DATE_FACE);

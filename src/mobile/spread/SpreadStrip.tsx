@@ -6,6 +6,7 @@ import { CroppedImage } from '../components/CroppedImage';
 import { useCanvasGestures } from '../gestures/useCanvasGestures';
 import { useElementSize } from '../useElementSize';
 import { useHistoryTaps } from '../useHistoryTaps';
+import { AddMarker } from './AddMarker';
 import { CropOverlay } from './CropOverlay';
 import { ElementTargets } from './ElementTargets';
 import { GutterGrips } from './GutterGrips';
@@ -15,17 +16,19 @@ import { SpreadCanvas } from './SpreadCanvas';
 import { StageLock } from './StageLock';
 import type { CropEditing } from './useCrop';
 import { useElementDrag } from './useElementDrag';
+import { useHoldToAdd } from './useHoldToAdd';
+import { hasRoomFor } from './usePageActions';
 import { useViewZoom } from './useViewZoom';
 import {
     computeStripLayout,
     computeStripTransform,
+    findSeam,
     stepPosition,
+    type Insertion,
     type PagePosition,
 } from './viewLayout';
 
 const SWIPE_THRESHOLD_PX = 50;
-/** How much of the finger's travel the strip follows when there is no page to swipe to. */
-const EDGE_RESISTANCE = 0.25;
 const SIDES: PageSide[] = ['left', 'right'];
 /** Size of the photo that follows the finger while swapping. */
 const GHOST_SIZE_PX = 78;
@@ -38,6 +41,8 @@ interface SpreadStripProps {
     position: PagePosition;
     isWholeSpread: boolean;
     onPositionChange: (position: PagePosition) => void;
+    /** The finger rested during a swipe towards the line between two pages or spreads. */
+    onInsert: (insertion: Insertion) => void;
     onElementTap: (element: PageElement) => void;
     onElementDoubleTap: (element: PageElement) => void;
     /** While set, the photo is edited on top of the page and the page itself is locked. */
@@ -64,6 +69,7 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
     position,
     isWholeSpread,
     onPositionChange,
+    onInsert,
     onElementTap,
     onElementDoubleTap,
     crop,
@@ -78,6 +84,7 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
 }) => {
     const { ref, element: stage, size } = useElementSize();
     const [swipeOffset, setSwipeOffset] = useState<number | null>(null);
+    const holdToAdd = useHoldToAdd();
     const currentSpread = spreads[position.spreadIndex];
     const isPageBlank = !currentSpread?.elements.some((element) => (
         isElementOnSide(element, position.side) || SIDES.every((side) => !isElementOnSide(element, side))
@@ -98,6 +105,12 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
         return { layout, transform };
     };
     const view = getView();
+    /** The line between pages or spreads that a swipe goes towards, and where it is on the stage before the swipe. */
+    const findSwipeSeam = (dx: number) => {
+        if (!view || dx === 0) return null;
+        const { insertion, x } = findSeam(view.layout, position, dx < 0 ? 1 : -1, isWholeSpread);
+        return { insertion, restX: view.transform.x + x * view.transform.scale };
+    };
 
     // The grips would lie on top of the text and catch its drags.
     const isTextSelected = currentSpread?.elements.some(({ id, type }) => id === selectedId && type === 'text');
@@ -150,13 +163,29 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                 viewZoom.panBy(dx - last.dx, dy - last.dy);
                 return;
             }
-            const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
-            setSwipeOffset(next ? dx : dx * EDGE_RESISTANCE);
+            const seam = findSwipeSeam(dx);
+            if (!seam || !size) return;
+            const middle = size.width / 2;
+            // Past the ends of the album there is nothing to see, so the strip stops there.
+            const isAtEnd = !stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
+            const offset = isAtEnd && Math.abs(dx) > Math.abs(middle - seam.restX) ? middle - seam.restX : dx;
+            setSwipeOffset(offset);
+            holdToAdd.update({
+                insertion: seam.insertion,
+                hasRoom: hasRoomFor(seam.insertion),
+                dx,
+                dy,
+            });
         },
         onDragEnd: (update, cancelled) => {
             if (elementDrag.end(update, cancelled)) return;
             const { dx, dy } = update;
             setSwipeOffset(null);
+            const insertion = holdToAdd.finish(cancelled);
+            if (insertion) {
+                onInsert(insertion);
+                return;
+            }
             if (cancelled || viewZoom.isZoomed || didPinchRef.current || Math.abs(dx) < SWIPE_THRESHOLD_PX || Math.abs(dx) < Math.abs(dy)) return;
             const next = stepPosition(position, dx < 0 ? 1 : -1, spreads.length, isWholeSpread);
             if (next) onPositionChange(next);
@@ -255,6 +284,13 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
         return <div className="m-pill-anchor" style={{ top: pillTop }}>{pill}</div>;
     };
 
+    const renderAddMarker = () => {
+        const { hold } = holdToAdd;
+        const seam = swipeOffset === null ? null : findSwipeSeam(swipeOffset);
+        if (!hold || !seam) return null;
+        return <AddMarker key={hold.attempt} kind={hold.insertion.kind} phase={hold.phase} x={seam.restX + (swipeOffset ?? 0)} />;
+    };
+
     const renderGhost = () => {
         if (drag?.kind !== 'swap' || !stage) return null;
         const element = currentSpread?.elements.find(({ id }) => id === drag.elementId);
@@ -277,6 +313,7 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                 {renderStrip()}
             </div>
             {renderPill()}
+            {renderAddMarker()}
             {renderGhost()}
             {onLockedTap && <StageLock onTap={onLockedTap} />}
             {crop && view && (

@@ -506,6 +506,89 @@ html.mobile-layout body {
   font-weight: 600;
 }
 
+/* Shown on the line between two pages or spreads when a swipe rests */
+.m-add-marker {
+  position: absolute;
+  inset: 26% 0 auto;
+  z-index: 4;
+  height: 90px;
+  pointer-events: none;
+}
+
+/* The delay hides it during a swipe, which starts it anew all the time. */
+.m-add-marker.holding,
+.m-add-marker.full {
+  animation: m-fade-in 0.12s 0.12s backwards;
+}
+
+.m-add-marker svg,
+.m-add-marker span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.m-add-marker svg {
+  left: clamp(32px, var(--m-seam), 100% - 32px);
+}
+
+.m-add-marker span {
+  top: 56px;
+  left: clamp(104px, var(--m-seam), 100% - 104px);
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: var(--m-ink);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.m-add-marker-disc {
+  fill: #fff;
+  stroke: var(--m-accent-soft);
+  stroke-width: 4;
+}
+
+.m-add-marker-ring {
+  fill: none;
+  stroke: var(--m-accent);
+  stroke-width: 4;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.m-add-marker.holding .m-add-marker-ring {
+  animation: m-fill-ring linear forwards;
+}
+
+.m-add-marker-plus {
+  fill: none;
+  stroke: var(--m-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.m-add-marker.ready .m-add-marker-disc {
+  fill: var(--m-accent);
+  stroke: var(--m-accent);
+}
+
+.m-add-marker.ready .m-add-marker-plus {
+  stroke: #fff;
+}
+
+.m-add-marker.ready span {
+  background: var(--m-accent);
+}
+
+@keyframes m-fill-ring {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 .m-toolbar {
   flex: none;
   display: flex;
