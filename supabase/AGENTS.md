@@ -23,6 +23,11 @@
 - `export-run-background` works like the import: `netlify/lib/jobRuns.ts` lets one run at a time work on a job, and the next call of `export-list` starts a dead one again.
 - Files are in the storage as `u/<owner>/exports/<job>.zip` or `.pdf`, and as `<job>/<position>` until that file is done. Delete them before the rows, or nobody finds them again.
 
+### Share links
+- `album_shares` has the code of an album's link. Knowing the code is the permission, so never log it. `unshare_album` and the trash delete it for good.
+- `share-view` is the only function without an account. It answers what is on the pages (`toSharedSpreads`) with signed URLs of the 1024 px photos, never the image pool or originals. Check that before adding anything to its answer.
+- `get_shared_album` also checks that the owner is still on the allow-list.
+
 ### Trash and cleanup
 - `deleted_at` puts an album in the trash. `purge_album` deletes its content for good, but keeps the row with `purged_at`: without it, devices would keep the album.
 - Triggers on `album_assets` keep `assets.last_used_at` up to date. Albums in the trash still count as using their photos.
@@ -33,7 +38,7 @@
 
 ## Netlify Functions
 - `netlify/functions/` has one file per endpoint. Shared code is in `netlify/lib/`, because every file in `functions/` becomes an endpoint.
-- Wrap every function that needs an account in `withAllowedUser`.
+- Wrap every function in `withAllowedUser`, which needs an account. Only `share-view` is open to everybody.
 - Types shared with the app are in `src/types/server.ts`.
 - Functions for Google Photos use `withGoogle`, which builds on `withAssets`.
 - Functions for photos use `withAssets`, which adds the storage and a database client with **all** rights. Filter every query by `user.id`, and build storage paths only with `netlify/lib/storage.ts`.

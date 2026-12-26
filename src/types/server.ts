@@ -1,6 +1,6 @@
 /** Types shared by the app and the Netlify Functions. */
 import type { AssetSize } from '../utils/assets';
-import type { PoolImage } from './index';
+import type { AlbumSettings, PoolImage, Spread } from './index';
 
 /** Answer of `GET /.netlify/functions/account`. */
 export interface AccountInfo {
@@ -221,10 +221,28 @@ export interface ServerExport {
 /** Most pages or spreads in one export. */
 export const MAX_EXPORT_FILES = 400;
 
+/** Body of `POST /.netlify/functions/share-view`. The only function that needs no account. */
+export interface SharedAlbumRequest {
+    code: string;
+}
+
+/** What people with a share link get to see of an album. */
+export interface SharedAlbum {
+    name: string;
+    /** Changes with the album. */
+    rev: number;
+    settings: AlbumSettings;
+    spreads: Spread[];
+    /** Signed URL of the 1024 px version by Asset ID. Photos that the server lacks are missing. */
+    photoUrls: Record<string, string>;
+    /** When the URLs stop working. */
+    expiresAt: number;
+}
+
 export interface ServerError {
     error: string;
     code:
         | 'not-configured' | 'not-signed-in' | 'not-enabled' | 'unavailable' | 'method-not-allowed'
         | 'bad-request' | 'not-uploaded' | 'google-not-connected'
-        | 'album-changed' | 'unsupported-text';
+        | 'album-changed' | 'unsupported-text' | 'not-found';
 }

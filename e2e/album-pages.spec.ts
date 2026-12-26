@@ -87,3 +87,33 @@ test('pages keep their background when they are paired with others', () => {
   // Taken apart and paired again, a spread with two backgrounds stays the same.
   expect(pairPagesIntoSpreads(extractPages(result))).toEqual(result);
 });
+
+test('pages keep their ID when they are paired with others', () => {
+  const idsOf = (spreads: Spread[]) => extractPages(spreads).map(({ id }) => id);
+  const pages = [spread('x', [photo('a', 0, 0.5), photo('b', 0.5, 1)]), spread('y', [photo('c', 0, 0.5), photo('d', 0.5, 1)])];
+  expect(idsOf(pages)).toEqual(['x:left', 'x:right', 'y:left', 'y:right']);
+
+  const inserted = insertBlankPage(pages, 1);
+  const [first, blank, ...rest] = idsOf(inserted);
+  expect([first, ...rest.slice(0, 3)]).toEqual(['x:left', 'x:right', 'y:left', 'y:right']);
+  expect(new Set(idsOf(inserted)).size).toBe(6);
+  expect(idsOf(removePages(inserted, new Set([1]))).slice(0, 4)).toEqual(['x:left', 'x:right', 'y:left', 'y:right']);
+  expect(blank).toBeTruthy();
+});
+
+test('copies of pages get IDs of their own', async ({ page }) => {
+  await page.goto('/');
+  // The commands need modules that only the dev server can load.
+  const [duplicated, pasted] = await page.evaluate(async (spreads) => {
+    const [commandsUrl, pagesUrl] = ['/src/commands/spreadCommands.ts', '/src/utils/albumPages.ts'];
+    const { DuplicateSpreadCommand, InsertPagesCommand } = await import(commandsUrl);
+    const { extractPages: extract } = await import(pagesUrl);
+    const state = { spreads, settings: { maxPages: 40 } };
+    return [new DuplicateSpreadCommand(spreads[0].id), new InsertPagesCommand(extract(spreads).slice(0, 1), 2)]
+      .map((command) => extract(command.execute(state).spreads).map(({ id }: { id: string }) => id) as string[]);
+  }, insertBlankPage(album, 1));
+  expect(duplicated).toHaveLength(8);
+  expect(new Set(duplicated).size).toBe(8);
+  expect(pasted).toHaveLength(8);
+  expect(new Set(pasted).size).toBe(8);
+});

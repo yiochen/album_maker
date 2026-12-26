@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AccountPanel } from '../../components/AccountPanel';
 import { AlbumSelector } from '../../components/AlbumSelector';
+import { ShareDialog } from '../../components/ShareDialog';
 import { SyncStatus } from '../../components/SyncStatus';
 import { PlusIcon } from '../../components/icons/PlusIcon';
 import { ShareIcon } from '../../components/icons/ShareIcon';
@@ -59,6 +60,8 @@ export const StoryboardPage: React.FC = () => {
     };
     const photoDates = usePhotoDates();
     const [isSizeOpen, setIsSizeOpen] = useState(false);
+    const [isShareOpen, setIsShareOpen] = useState(false);
+    const closeShare = useCallback(() => setIsShareOpen(false), []);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const closeMenu = useCallback(() => setIsMenuOpen(false), []);
     const closeActions = useCallback(() => setActionSpreadId(null), []);
@@ -133,6 +136,12 @@ export const StoryboardPage: React.FC = () => {
                 {photoDates.isOn && photoDates.undatedHint && (
                     <p className="m-hint" data-testid="mobile-photo-dates-hint">{photoDates.undatedHint}</p>
                 )}
+                {isServerConfigured && (
+                    <button type="button" className="m-album-info" onClick={() => setIsShareOpen(true)} data-testid="mobile-share">
+                        Show the album to someone
+                        <span>Share link</span>
+                    </button>
+                )}
                 <ul className="m-storyboard">
                     {album.spreads.map((spread, index) => (
                         <SpreadCard
@@ -167,6 +176,7 @@ export const StoryboardPage: React.FC = () => {
                     onClose={() => setIsSizeOpen(false)}
                 />
             )}
+            {isShareOpen && <ShareDialog albumId={album.id} albumName={album.name} onClose={closeShare} />}
             {isMenuOpen && (
                 <BottomSheet title="Account" onClose={closeMenu} testId="mobile-account-sheet">
                     <AccountPanel />

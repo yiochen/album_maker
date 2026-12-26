@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PageElement } from '../types';
 import {
   useAlbum,
@@ -53,6 +53,7 @@ import { DndWrapper } from './DndWrapper';
 import { Modal } from './Modal';
 import { LoadingScreen } from './LoadingScreen';
 import { NavRail } from './NavRail';
+import { ShareDialog } from './ShareDialog';
 import { SidePanel } from './SidePanel';
 import { SyncStatus } from './SyncStatus';
 import { TopBar } from './TopBar';
@@ -98,6 +99,9 @@ export const AlbumEditor: React.FC = () => {
   const clearPoolImageSelection = useClearPoolImageSelection();
   const setSelectedPages = useSetSelectedPages();
   const setActiveSidePanelTab = useSetActiveSidePanelTab();
+
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const closeShare = useCallback(() => setIsShareOpen(false), []);
 
   // Auto-save
   useAutoSave();
@@ -257,6 +261,7 @@ export const AlbumEditor: React.FC = () => {
         canUndo={canUndo}
         canRedo={canRedo}
         onExport={() => navigate('/export')}
+        onShare={isServerConfigured ? () => setIsShareOpen(true) : undefined}
         onSettingsClick={() => setSettingsOpen(!isSettingsOpen)}
         onAddImage={() => {
           if (currentSpread) handleAddImage(currentSpread.id);
@@ -347,7 +352,7 @@ export const AlbumEditor: React.FC = () => {
           )}
         </Modal>
       )}
-
+      {isShareOpen && <ShareDialog albumId={album.id} albumName={album.name} onClose={closeShare} />}
     </div>
   );
 };

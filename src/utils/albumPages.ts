@@ -6,10 +6,16 @@ import { DEFAULT_PAGE_BACKGROUND, getPageBackgrounds } from './pageBackground';
  * pages and paired again. A page keeps everything on it, but may end up on the other side.
  */
 
-type PageSide = 'left' | 'right';
+export type PageSide = 'left' | 'right';
+
+/** Permanent ID of a page. It stays the same when the page moves or changes sides. */
+export const getPageId = (spread: Pick<Spread, 'id' | 'pageIds'>, side: PageSide): string => (
+    spread.pageIds?.[side] ?? `${spread.id}:${side}`
+);
 
 /** One page of a spread. */
 export interface LogicalPage {
+    id: string;
     elements: PageElement[];
     side: PageSide;
     background?: string;
@@ -31,6 +37,7 @@ export function extractPages(spreads: Spread[]): LogicalPage[] {
     return spreads.flatMap((spread) => {
         const backgrounds = getPageBackgrounds(spread);
         return (['left', 'right'] as const).map((side) => ({
+            id: getPageId(spread, side),
             elements: spread.elements.filter((element) => getOwnerSide(element) === side),
             side,
             background: backgrounds[side] ?? undefined,
@@ -97,7 +104,7 @@ export function pairPagesIntoSpreads(pages: LogicalPage[]): Spread[] {
     const spreads: Spread[] = [];
     for (let i = 0; i < pages.length; i += 2) {
         const left = pages[i];
-        const right: LogicalPage = pages[i + 1] ?? { elements: [], side: 'right', background: left.background };
+        const right: LogicalPage = pages[i + 1] ?? { id: crypto.randomUUID(), elements: [], side: 'right', background: left.background };
         if (left.spread && isIntact(left, right)) {
             spreads.push(left.spread);
             continue;
@@ -106,6 +113,7 @@ export function pairPagesIntoSpreads(pages: LogicalPage[]): Spread[] {
         spreads.push({
             id: crypto.randomUUID(),
             versionId: crypto.randomUUID(),
+            pageIds: { left: left.id, right: right.id },
             elements: [...placePage(left, 'left'), ...placePage(right, 'right')],
             ...(left.background && { background: left.background }),
             ...(!hasOneBackground && { rightBackground: right.background ?? DEFAULT_PAGE_BACKGROUND }),
@@ -124,7 +132,7 @@ function dropSpareLastPage(pages: LogicalPage[]): LogicalPage[] {
 export function insertBlankPage(spreads: Spread[], atIndex: number): Spread[] {
     const pages = extractPages(spreads);
     const neighbour = pages[atIndex % 2 === 1 ? atIndex - 1 : atIndex];
-    const blank: LogicalPage = { elements: [], side: 'left', background: neighbour?.background };
+    const blank: LogicalPage = { id: crypto.randomUUID(), elements: [], side: 'left', background: neighbour?.background };
     const next = [...pages.slice(0, atIndex), blank, ...pages.slice(atIndex)];
     // The new page itself, and a blank page right after it, have to stay: otherwise nothing would change.
     return pairPagesIntoSpreads(atIndex < pages.length - 1 ? dropSpareLastPage(next) : next);
