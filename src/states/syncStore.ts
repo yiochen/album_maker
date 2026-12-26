@@ -25,8 +25,11 @@ interface SyncState {
     account: Account | null;
     /** `waiting`: the server can't be reached, and the next attempt is scheduled. */
     phase: 'idle' | 'syncing' | 'waiting';
-    /** Albums that are synced with this account, and whether the server has their latest version. */
-    albums: Record<string, { isSynced: boolean; isAwaitingPhotos?: boolean }>;
+    /**
+     * Albums that are synced with this account, and whether the server has their latest version.
+     * `isAwaitingOriginals`: it is only sent once the server has imported its photos from Google.
+     */
+    albums: Record<string, { isSynced: boolean; isAwaitingPhotos?: boolean; isAwaitingOriginals?: boolean }>;
     failedAlbumIds: string[];
     /** Synced albums with photos that are not on the server. */
     photoUploads: Record<string, { pendingCount: number; failedCount: number }>;

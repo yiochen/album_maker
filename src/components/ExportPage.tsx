@@ -10,9 +10,11 @@ import { APP_CONFIG } from '../config';
 import { useIsMobileLayout } from '../hooks/useLayoutMode';
 import { useServerExports } from '../hooks/useServerExports';
 import { loadServerAbilities, startServerExport, useCanExportOnServer } from '../services/sync/serverExport';
+import { ORIGINALS_MISSING } from '../services/sync/pendingPhotos';
 import { SourceUserError } from '../sources/types';
 import { ServerExportList } from './ServerExportList';
 import type { ExportFormat } from '../types/server';
+import { findPendingAssetIds } from '../utils/albumAssets';
 import { createPdf } from '../utils/pdf';
 import { ExportWorkerRequest, ExportWorkerResponse } from '../workers/exportProcessor';
 
@@ -177,6 +179,9 @@ export const ExportPage: React.FC = () => {
 
         try {
             const files = getSelectedFiles();
+            // Only small versions are here, which would look bad in print.
+            const pages = { ...album, imagePool: [], spreads: files.map(({ spread }) => spread) };
+            if (findPendingAssetIds(pages).length > 0) throw new SourceUserError(ORIGINALS_MISSING);
             const total = files.length;
             const images = new Map<string, Blob>();
             let finishedCount = 0;
@@ -264,7 +269,9 @@ export const ExportPage: React.FC = () => {
 
         } catch (err) {
             console.error('Export failed:', err);
-            setErrorMessage('Export failed. Verify selected pages and image availability, then retry.');
+            setErrorMessage(err instanceof SourceUserError
+                ? err.message
+                : 'Export failed. Verify selected pages and image availability, then retry.');
         } finally {
             // Keep status at 100% for 1.5 seconds before resetting
             setTimeout(() => {

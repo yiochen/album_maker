@@ -1,4 +1,5 @@
 import type { AssetSize } from '../utils/assets';
+import type { AssetReplacement } from '../utils/importedPhotos';
 
 /**
  * The stored bytes of an Asset. The original is absent once the server has it and this device keeps
@@ -8,6 +9,15 @@ export interface AssetBlobs {
     original?: Blob;
     preview?: Blob;
     thumb?: Blob;
+}
+
+export interface PendingImportInfo {
+    ownerId: string;
+    /** Session of the Google Photos picker. */
+    sessionId: string;
+    addedAt: number;
+    /** Set once the original is there. The bytes are gone from this record then. */
+    replacedBy?: AssetReplacement;
 }
 
 /** A stored Asset: original, preview and thumbnail bytes keyed by Asset ID. */
@@ -27,6 +37,8 @@ export interface AssetRecord extends AssetBlobs {
     sourceId: string;
     sourceImageId: string;
     createdAt: number;
+    /** Only for `pending-` IDs: the import that gets the original, and what took this record's place. */
+    pending?: PendingImportInfo;
     /** `uploadedImages` keys this asset replaced, so old albums and JSON exports can be relinked. */
     legacyIds?: string[];
 }

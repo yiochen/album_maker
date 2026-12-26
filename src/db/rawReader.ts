@@ -64,10 +64,12 @@ export interface StoredAsset {
     blobs: AssetBlobs;
     /** Whether the server has all sizes, for at least one account. */
     isOnServer: boolean;
+    /** Asset ID of the original that has arrived for a pending photo. */
+    replacedBy?: string;
 }
 
 const toStoredAsset = (record: AssetRecord | undefined): StoredAsset | undefined => (
-    record && { blobs: record, isOnServer: !!record.syncedTo?.length }
+    record && { blobs: record, isOnServer: !!record.syncedTo?.length, replacedBy: record.pending?.replacedBy?.assetId }
 );
 
 export function readAsset(assetId: string): Promise<StoredAsset | undefined> {

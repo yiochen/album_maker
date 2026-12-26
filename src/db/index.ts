@@ -1,10 +1,13 @@
 import Dexie, { Table } from 'dexie';
 import type { Album } from '../types';
-import { isEmptyAlbum } from '../utils/albumAssets';
+import { hasPendingAssets, isEmptyAlbum } from '../utils/albumAssets';
+import { PENDING_PREFIX } from '../utils/assets';
+import { replaceAssets } from '../utils/importedPhotos';
+import type { AssetReplacement } from '../utils/importedPhotos';
 import { DB_NAME, LEGACY_DB_NAMES } from './constants';
 import type { AssetRecord, LegacyUploadedImageRecord } from './assetTypes';
 
-export type { AssetRecord, LegacyUploadedImageRecord } from './assetTypes';
+export type { AssetRecord, LegacyUploadedImageRecord, PendingImportInfo } from './assetTypes';
 
 // Types for database
 export interface AlbumRecord {
@@ -170,6 +173,38 @@ export const albumDB = {
     },
 
     /**
+     * Put originals in the place of pending photos in all stored albums, including those in the trash.
+     * `origin` stays the same, because tabs that have an album open do the same to their version.
+     * @param openAlbumId Album that this tab saves by itself.
+     * @returns Whether an album has changed.
+     */
+    async replaceAssets(replacements: ReadonlyMap<string, AssetReplacement>, openAlbumId: string | undefined): Promise<boolean> {
+        const replace = <T extends AlbumRecord>(record: T): T | null => {
+            if (!hasPendingAssets(record.data)) return null;
+            const album = JSON.parse(record.data) as Album;
+            const replaced = replaceAssets(album, replacements);
+            return replaced === album ? null : { ...record, data: JSON.stringify(replaced) };
+        };
+        return db.transaction('rw', db.albums, db.albumSync, db.trash, async () => {
+            let hasChanged = false;
+            for (const record of await db.albums.toArray()) {
+                const replaced = record.id === openAlbumId ? null : replace(record);
+                if (!replaced) continue;
+                await db.albums.put(replaced);
+                await db.albumSync.update(record.id, { localVersion: crypto.randomUUID() });
+                hasChanged = true;
+            }
+            for (const record of await db.trash.toArray()) {
+                const replaced = replace(record);
+                if (!replaced) continue;
+                await db.trash.put(replaced);
+                hasChanged = true;
+            }
+            return hasChanged;
+        });
+    },
+
+    /**
      * Move an album to the trash.
      * @param ownerId The signed-in account. Its server copy is deleted with the next sync. Without
      * one, only the local copy goes away.
@@ -275,6 +310,12 @@ export const albumSyncDB = {
         });
     },
 
+    /** Whether an album, or its last version in the trash, has photos whose originals have not arrived. It is not sent before that. */
+    async isAwaitingOriginals(albumId: string): Promise<boolean> {
+        const record = await db.albums.get(albumId) ?? await db.trash.get(albumId);
+        return !!record && hasPendingAssets(record.data);
+    },
+
     async setUpload(albumId: string, upload: AlbumSyncRecord['upload']): Promise<void> {
         await db.albumSync.update(albumId, { upload });
     },
@@ -284,6 +325,8 @@ export const albumSyncDB = {
         return db.transaction('rw', db.albums, db.albumSync, async () => {
             const [album, sync] = await Promise.all([db.albums.get(albumId), db.albumSync.get(albumId)]);
             if (!album || !sync || !hasUnsyncedChanges(sync)) return undefined;
+            // No other device could show it. It is sent once the originals have arrived.
+            if (hasPendingAssets(album.data)) return undefined;
             const unconfirmedVersions = [...new Set([...sync.unconfirmedVersions, sync.localVersion])];
             await db.albumSync.update(albumId, { unconfirmedVersions });
             return { sync, data: album.data };
@@ -486,6 +529,23 @@ export const assetDB = {
             // Without a preview, the original is what the editor shows.
             if (shouldDropOriginal && synced.preview && synced.thumb) delete synced.original;
             await db.assets.put(synced);
+        });
+    },
+
+    /** Small versions of photos whose originals were still missing, also of those that have arrived since. */
+    async getAllPending(): Promise<AssetRecord[]> {
+        return db.assets.where('id').startsWith(PENDING_PREFIX).toArray();
+    },
+
+    /** The original of a pending photo is there. The record stays, for whatever still has the old ID. */
+    async replacePending(id: string, replacedBy: AssetReplacement): Promise<void> {
+        await db.transaction('rw', db.assets, async () => {
+            const record = await db.assets.get(id);
+            if (!record?.pending || record.pending.replacedBy) return;
+            const replaced: AssetRecord = { ...record, pending: { ...record.pending, replacedBy } };
+            delete replaced.preview;
+            delete replaced.thumb;
+            await db.assets.put(replaced);
         });
     },
 

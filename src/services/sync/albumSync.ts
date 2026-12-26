@@ -151,6 +151,7 @@ export async function syncAlbums(ownerId: string): Promise<SyncResult> {
 
     for (const sync of await albumSyncDB.getAll(ownerId)) {
         if (!hasUnsyncedChanges(sync) || (sync.upload === 'photos' && !sync.isDeleted)) continue;
+        if (await albumSyncDB.isAwaitingOriginals(sync.albumId)) continue;
         await attempt(sync.albumId, async () => {
             if (sync.isDeleted) {
                 await pushDeletion(sync.albumId);

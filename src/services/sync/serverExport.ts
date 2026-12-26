@@ -6,6 +6,7 @@ import type {
     ExportCreateRequest, ExportDeleteRequest, ExportListAnswer, ExportListRequest, ServerExport,
 } from '../../types/server';
 import { callFunction, canStoreAssets, ServerRefusedError } from './assetApi';
+import { ORIGINALS_MISSING } from './pendingPhotos';
 import { ServerUnavailableError } from './serverApi';
 import { syncNow } from './syncService';
 
@@ -34,7 +35,7 @@ async function waitUntilSynced(albumId: string): Promise<number> {
     const endsAt = Date.now() + SYNC_TIMEOUT_MS;
     for (;;) {
         await syncNow();
-        const { phase, photoUploads } = useSyncStore.getState();
+        const { phase, photoUploads, albums } = useSyncStore.getState();
         const sync = await albumSyncDB.get(albumId);
         const uploads = photoUploads[albumId];
         if (sync && !hasUnsyncedChanges(sync) && !uploads) return sync.rev;
@@ -43,6 +44,7 @@ async function waitUntilSynced(albumId: string): Promise<number> {
             throw new SourceUserError('Some photos could not be uploaded, so the server can’t export this album.');
         }
         if (Date.now() > endsAt) {
+            if (albums[albumId]?.isAwaitingOriginals) throw new SourceUserError(ORIGINALS_MISSING);
             throw new SourceUserError(uploads
                 ? `The server is still waiting for ${uploads.pendingCount === 1 ? '1 photo' : `${uploads.pendingCount} photos`}. Retry when they are uploaded.`
                 : 'The album is still being synced. Retry in a moment.');

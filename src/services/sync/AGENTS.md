@@ -13,6 +13,8 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 - **`assetUrls.ts`**: Gives the service worker signed URLs for photos that are not on this device, and bumps `imageVersion` when photos arrive that were missing.
 - **`localUpload.ts`**, **`uploadBatch.ts`**: Upload of albums from before signing in, which the user picks, and what they chose for it (Wi-Fi only).
 - **`googleImport.ts`**: Imports from Google Photos on the server, and decides whether the server or this device does it.
+- **`pendingImports.ts`**: The list of imports that this device still follows.
+- **`pendingPhotos.ts`**: Small versions of picked photos, which stand in until the server has the originals.
 - **`serverExport.ts`**: Starts and lists exports on the server. It first waits until the server has the album and its photos as they are here.
 - **`trash.ts`**: The trash of the server and of this device as one list: restore, delete forever, expiry.
 - **`assetCleanup.ts`**: Deletes photos on this device that nothing uses any more, and notices when the server has deleted one that is still needed.
@@ -45,11 +47,16 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 
 ## How a photo from Google Photos travels
 1. The server does it if it is set up for that and the open album is synced (or still empty). Otherwise the device imports, as without an account.
-2. `google-connect` keeps the tokens, encrypted. `google-session` opens a picker session with them. The browser never gets a token.
+2. `google-connect` keeps the tokens, encrypted. `google-session` opens a picker session with them.
 3. The app calls `google-import` with the session until it is `done`. The first call starts `google-import-background`, which waits for the end of picking and adds the photos to the album on the server. The app can be closed then. Later calls tell the progress, and start it again if it has died.
 4. While the album is open, the device adds the photos by itself, so that they appear one by one and an update can be undone. `followedImports.ts` keeps the server's version away meanwhile. Running imports are listed in `settingsDB`, and resumed after a reload or when the album is opened again. One tab at a time, through a Web Lock.
 
+5. Meanwhile, `google-picked` gives the device the addresses of the picked photos and a short-lived token. With these it gets 1024 px versions straight from Google, which takes a second or two instead of minutes, and adds them under `pending-` Asset IDs. Photos that the album has already are left to the import. If any of this fails, the photos come with the import.
+6. When the server has an original, `noteOriginals` records its ID and `settlePendingPhotos` puts it in the place of the pending one: in the open album (not an undo step), in the other stored albums, and in the trash. If an original can't be imported, the small version becomes a photo of its own, and the user is told.
+
 ## Rules of Engagement
+- **Never** send an album with `pending-` Asset IDs to the server. Only this device knows them. `startSave` refuses to, and exports wait or tell the user.
+- **Never** store or log the token from `google-picked`, and only send it to the addresses that came with it. It is the only one that the browser gets.
 - **Never** overwrite or delete an album with unsynced changes. Check it in the same transaction that writes.
 - **Never** treat an album that the server does not list as deleted. Only `deleted_at` means that.
 - **Do** send `localVersion` as the save ID. It tells a lost answer from a real conflict.

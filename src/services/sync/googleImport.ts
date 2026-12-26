@@ -2,32 +2,42 @@
  * Imports from Google Photos on the server, which also adds the photos to the album in the end. The
  * device only asks how far it is, so the app can be closed. While the album is open, the device adds
  * finished photos by itself: they appear one by one, and updated ones can be undone.
+ * New photos appear sooner than that, because the device gets small versions straight from Google.
+ * The originals take their place later (see `pendingPhotos.ts`).
  * Running imports are remembered in IndexedDB, to go on with that when the album is opened again.
  */
-import { settingsDB } from '../../db';
 import { SourceUserError } from '../../sources/types';
 import { useAlbumStore } from '../../states/albumStore';
 import { addNotice, useSyncStore } from '../../states/syncStore';
 import type { PoolImage } from '../../types';
 import type {
-    GoogleConnectRequest, GoogleDisconnectAnswer, GoogleImportAnswer, GoogleImportRequest, PickerSession,
+    GoogleConnectRequest, GoogleDisconnectAnswer, GoogleImportAnswer, GoogleImportRequest, GooglePickedAnswer, GooglePickedRequest,
+    PickerSession,
 } from '../../types/server';
 import { isEmptyAlbum } from '../../utils/albumAssets';
+import { PREVIEW_MAX_DIMENSION } from '../../utils/assetSizes';
 import { parseDurationMs } from '../../utils/duration';
-import { findNewImages, toPoolImage } from '../../utils/importedPhotos';
+import { findNewImages, GOOGLE_PHOTOS_SOURCE_ID, photoKey, toPoolImage } from '../../utils/importedPhotos';
 import { updatePlacedPhotos } from '../photoUpdate';
 import { immediatelyFlushSave } from '../storage';
 import { callFunction, canStoreAssets, ServerRefusedError } from './assetApi';
 import { requestSync } from './assetSync';
 import { followAlbum } from './followedImports';
+import { changePending, endPending, readPending } from './pendingImports';
+import type { PendingImport } from './pendingImports';
+import { addPendingPhoto, findUnfinished, nameList, noteOriginals, settlePendingPhotos } from './pendingPhotos';
 import { ServerUnavailableError } from './serverApi';
 
 const DEFAULT_PICKING_CHECK_MS = 3000;
 const DEFAULT_PICKING_TIMEOUT_MS = 10 * 60_000;
 const PROGRESS_CHECK_MS = 1500;
 const MAX_PROGRESS_CHECK_MS = 5000;
-/** The server forgets imports after a while, so there is no point in asking for older ones. */
-const GIVE_UP_MS = 24 * 60 * 60_000;
+/** The server forgets imports after 7 days, so there is no point in asking for older ones. */
+const GIVE_UP_MS = 6 * 24 * 60 * 60_000;
+/** Small versions from Google at a time. */
+const PARALLEL_DOWNLOADS = 6;
+/** Photos that arrive within this time are added together, because every change saves the album. */
+const ADD_TOGETHER_MS = 250;
 
 const { getState, setState } = useSyncStore;
 const getAlbum = () => useAlbumStore.getState().album;
@@ -81,28 +91,6 @@ export const createServerSession = (): Promise<PickerSession> => callGoogle('goo
 
 // ─── Imports ─────────────────────────────────────────────────────────
 
-interface PendingImport {
-    sessionId: string;
-    albumId: string;
-    startedAt: number;
-    /** How often to ask, and until when, while the user is picking. */
-    pickingCheckMs: number;
-    pickingEndsAt: number;
-}
-
-const pendingKey = (ownerId: string) => `googleImports:${ownerId}`;
-
-async function readPending(ownerId: string): Promise<PendingImport[]> {
-    return JSON.parse(await settingsDB.get(pendingKey(ownerId)) ?? '[]') as PendingImport[];
-}
-
-/** Tabs share the list, so only one may change it at a time. */
-async function changePending(ownerId: string, change: (pending: PendingImport[]) => PendingImport[]): Promise<void> {
-    await navigator.locks.request('google-imports', async () => {
-        await settingsDB.set(pendingKey(ownerId), JSON.stringify(change(await readPending(ownerId))));
-    });
-}
-
 /** Adds photos to the open album. Leaves alone what it has already, which may be selected right now. */
 function addToOpenAlbum(photos: PoolImage[]): void {
     const images = findNewImages(getAlbum()?.imagePool ?? [], photos);
@@ -111,11 +99,87 @@ function addToOpenAlbum(photos: PoolImage[]): void {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const nameFailed = (filenames: string[]): string => {
-    const shown = filenames.slice(0, 5).join(', ') + (filenames.length > 5 ? ` and ${filenames.length - 5} more` : '');
-    return `${filenames.length === 1 ? '1 photo' : `${filenames.length} photos`} could not be imported from Google Photos: ${shown}. `
-        + 'Pick them again to retry.';
-};
+/** Waits, but only until the user comes back to the app, for example from the picker. */
+const waitOrReturn = (ms: number) => new Promise<void>((resolve) => {
+    const finish = () => {
+        clearTimeout(timer);
+        document.removeEventListener('visibilitychange', onChange);
+        window.removeEventListener('focus', finish);
+        resolve();
+    };
+    const onChange = () => {
+        if (document.visibilityState === 'visible') finish();
+    };
+    const timer = setTimeout(finish, ms);
+    document.addEventListener('visibilitychange', onChange);
+    window.addEventListener('focus', finish);
+});
+
+/** Tells which photos are missing. `settlePendingPhotos` tells about those that are here in a small size. */
+async function reportFailed(sessionId: string, failedFilenames: string[]): Promise<void> {
+    const small = new Set((await findUnfinished(sessionId)).map(({ filename }) => filename));
+    const missing = failedFilenames.filter((filename) => !small.has(filename));
+    if (missing.length === 0) return;
+    addNotice(`${missing.length === 1 ? '1 photo' : `${missing.length} photos`} could not be imported from Google Photos: ${nameList(missing)}. `
+        + 'Pick them again to retry.');
+}
+
+/**
+ * Adds small versions of the picked photos to the open album, straight from Google. Photos that the
+ * album has already are left to the import, which knows whether they have changed.
+ * Never rejects: whatever is missing here comes with the import.
+ */
+async function showPicked(ownerId: string, { sessionId, albumId, pickingCheckMs }: PendingImport, signal: AbortSignal): Promise<void> {
+    const isInPool = (sourceImageId: string) => {
+        const key = photoKey({ sourceId: GOOGLE_PHOTOS_SOURCE_ID, sourceImageId });
+        return !!getAlbum()?.imagePool.some((image) => photoKey(image) === key);
+    };
+    const isCurrent = () => !signal.aborted && getState().account?.id === ownerId && getAlbum()?.id === albumId;
+    const added: PoolImage[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+        clearTimeout(timer);
+        timer = undefined;
+        const images = added.splice(0).filter(({ sourceImageId }) => !isInPool(sourceImageId));
+        if (images.length > 0 && isCurrent()) useAlbumStore.getState().addToPool(images);
+    };
+    try {
+        let answer: GooglePickedAnswer | undefined;
+        while (isCurrent()) {
+            try {
+                answer = await callFunction<GooglePickedAnswer>('google-picked', 'POST', { sessionId } satisfies GooglePickedRequest);
+            } catch (error) {
+                // For example, the phone has just come back from the picker.
+                if (!(error instanceof ServerUnavailableError)) throw error;
+            }
+            if (answer && answer.status !== 'picking') break;
+            await waitOrReturn(pickingCheckMs);
+        }
+        if (answer?.status !== 'picked') return;
+
+        const { token, photos } = answer;
+        const queue = photos.filter(({ id }) => !isInPool(id));
+        const work = async () => {
+            for (let photo = queue.shift(); photo && isCurrent(); photo = queue.shift()) {
+                try {
+                    const response = await fetch(`${photo.baseUrl}=w${PREVIEW_MAX_DIMENSION}-h${PREVIEW_MAX_DIMENSION}`, {
+                        headers: { Authorization: `Bearer ${token}` }, signal,
+                    });
+                    if (!response.ok) throw new Error(`Google answered ${response.status}`);
+                    added.push(await addPendingPhoto(ownerId, sessionId, photo, await response.blob()));
+                    timer ??= setTimeout(flush, ADD_TOGETHER_MS);
+                } catch (error) {
+                    if (!signal.aborted) console.warn('A small version did not come from Google:', error);
+                }
+            }
+        };
+        await Promise.all(Array.from({ length: PARALLEL_DOWNLOADS }, work));
+    } catch (error) {
+        console.warn('The photos will come with the import:', error);
+    } finally {
+        flush();
+    }
+}
 
 /** Imports that this tab follows, by session. */
 const followed = new Map<string, Promise<void>>();
@@ -134,8 +198,26 @@ function publishProgress(sessionId: string, value: { doneCount: number; totalCou
 }
 
 async function followImport(ownerId: string, pending: PendingImport): Promise<void> {
+    const stopping = new AbortController();
+    let showing: Promise<void> | undefined;
+    /** Small versions that arrive after the originals would stay pending forever. */
+    const stopShowing = async () => {
+        stopping.abort();
+        await showing;
+    };
+    try {
+        await followProgress(ownerId, pending, () => {
+            showing ??= showPicked(ownerId, pending, stopping.signal);
+        }, stopShowing);
+    } finally {
+        await stopShowing();
+        await settlePendingPhotos();
+    }
+}
+
+async function followProgress(ownerId: string, pending: PendingImport, startShowing: () => void, stopShowing: () => Promise<void>): Promise<void> {
     const { sessionId, albumId } = pending;
-    const isOver = () => changePending(ownerId, (all) => all.filter((other) => other.sessionId !== sessionId));
+    const isOver = () => endPending(ownerId, sessionId);
     const addedIds = new Set<string>();
     let checkMs = PROGRESS_CHECK_MS;
     let isFirstAnswer = true;
@@ -160,6 +242,7 @@ async function followImport(ownerId: string, pending: PendingImport): Promise<vo
             await isOver();
             throw new SourceUserError('The Google Photos window has expired. Please pick the photos again.');
         }
+        if (answer.status !== 'done') startShowing();
         if (answer.status === 'picking') {
             isFirstAnswer = false;
             if (Date.now() > pending.pickingEndsAt) {
@@ -171,15 +254,20 @@ async function followImport(ownerId: string, pending: PendingImport): Promise<vo
         }
 
         const { status, isInAlbum, totalCount, photos, failedFilenames } = answer;
+        if (status === 'done') await stopShowing();
+        await noteOriginals(sessionId, photos);
         // It ended while the app was closed. Syncing gets the album, which may have been edited elsewhere since.
         if (isFirstAnswer && status === 'done' && isInAlbum) {
+            await reportFailed(sessionId, failedFilenames);
             await isOver();
-            if (failedFilenames.length > 0) addNotice(nameFailed(failedFilenames));
             return;
         }
         isFirstAnswer = false;
         const finished = photos.filter(({ sourceImageId }) => !addedIds.has(sourceImageId));
         finished.forEach(({ sourceImageId }) => addedIds.add(sourceImageId));
+        // Before adding, so that pending photos keep their place in the image pool.
+        if (finished.length > 0) await settlePendingPhotos();
+        if (getAlbum()?.id !== albumId) return;
         addToOpenAlbum(finished.map(toPoolImage));
         publishProgress(sessionId, { doneCount: photos.length + failedFilenames.length, totalCount });
         if (status === 'done') {
@@ -188,8 +276,8 @@ async function followImport(ownerId: string, pending: PendingImport): Promise<vo
             const album = getAlbum();
             // Before syncing gets the server's version, which has the photos as well.
             if (album?.id === albumId) await immediatelyFlushSave(album);
+            await reportFailed(sessionId, failedFilenames);
             await isOver();
-            if (failedFilenames.length > 0) addNotice(nameFailed(failedFilenames));
             return;
         }
         await wait(checkMs);
@@ -234,11 +322,36 @@ export async function importOnServer(session: PickerSession): Promise<void> {
     await follow(account.id, pending);
 }
 
+/**
+ * Asks once how far the import for an album is that is not open. The server adds the photos to its own
+ * version, but the version here may wait for originals before it can be synced.
+ */
+async function checkClosedImport(ownerId: string, { sessionId, albumId, isSettled }: PendingImport): Promise<void> {
+    if (isSettled || followed.has(sessionId) || (await findUnfinished(sessionId)).length === 0) return;
+    const answer = await callGoogle<GoogleImportAnswer>('google-import', { sessionId, albumId } satisfies GoogleImportRequest);
+    if (answer.status === 'picking') return;
+    if (answer.status !== 'expired') {
+        await noteOriginals(sessionId, answer.photos);
+        if (answer.status !== 'done') return;
+        await reportFailed(sessionId, answer.failedFilenames);
+        if (!answer.isInAlbum) {
+            await changePending(ownerId, (all) => all.map((item) => (item.sessionId === sessionId ? { ...item, isSettled: true } : item)));
+            return;
+        }
+    }
+    await endPending(ownerId, sessionId);
+}
+
 /** Continues imports for the open album that this tab does not follow yet. Never rejects. */
 export async function resumeGoogleImports(): Promise<void> {
     const { account } = getState();
     if (!account) return;
     try {
+        for (const item of await readPending(account.id)) {
+            if (item.albumId === getAlbum()?.id) continue;
+            await checkClosedImport(account.id, item).catch((error) => console.warn('An import was not checked:', error));
+        }
+        await settlePendingPhotos();
         const all = await readPending(account.id);
         if (all.length === 0) return;
         const isOutdated = ({ startedAt }: PendingImport) => Date.now() > startedAt + GIVE_UP_MS;

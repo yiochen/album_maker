@@ -95,6 +95,8 @@ self.addEventListener('fetch', (event) => {
     const { origin, hostname, pathname } = new URL(event.request.url);
     if (origin !== self.location.origin && hostname !== GOOGLE_PHOTOS_HOST) return;
     if (origin === self.location.origin && pathname.startsWith('/.netlify/')) return;
+    // An import stores these photos itself, so a second copy would only take up space.
+    if (event.request.headers.has('Authorization')) return;
     event.respondWith(resolveRequest(event.request));
 });
 
@@ -143,6 +145,7 @@ async function loadAssetBlob(assetId: string, size: AssetSize): Promise<Blob | '
     }
 
     const local = await readAsset(assetId);
+    if (local?.replacedBy) return loadAssetBlob(local.replacedBy, size);
     // This device dropped the original after uploading it. A smaller version must not pass for it.
     const isOriginalOnServer = size === 'full' && !!local && !local.blobs.original && local.isOnServer;
     const blob = local && !isOriginalOnServer ? pickAssetBlob(local.blobs, size) : undefined;

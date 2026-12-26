@@ -176,8 +176,11 @@ export async function disconnectGoogle(admin: SupabaseClient, ownerId: string): 
 export interface PickedPhoto {
   id: string
   filename: string
+  mimeType: string
   baseUrl: string
   takenAt: string | null
+  width?: number
+  height?: number
 }
 
 async function callPicker<T>(token: string, path: string, init: RequestInit = {}, retries?: number): Promise<T> {
@@ -203,7 +206,7 @@ export async function deletePickerSession(token: string, sessionId: string): Pro
 interface PickedMediaItem {
   id?: string
   createTime?: string
-  mediaFile?: { baseUrl?: string; filename?: string; mimeType?: string }
+  mediaFile?: { baseUrl?: string; filename?: string; mimeType?: string; mediaFileMetadata?: { width?: number; height?: number } }
 }
 
 /** The photos that were picked in a session. Leaves out videos. */
@@ -216,7 +219,15 @@ export async function listPickedPhotos(token: string, sessionId: string): Promis
     for (const { id, createTime, mediaFile } of page.mediaItems ?? []) {
       if (!id || !mediaFile?.baseUrl || !mediaFile.mimeType?.startsWith('image/')) continue
       const isTimeValid = createTime !== undefined && !Number.isNaN(Date.parse(createTime))
-      photos.push({ id, filename: mediaFile.filename ?? 'Photo', baseUrl: mediaFile.baseUrl, takenAt: isTimeValid ? createTime : null })
+      photos.push({
+        id,
+        filename: mediaFile.filename ?? 'Photo',
+        mimeType: mediaFile.mimeType,
+        baseUrl: mediaFile.baseUrl,
+        takenAt: isTimeValid ? createTime : null,
+        width: mediaFile.mediaFileMetadata?.width,
+        height: mediaFile.mediaFileMetadata?.height,
+      })
     }
     pageToken = page.nextPageToken
   } while (pageToken)
@@ -224,7 +235,7 @@ export async function listPickedPhotos(token: string, sessionId: string): Promis
 }
 
 /** The token goes along with the request, so it must not go anywhere else. */
-function isGoogleAddress(address: string): boolean {
+export function isGoogleAddress(address: string): boolean {
   const allowed = testUrl()
   if (allowed && address.startsWith(`${allowed}/`)) return true
   const { protocol, hostname } = new URL(address)

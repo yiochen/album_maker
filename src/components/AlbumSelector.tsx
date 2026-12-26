@@ -6,6 +6,7 @@ import { PlusIcon } from './icons/PlusIcon';
 import { TrashIcon } from './icons/TrashIcon';
 import { SyncStatus } from './SyncStatus';
 import { TrashDialog } from './TrashDialog';
+import { SourceUserError } from '../sources/types';
 import { TRASH_DAYS } from '../types/server';
 import { useAlbumListVersion } from '../states/syncStore';
 
@@ -124,7 +125,7 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
             }
         } catch (error) {
             console.error('Failed to export album:', error);
-            setTransferMessage('Export failed. Please retry.');
+            setTransferMessage(error instanceof SourceUserError ? error.message : 'Export failed. Please retry.');
         } finally {
             setTransfer(null);
         }

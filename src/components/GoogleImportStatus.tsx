@@ -10,7 +10,7 @@ export const GoogleImportStatus: React.FC = () => {
         <div className="photo-upload-status" role="status" data-testid="google-import-status">
             {totalCount === 0
                 ? 'Getting your photos from Google Photos…'
-                : `Importing from Google Photos: ${doneCount} of ${totalCount}. You can close the app, it goes on.`}
+                : `Saving in full quality: ${doneCount} of ${totalCount}. You can use the photos already, or close the app.`}
         </div>
     );
 };
