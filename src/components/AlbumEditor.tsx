@@ -37,6 +37,8 @@ import {
   useSetActiveSidePanelTab,
 } from '../states/uiStore';
 import { isServerConfigured } from '../services/sync/supabaseClient';
+import { useAlbumComments } from '../hooks/useAlbumComments';
+import { useCommentStore, useHasComments, useOpenCommentCount } from '../states/commentStore';
 import { useAutoSave } from '../hooks/useAutoSave';
 import { useHoldAlbum } from '../hooks/useHoldAlbum';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
@@ -46,6 +48,7 @@ import { AccountPanel } from './AccountPanel';
 import { AlbumSettingsPanel } from './AlbumSettingsPanel';
 import { PageNavigator } from './PageNavigator';
 import { Canvas } from './Canvas';
+import { CommentsDock } from './CommentsDock';
 import { PropertiesPanel } from './PropertiesPanel';
 import { ImagePool } from './ImagePool';
 import { AlbumSelector } from './AlbumSelector';
@@ -106,6 +109,12 @@ export const AlbumEditor: React.FC = () => {
   // Auto-save
   useAutoSave();
 
+  useAlbumComments();
+  const hasComments = useHasComments();
+  const openCommentCount = useOpenCommentCount();
+  /** Undefined: closed. Null: the list of all comments. */
+  const [commentThread, setCommentThread] = useState<string | null | undefined>(undefined);
+
   // Text is only saved when its editor closes
   useHoldAlbum(editingTextElementId !== null);
 
@@ -115,6 +124,7 @@ export const AlbumEditor: React.FC = () => {
   useEffect(() => {
     if (activeSidePanelTab !== 'images') {
       clearPoolImageSelection();
+      useCommentStore.getState().setOccasionDay(null);
     }
   }, [activeSidePanelTab, clearPoolImageSelection]);
 
@@ -262,6 +272,8 @@ export const AlbumEditor: React.FC = () => {
         canRedo={canRedo}
         onExport={() => navigate('/export')}
         onShare={isServerConfigured ? () => setIsShareOpen(true) : undefined}
+        onComments={hasComments ? () => setCommentThread(commentThread === undefined ? null : undefined) : undefined}
+        openCommentCount={openCommentCount}
         onSettingsClick={() => setSettingsOpen(!isSettingsOpen)}
         onAddImage={() => {
           if (currentSpread) handleAddImage(currentSpread.id);
@@ -330,6 +342,7 @@ export const AlbumEditor: React.FC = () => {
 
         <Canvas
           onImageDrop={handleImageDrop}
+          onOpenComments={setCommentThread}
         />
       </DndWrapper>
 
@@ -351,6 +364,9 @@ export const AlbumEditor: React.FC = () => {
             </div>
           )}
         </Modal>
+      )}
+      {hasComments && commentThread !== undefined && (
+        <CommentsDock threadKey={commentThread} onThreadKeyChange={setCommentThread} onClose={() => setCommentThread(undefined)} />
       )}
       {isShareOpen && <ShareDialog albumId={album.id} albumName={album.name} onClose={closeShare} />}
     </div>

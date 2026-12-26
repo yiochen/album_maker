@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import { LoadingScreen } from '../components/LoadingScreen';
+import { useAlbumComments } from '../hooks/useAlbumComments';
 import { useAutoSave } from '../hooks/useAutoSave';
 import { useAlbumStore } from '../states/albumStore';
 import { Toast } from './components/Toast';
@@ -10,6 +11,7 @@ import './mobile.css';
 /** Frame shared by every phone screen. It outlives navigation between them, so saving lives here. */
 export const MobileApp: React.FC = () => {
     useAutoSave();
+    useAlbumComments();
     const visibleArea = useVisibleArea();
     const hasAlbum = useAlbumStore((state) => !!state.album);
 

@@ -1,0 +1,214 @@
+/* Used in the phone layout, in the desktop editor, and on the page of a shared album. */
+.comments {
+  color: #1e293b;
+  font-size: 15px;
+}
+
+.comments p {
+  margin: 8px 0;
+}
+
+.comments ul {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comments li {
+  padding: 10px 0;
+  border-top: 1px solid #e5e1da;
+}
+
+.comments li p {
+  margin: 0 0 2px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.comments li.done p {
+  color: #5f6673;
+  text-decoration: line-through;
+}
+
+.comments small {
+  font-size: 13px;
+  color: #5f6673;
+}
+
+.comments button:not(.comment-marker) {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #d5d0c7;
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.comments button:disabled {
+  opacity: 0.5;
+}
+
+.comments button.primary:not(.comment-marker) {
+  border-color: #2f6fed;
+  background: #2f6fed;
+  color: #fff;
+}
+
+.comments button.comment-place:not(.comment-marker),
+.comments button.comment-back:not(.comment-marker),
+.comments button.comment-close:not(.comment-marker) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1d4fb8;
+}
+
+.comments button.comment-close:not(.comment-marker) {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  color: inherit;
+}
+
+.comments span.comment-place {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: #9a5b00;
+}
+
+.comment-actions,
+.comment-requests,
+.comment-emoji-row,
+.comment-emojis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.comment-actions {
+  margin-top: 8px;
+}
+
+.comments .comment-emoji-row {
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.comments .comment-emoji-row button:not(.comment-marker) {
+  flex: 1;
+  min-width: 44px;
+  padding: 0;
+  border-color: transparent;
+  font-size: 24px;
+}
+
+.comments .comment-emoji-row button[aria-pressed='true']:not(.comment-marker) {
+  border-color: #2f6fed;
+  background: #e3ecfd;
+}
+
+.comments textarea {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #d5d0c7;
+  border-radius: 12px;
+  color: inherit;
+  font: inherit;
+  /* Smaller text makes phones zoom in. */
+  font-size: 16px;
+  resize: none;
+}
+
+.comment-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.comments summary {
+  min-height: 44px;
+  line-height: 44px;
+  cursor: pointer;
+}
+
+.comments.comment-markers {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.comments .comment-marker {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+  height: 32px;
+  margin: 0;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 6px rgb(30 41 59 / 35%);
+  color: #1e293b;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.comments .comment-marker.on-photo {
+  transform: scale(var(--marker-scale)) translate(6px, -6px);
+  transform-origin: 0 100%;
+}
+
+.comments .comment-marker.on-page {
+  transform: scale(var(--marker-scale)) translate(6px, 6px);
+  transform-origin: 0 0;
+}
+
+/* A bigger area to tap than what is drawn */
+.comments .comment-marker::after {
+  position: absolute;
+  inset: -6px;
+  content: '';
+}
+
+/* Desktop editor */
+.comments-dock {
+  position: fixed;
+  top: 76px;
+  right: 16px;
+  z-index: var(--z-dropdown);
+  box-sizing: border-box;
+  overflow-y: auto;
+  width: 320px;
+  max-height: calc(100vh - 160px);
+  padding: 8px 16px 16px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 30px rgb(30 41 59 / 25%);
+}
+
+.comments-dock > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.comments-dock h2 {
+  margin: 0;
+  font-size: 16px;
+}
