@@ -1,6 +1,7 @@
 /** Calls to Google: OAuth tokens, which are kept encrypted in the database, and the Photos Picker API. */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { GooglePhotosAccess, PickerSession } from '../../src/types/server'
+import type { TestVideo } from '../../src/types/videoTest'
 import { decryptToken, encryptToken, isTokenKeyValid } from './tokenCrypto'
 
 const SCOPE = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly'
@@ -255,4 +256,41 @@ export async function downloadPhoto(token: string, baseUrl: string, maxBytes: nu
   const original = Buffer.from(await response.arrayBuffer())
   if (original.length > maxBytes) throw new GoogleRefusedError('The photo is too large', 413)
   return original
+}
+
+// ─── Only for the video test on a deploy preview ─────────────────────
+
+export async function listPickedVideos(token: string, sessionId: string): Promise<TestVideo[]> {
+  interface Item {
+    id?: string
+    mediaFile?: {
+      baseUrl?: string; filename?: string; mimeType?: string
+      mediaFileMetadata?: { width?: number; height?: number; videoMetadata?: { fps?: number; processingStatus?: string } }
+    }
+  }
+  const videos: TestVideo[] = []
+  let pageToken: string | undefined
+  do {
+    const query = new URLSearchParams({ sessionId, pageSize: '100', ...(pageToken && { pageToken }) })
+    const page = await callPicker<{ mediaItems?: Item[]; nextPageToken?: string }>(token, `mediaItems?${query}`, {}, 4)
+    for (const { id, mediaFile } of page.mediaItems ?? []) {
+      if (!id || !mediaFile?.baseUrl || !mediaFile.mimeType?.startsWith('video/') || !isGoogleAddress(mediaFile.baseUrl)) continue
+      const { width, height, videoMetadata } = mediaFile.mediaFileMetadata ?? {}
+      videos.push({
+        id, filename: mediaFile.filename ?? 'Video', mimeType: mediaFile.mimeType, baseUrl: mediaFile.baseUrl,
+        width, height, fps: videoMetadata?.fps, processingStatus: videoMetadata?.processingStatus,
+      })
+    }
+    pageToken = page.nextPageToken
+  } while (pageToken)
+  return videos
+}
+
+/** The version of a video that Google makes for downloads. */
+export async function openVideo(token: string, baseUrl: string): Promise<Response & { body: ReadableStream<Uint8Array> }> {
+  const url = `${baseUrl}=dv`
+  if (!URL.canParse(url) || !isGoogleAddress(url)) throw new GoogleRefusedError('The video is not at Google', 400)
+  const response = await fetchFromGoogle(url, { headers: { Authorization: `Bearer ${token}` } }, 4)
+  if (!response.ok || !response.body) throw new GoogleRefusedError(`Google answered ${response.status} to the video download`, response.status)
+  return response as Response & { body: ReadableStream<Uint8Array> }
 }

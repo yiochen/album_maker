@@ -46,6 +46,11 @@
   status = 200
 
 [[redirects]]
+  from = "/video-test"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/m"
   to = "/index.html"
   status = 200

@@ -82,7 +82,7 @@ async function answer(request, url, body) {
     const end = start + PAGE_SIZE;
     return [200, {
       mediaItems: session.itemIds.slice(start, end).map((id) => ({
-        id, createTime: '2026-07-01T10:00:00Z', mediaFile: { baseUrl: `${origin}/media/${id}`, filename: photos.get(id).filename, mimeType: photos.get(id).mimeType },
+        id, createTime: '2026-07-01T10:00:00Z', mediaFile: { baseUrl: `${origin}/media/${id}`, filename: photos.get(id).filename, mimeType: photos.get(id).mimeType, mediaFileMetadata: photos.get(id).metadata },
       })),
       ...(end < session.itemIds.length && { nextPageToken: String(end) }),
     }];
@@ -102,6 +102,12 @@ async function answer(request, url, body) {
     photo.smallDownloads += 1;
     const status = photo.smallStatus ?? photo.status ?? 200;
     return [status, status === 200 ? photo.data : {}, photo.mimeType];
+  }
+  // A video, and Google's picture of it.
+  const video = /^\/media\/(.+)=(dv|w\d+-h\d+-no)$/.exec(path);
+  if (video && photos.has(video[1])) {
+    const { data, still, mimeType } = photos.get(video[1]);
+    return video[2] === 'dv' ? [200, data, mimeType] : [200, Buffer.from(still, 'base64'), 'image/png'];
   }
   return [404, {}];
 }

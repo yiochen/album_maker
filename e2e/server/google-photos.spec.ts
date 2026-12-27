@@ -671,3 +671,39 @@ test('this device does not export small versions as if they were originals', asy
   });
   expect(message).toContain('still arriving from Google Photos');
 });
+
+test('the video test copies a video and takes frames from it', async ({ user, openDevice }) => {
+  const { page } = await openConnected(openDevice, user);
+  await page.goto('/video-test');
+  const sessionId = await openPicker(page, () => page.getByTestId('video-start').click());
+  // 2 seconds of 320 x 180: red, then blue from the first second on. The picture is the first frame.
+  const video = await readFile(path.join(import.meta.dirname, 'video-test.webm'));
+  const still = await readFile(path.join(import.meta.dirname, 'video-test.png'));
+  await pick(sessionId, [
+    item('photo.png', await createPng(1200, 800, 1)),
+    { ...item('clip.webm', video, { mimeType: 'video/webm' }), still: still.toString('base64'), metadata: { width: 320, height: 180, videoMetadata: { fps: 10, processingStatus: 'READY' } } } as Item,
+  ]);
+  await expect(page.getByTestId('video-message')).toContainText('Done', { timeout: 60_000 });
+  const result = page.getByTestId('video-0');
+  await expect(result).not.toContainText('Problem');
+  await expect(result).toContainText("Google's video: 320 x 180, 2.0 s long");
+  await expect(result).toContainText('Closest: 0.0 s');
+  await page.getByLabel('Frame', { exact: true }).fill('1.5');
+  await page.getByLabel('Next frame').click();
+  await expect(result).toContainText('1.60 s');
+  await expect.poll(() => page.getByTestId('video-player').evaluate((element: HTMLVideoElement) => !element.seeking && element.currentTime)).toBeCloseTo(1.6);
+  await page.getByTestId('video-take').click();
+  await expect(page.getByTestId('video-picture')).toContainText('320 x 180');
+  const [red, , blue] = await page.getByAltText('Chosen frame').evaluate(async (image: HTMLImageElement) => {
+    await image.decode();
+    const canvas = new OffscreenCanvas(1, 1);
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data];
+  });
+  expect(blue).toBeGreaterThan(200);
+  expect(red).toBeLessThan(60);
+  await page.screenshot({ path: test.info().outputPath('video-test.png'), fullPage: true });
+  await page.getByTestId('video-delete').click();
+  await expect(page.getByTestId('video-message')).toContainText('deleted');
+});
