@@ -2,7 +2,7 @@
  * Finds out what Google sends for videos, and how well this device picks frames from them. Only for
  * the video test on a deploy preview. Nothing is added to an album.
  */
-import type { TestVideo, VideoCopyAnswer, VideoListAnswer } from '../../types/videoTest';
+import type { TestVideo, VideoCopyAnswer, VideoListAnswer, VideoVersion } from '../../types/videoTest';
 import { callFunction } from './assetApi';
 
 const CHECK_MS = 2000;
@@ -16,9 +16,16 @@ const COMPARED_FRAMES = 12;
 const TIMED_STEPS = 10;
 /** Pictures are compared at this size, so that compression does not matter. */
 const COMPARE_SIZE = 32;
+/** Moments at which the frames of both versions are compared, and how many frames to look around. */
+const MATCHED_MOMENTS = 6;
+const MATCHED_NEIGHBORS = 2;
+/** Neighboring frames that differ less than this from each other can't be told apart. In percent. */
+const MIN_MOVEMENT = 0.3;
 
 export interface StillResult { url: string; width: number; height: number; ms: number }
 export interface CopyResult { url: string; bytes: number; mimeType: string; ms: number }
+/** A small version, which this device has got straight from Google. */
+export interface SmallResult { url: string; version: VideoVersion; bytes: number; ms: number }
 export interface FrameResult {
     width: number;
     height: number;
@@ -67,13 +74,13 @@ export async function loadStill(token: string, { baseUrl, width, height }: TestV
 }
 
 /** Lets the server copy the video to our storage. */
-export async function copyVideo(slot: number, { baseUrl }: TestVideo): Promise<CopyResult> {
+export async function copyVideo(slot: number, { baseUrl }: TestVideo, version: VideoVersion): Promise<CopyResult> {
     const runId = crypto.randomUUID();
-    await call({ action: 'copy', slot, runId, baseUrl });
+    await call({ action: 'copy', slot, version, runId, baseUrl });
     const deadline = Date.now() + COPY_TIMEOUT_MS;
     while (Date.now() < deadline) {
         await wait(CHECK_MS);
-        const answer = await call<VideoCopyAnswer>({ action: 'check', slot, runId }).catch((error) => {
+        const answer = await call<VideoCopyAnswer>({ action: 'check', slot, version, runId }).catch((error) => {
             console.warn('The copy was not checked:', error);
             return null;
         });
@@ -81,6 +88,28 @@ export async function copyVideo(slot: number, { baseUrl }: TestVideo): Promise<C
         if (answer?.status === 'done') return answer;
     }
     throw new Error('The copy did not finish within 15 minutes');
+}
+
+/** Tries to get a small version without our server. */
+export async function loadSmall(token: string, { baseUrl }: TestVideo, version: VideoVersion): Promise<SmallResult> {
+    const startedAt = performance.now();
+    const response = await fetch(`${baseUrl}=${version}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new Error(`Google answered ${response.status}`);
+    const type = response.headers.get('Content-Type') ?? '';
+    if (!type.startsWith('video/')) {
+        await response.body?.cancel();
+        throw new Error(`Google sent ${type || 'something unknown'} instead of a video`);
+    }
+    const blob = await response.blob();
+    return { url: URL.createObjectURL(blob), version, bytes: blob.size, ms: performance.now() - startedAt };
+}
+
+/** Loads a small version completely from our storage, so that dragging does not wait for the network. */
+export async function loadCopy({ url }: CopyResult): Promise<{ url: string; ms: number }> {
+    const startedAt = performance.now();
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`The storage answered ${response.status}`);
+    return { url: URL.createObjectURL(await response.blob()), ms: performance.now() - startedAt };
 }
 
 export const deleteCopies = (): Promise<object> => call({ action: 'delete' });
@@ -137,19 +166,83 @@ const compare = (a: Uint8ClampedArray, b: Uint8ClampedArray): number => (
 
 const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/** Opens the copy like the frame picker would, and measures how it behaves. */
-export async function measureFrames(url: string, fpsAtGoogle: number | undefined, still: StillResult | undefined): Promise<FrameResult> {
+async function openVideo(url: string): Promise<HTMLVideoElement> {
     const video = document.createElement('video');
     video.crossOrigin = 'anonymous';
     video.muted = true;
     video.playsInline = true;
     video.preload = 'auto';
     try {
-        const startedAt = performance.now();
         await once(video, 'loadeddata', () => {
             video.src = url;
             video.load();
         });
+    } catch (error) {
+        closeVideo(video);
+        throw error;
+    }
+    return video;
+}
+
+/** Phones can only have a few videos open. */
+function closeVideo(video: HTMLVideoElement): void {
+    video.removeAttribute('src');
+    video.load();
+}
+
+/** Gets one frame out of the full version, like the app would after a frame was chosen in the small one. */
+export async function takeFullFrame(url: string, seconds: number): Promise<{ blob: Blob; width: number; height: number; ms: number }> {
+    const startedAt = performance.now();
+    const video = await openVideo(url);
+    try {
+        await seek(video, seconds);
+        const blob = await takeFrame(video);
+        return { blob, width: video.videoWidth, height: video.videoHeight, ms: performance.now() - startedAt };
+    } finally {
+        closeVideo(video);
+    }
+}
+
+/**
+ * Whether both versions show the same frame at the same time. For some moments, tells how many frames
+ * the small version is off. Null where nothing moves, so that frames can't be told apart.
+ */
+export async function matchFrames(fullUrl: string, smallUrl: string, fps: number): Promise<(number | null)[]> {
+    const full = await openVideo(fullUrl);
+    try {
+        const small = await openVideo(smallUrl);
+        try {
+            const frameCount = Math.floor(Math.min(full.duration, small.duration) * fps);
+            const offsets: (number | null)[] = [];
+            for (let moment = 1; moment <= MATCHED_MOMENTS; moment++) {
+                const frame = Math.floor(frameCount * moment / (MATCHED_MOMENTS + 1));
+                await seek(full, (frame + 0.5) / fps);
+                const target = readSmall(full);
+                const around: { offset: number; pixels: Uint8ClampedArray }[] = [];
+                for (let offset = -MATCHED_NEIGHBORS; offset <= MATCHED_NEIGHBORS; offset++) {
+                    if (frame + offset < 0) continue;
+                    await seek(small, (frame + offset + 0.5) / fps);
+                    around.push({ offset, pixels: readSmall(small) });
+                }
+                const isMoving = around.slice(1).every(({ pixels }, index) => compare(pixels, around[index].pixels) >= MIN_MOVEMENT);
+                const [best] = around.map(({ offset, pixels }) => ({ offset, difference: compare(target, pixels) }))
+                    .sort((a, b) => a.difference - b.difference);
+                offsets.push(isMoving ? best.offset : null);
+            }
+            return offsets;
+        } finally {
+            closeVideo(small);
+        }
+    } finally {
+        closeVideo(full);
+    }
+}
+
+/** Opens a video like the frame picker would, and measures how it behaves. */
+export async function measureFrames(url: string, fpsAtGoogle: number | undefined, still: StillResult | undefined): Promise<FrameResult> {
+    const startedAt = performance.now();
+    const video = await openVideo(url);
+    try {
         const openMs = performance.now() - startedAt;
         const fps = fpsAtGoogle || DEFAULT_FPS;
         const { duration, videoWidth: width, videoHeight: height } = video;
@@ -185,8 +278,6 @@ export async function measureFrames(url: string, fpsAtGoogle: number | undefined
             firstFrameUrl, firstDifference, closestSeconds, closestDifference,
         };
     } finally {
-        // Phones can only have a few videos open.
-        video.removeAttribute('src');
-        video.load();
+        closeVideo(video);
     }
 }

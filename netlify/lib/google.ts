@@ -1,7 +1,7 @@
 /** Calls to Google: OAuth tokens, which are kept encrypted in the database, and the Photos Picker API. */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { GooglePhotosAccess, PickerSession } from '../../src/types/server'
-import type { TestVideo } from '../../src/types/videoTest'
+import type { TestVideo, VideoVersion } from '../../src/types/videoTest'
 import { decryptToken, encryptToken, isTokenKeyValid } from './tokenCrypto'
 
 const SCOPE = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly'
@@ -286,11 +286,15 @@ export async function listPickedVideos(token: string, sessionId: string): Promis
   return videos
 }
 
-/** The version of a video that Google makes for downloads. */
-export async function openVideo(token: string, baseUrl: string): Promise<Response & { body: ReadableStream<Uint8Array> }> {
-  const url = `${baseUrl}=dv`
+export async function openVideo(token: string, baseUrl: string, version: VideoVersion): Promise<Response & { body: ReadableStream<Uint8Array> }> {
+  const url = `${baseUrl}=${version}`
   if (!URL.canParse(url) || !isGoogleAddress(url)) throw new GoogleRefusedError('The video is not at Google', 400)
   const response = await fetchFromGoogle(url, { headers: { Authorization: `Bearer ${token}` } }, 4)
   if (!response.ok || !response.body) throw new GoogleRefusedError(`Google answered ${response.status} to the video download`, response.status)
+  const type = response.headers.get('Content-Type') ?? ''
+  if (!type.startsWith('video/')) {
+    await response.body.cancel()
+    throw new GoogleRefusedError(`Google sent ${type || 'something unknown'} instead of a video`, 415)
+  }
   return response as Response & { body: ReadableStream<Uint8Array> }
 }

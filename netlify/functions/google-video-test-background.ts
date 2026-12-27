@@ -1,18 +1,18 @@
 import { json, refuse } from '../lib/auth'
 import { getGoogleToken, openVideo } from '../lib/google'
-import { isSlot, slotNames, type CopyNote } from '../lib/videoTest'
+import { isSlot, isVersion, slotNames, type CopyNote } from '../lib/videoTest'
 import { withGoogle } from '../lib/withGoogle'
 
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024
 
 /** Copies a video from Google to the storage, a part at a time. Only for the video test. */
-export default withGoogle(async ({ admin, user, storage }, { slot, runId, baseUrl }) => {
-  if (!isSlot(slot) || typeof runId !== 'string' || typeof baseUrl !== 'string') return refuse(400, 'bad-request', 'Unknown video')
+export default withGoogle(async ({ admin, user, storage }, { slot, version, runId, baseUrl }) => {
+  if (!isSlot(slot) || !isVersion(version) || typeof runId !== 'string' || typeof baseUrl !== 'string') return refuse(400, 'bad-request', 'Unknown video')
   const startedAt = Date.now()
-  const names = slotNames(slot)
+  const names = slotNames(slot, version)
   const note: CopyNote = { runId, bytes: 0, mimeType: '', ms: 0 }
   try {
-    const { body, headers } = await openVideo(await getGoogleToken(admin, user.id), baseUrl)
+    const { body, headers } = await openVideo(await getGoogleToken(admin, user.id), baseUrl, version)
     note.mimeType = headers.get('Content-Type') ?? 'video/mp4'
     const count = async function* () {
       for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {

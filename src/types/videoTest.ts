@@ -22,5 +22,11 @@ export type VideoCopyAnswer =
     /** `url` works for an hour. */
     | { status: 'done'; url: string; bytes: number; mimeType: string; ms: number };
 
+/**
+ * What to ask Google for. `dv` is the only one in Google's documentation. The others are said to be
+ * 360p and 720p, and may not work.
+ */
+export type VideoVersion = 'dv' | 'm18' | 'm22';
+
 /** Most videos in one test. */
 export const MAX_TEST_VIDEOS = 3;

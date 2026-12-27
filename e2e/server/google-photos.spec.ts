@@ -676,24 +676,32 @@ test('the video test copies a video and takes frames from it', async ({ user, op
   const { page } = await openConnected(openDevice, user);
   await page.goto('/video-test');
   const sessionId = await openPicker(page, () => page.getByTestId('video-start').click());
-  // 2 seconds of 320 x 180: red, then blue from the first second on. The picture is the first frame.
+  // 2 seconds of 320 x 180: red, then blue from the first second on, with a white box that moves. The
+  // picture is the first frame. Google has no 360p version, but one that stands for 720p.
   const video = await readFile(path.join(import.meta.dirname, 'video-test.webm'));
+  const small = await readFile(path.join(import.meta.dirname, 'video-test-small.webm'));
   const still = await readFile(path.join(import.meta.dirname, 'video-test.png'));
   await pick(sessionId, [
     item('photo.png', await createPng(1200, 800, 1)),
-    { ...item('clip.webm', video, { mimeType: 'video/webm' }), still: still.toString('base64'), metadata: { width: 320, height: 180, videoMetadata: { fps: 10, processingStatus: 'READY' } } } as Item,
+    { ...item('clip.webm', video, { mimeType: 'video/webm' }), still: still.toString('base64'), small: small.toString('base64'), metadata: { width: 320, height: 180, videoMetadata: { fps: 10, processingStatus: 'READY' } } } as Item,
   ]);
   await expect(page.getByTestId('video-message')).toContainText('Done', { timeout: 60_000 });
   const result = page.getByTestId('video-0');
   await expect(result).not.toContainText('Problem');
   await expect(result).toContainText("Google's video: 320 x 180, 2.0 s long");
   await expect(result).toContainText('Closest: 0.0 s');
-  await page.getByLabel('Frame', { exact: true }).fill('1.5');
-  await page.getByLabel('Next frame').click();
-  await expect(result).toContainText('1.60 s');
-  await expect.poll(() => page.getByTestId('video-player').evaluate((element: HTMLVideoElement) => !element.seeking && element.currentTime)).toBeCloseTo(1.6);
-  await page.getByTestId('video-take').click();
-  await expect(page.getByTestId('video-picture')).toContainText('320 x 180');
+  await expect(result).toContainText('Small (m18) straight to the phone: no. Google answered 404');
+  await expect(result).toContainText('Small (m18) through our server: no. Google answered 404');
+  await expect(result).toContainText('Small (m22) straight to the phone: 0.0 MB');
+  await expect(result).toContainText('Small (m22) through our server: 0.0 MB, copied');
+  await expect(result).toContainText('Small video: 160 x 90');
+  await expect(result).toContainText('small against full: 0, 0, 0, 0, 0, 0 (');
+  await page.getByLabel('Frame', { exact: true }).first().fill('15');
+  await page.getByLabel('Next frame').first().click();
+  await expect(result).toContainText('1.65 s');
+  await expect.poll(() => page.getByTestId('new-player').evaluate((element: HTMLVideoElement) => !element.seeking && element.currentTime)).toBeCloseTo(1.65);
+  await page.getByTestId('new-take').click();
+  await expect(page.getByTestId('new-picture')).toContainText('320 x 180');
   const [red, , blue] = await page.getByAltText('Chosen frame').evaluate(async (image: HTMLImageElement) => {
     await image.decode();
     const canvas = new OffscreenCanvas(1, 1);

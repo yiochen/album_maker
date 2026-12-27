@@ -104,9 +104,11 @@ async function answer(request, url, body) {
     return [status, status === 200 ? photo.data : {}, photo.mimeType];
   }
   // A video, and Google's picture of it.
-  const video = /^\/media\/(.+)=(dv|w\d+-h\d+-no)$/.exec(path);
+  const video = /^\/media\/(.+)=(dv|m\d+|w\d+-h\d+-no)$/.exec(path);
   if (video && photos.has(video[1])) {
-    const { data, still, mimeType } = photos.get(video[1]);
+    const { data, still, small, mimeType } = photos.get(video[1]);
+    if (video[2] === 'm22') return small ? [200, Buffer.from(small, 'base64'), mimeType] : [404, {}];
+    if (video[2].startsWith('m')) return [404, {}];
     return video[2] === 'dv' ? [200, data, mimeType] : [200, Buffer.from(still, 'base64'), 'image/png'];
   }
   return [404, {}];

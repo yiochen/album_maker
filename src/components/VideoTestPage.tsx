@@ -2,39 +2,53 @@ import React, { useEffect, useRef, useState } from 'react';
 import { canStoreAssets } from '../services/sync/assetApi';
 import { createServerSession } from '../services/sync/googleImport';
 import {
-    copyVideo, deleteCopies, loadStill, measureFrames, takeFrame, waitForVideos,
+    copyVideo, deleteCopies, loadCopy, loadSmall, loadStill, matchFrames, measureFrames, takeFullFrame, waitForVideos,
     type CopyResult, type FrameResult, type StillResult,
 } from '../services/sync/googleVideoTest';
 import { useAccount, useSyncStore } from '../states/syncStore';
-import type { TestVideo } from '../types/videoTest';
+import type { TestVideo, VideoVersion } from '../types/videoTest';
 
 interface VideoResult {
     video: TestVideo;
     still?: StillResult;
     copy?: CopyResult;
     frames?: FrameResult;
+    /** What came of asking for small versions, in words. */
+    smallNotes: string[];
+    /** The small version that the frame picker uses, completely on this device. */
+    smallUrl?: string;
+    smallFrames?: FrameResult;
+    matches?: (number | null)[];
     errors: string[];
 }
+
+/** Asked for one after the other, until one works. */
+const SMALL_VERSIONS: VideoVersion[] = ['m18', 'm22'];
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const buttonStyle: React.CSSProperties = { padding: '10px 16px', fontSize: 16 };
 
-/** A first idea of the frame picker: drag, or go one frame at a time. */
-const FramePicker: React.FC<{ url: string; duration: number; fps: number }> = ({ url, duration, fps }) => {
+/** A first idea of the frame picker: drag, or go one frame at a time. The chosen frame comes from the full version. */
+const FramePicker: React.FC<{ url: string; fullUrl: string; duration: number; fps: number; id: string }> = ({ url, fullUrl, duration, fps, id }) => {
     const videoRef = useRef<HTMLVideoElement>(null);
     /** Where to go once the video has reached the last place. */
     const waiting = useRef<number | null>(null);
-    const [time, setTime] = useState(0);
+    const [frame, setFrame] = useState(0);
     const [picture, setPicture] = useState<{ url: string; text: string }>();
+    const [isTaking, setIsTaking] = useState(false);
     const [error, setError] = useState('');
+    const lastFrame = Math.max(Math.floor(duration * fps) - 1, 0);
+    /** The middle of a frame, so that rounding never leads to its neighbor. */
+    const time = (frame + 0.5) / fps;
 
     const goTo = (target: number) => {
         const video = videoRef.current;
         if (!video) return;
-        const next = Math.min(Math.max(target, 0), Math.max(duration - 1 / fps, 0));
-        setTime(next);
+        const nextFrame = Math.min(Math.max(target, 0), lastFrame);
+        const next = (nextFrame + 0.5) / fps;
+        setFrame(nextFrame);
         if (video.seeking) waiting.current = next;
         else video.currentTime = next;
     };
@@ -44,14 +58,16 @@ const FramePicker: React.FC<{ url: string; duration: number; fps: number }> = ({
         waiting.current = null;
     };
     const take = async () => {
+        setIsTaking(true);
         try {
-            const video = videoRef.current!;
-            const blob = await takeFrame(video);
+            const { blob, width, height, ms } = await takeFullFrame(fullUrl, time);
             if (picture) URL.revokeObjectURL(picture.url);
-            setPicture({ url: URL.createObjectURL(blob), text: `${video.videoWidth} x ${video.videoHeight}, ${Math.round(blob.size / 1024)} KB` });
+            setPicture({ url: URL.createObjectURL(blob), text: `${width} x ${height}, ${Math.round(blob.size / 1024)} KB, in ${seconds(ms)}` });
             setError('');
         } catch (failure) {
             setError(describe(failure));
+        } finally {
+            setIsTaking(false);
         }
     };
 
@@ -59,22 +75,22 @@ const FramePicker: React.FC<{ url: string; duration: number; fps: number }> = ({
         <div>
             <video
                 ref={videoRef} src={url} crossOrigin="anonymous" muted playsInline preload="auto" onSeeked={handleSeeked}
-                style={{ width: '100%', maxHeight: '50vh', background: '#000' }} data-testid="video-player"
+                style={{ width: '100%', maxHeight: '50vh', background: '#000' }} data-testid={`${id}-player`}
             />
             <input
-                type="range" min={0} max={duration} step={1 / fps} value={time} aria-label="Frame"
+                type="range" min={0} max={lastFrame} step={1} value={frame} aria-label="Frame"
                 onChange={(event) => goTo(Number(event.target.value))} style={{ width: '100%', height: 40 }}
             />
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <button type="button" style={buttonStyle} onClick={() => goTo(time - 1 / fps)} aria-label="Previous frame">‹</button>
+                <button type="button" style={buttonStyle} onClick={() => goTo(frame - 1)} aria-label="Previous frame">‹</button>
                 <span>{time.toFixed(2)} s</span>
-                <button type="button" style={buttonStyle} onClick={() => goTo(time + 1 / fps)} aria-label="Next frame">›</button>
+                <button type="button" style={buttonStyle} onClick={() => goTo(frame + 1)} aria-label="Next frame">›</button>
                 <button type="button" style={buttonStyle} onClick={() => goTo(0)}>First frame</button>
-                <button type="button" style={buttonStyle} onClick={() => void take()} data-testid="video-take">Use this frame</button>
+                <button type="button" style={buttonStyle} onClick={() => void take()} disabled={isTaking} data-testid={`${id}-take`}>{isTaking ? 'Getting it…' : 'Use this frame'}</button>
             </div>
             {error && <div style={{ color: '#b00020' }}>Problem: {error}</div>}
             {picture && (
-                <div data-testid="video-picture">
+                <div data-testid={`${id}-picture`}>
                     Your picture: <b>{picture.text}</b>
                     <img src={picture.url} alt="Chosen frame" style={{ width: '100%', display: 'block' }} />
                 </div>
@@ -90,7 +106,9 @@ const Picture: React.FC<{ title: string; url: string }> = ({ title, url }) => (
     </figure>
 );
 
-const ResultView: React.FC<{ result: VideoResult; index: number }> = ({ result: { video, still, copy, frames, errors }, index }) => (
+const ResultView: React.FC<{ result: VideoResult; index: number }> = ({
+    result: { video, still, copy, frames, smallNotes, smallUrl, smallFrames, matches, errors }, index,
+}) => (
     <section style={{ marginBottom: 32, borderTop: '1px solid #ccc', paddingTop: 12 }} data-testid={`video-${index}`}>
         <h2 style={{ fontSize: 17, margin: 0, overflowWrap: 'anywhere' }}>{index + 1}. {video.filename}</h2>
         <div>Original: <b>{video.width ?? '?'} x {video.height ?? '?'}</b>, {video.fps ? `${Math.round(video.fps)} frames/s` : 'frames/s unknown'}, {video.processingStatus ?? 'status unknown'}</div>
@@ -108,12 +126,31 @@ const ResultView: React.FC<{ result: VideoResult; index: number }> = ({ result: 
                 )}
             </>
         )}
+        {smallNotes.map((note) => <div key={note}>{note}</div>)}
+        {smallFrames && (
+            <div>
+                Small video: <b>{smallFrames.width} x {smallFrames.height}</b>, {smallFrames.duration.toFixed(1)} s long.
+                {' '}Next frame: <b>{Math.round(smallFrames.stepMs)} ms</b>. Jump: <b>{Math.round(smallFrames.jumpMs)} ms</b>
+            </div>
+        )}
+        {matches && <div>Frames off, small against full: <b>{matches.map((offset) => offset ?? '?').join(', ')}</b> (0 is right, ? is too still to tell)</div>}
         {errors.map((error) => <div key={error} style={{ color: '#b00020' }}>Problem: {error}</div>)}
         <div style={{ display: 'flex', gap: 8, margin: '8px 0' }}>
             {still && <Picture title="Google's still" url={still.url} />}
             {frames && <Picture title="Real first frame" url={frames.firstFrameUrl} />}
         </div>
-        {copy && frames && <FramePicker url={copy.url} duration={frames.duration} fps={frames.fps} />}
+        {copy && frames && smallUrl && smallFrames && (
+            <>
+                <h3 style={{ fontSize: 15, margin: '12px 0 4px' }}>New: drag through the small video</h3>
+                <FramePicker url={smallUrl} fullUrl={copy.url} duration={smallFrames.duration} fps={frames.fps} id="new" />
+            </>
+        )}
+        {copy && frames && (
+            <details style={{ marginTop: 12 }}>
+                <summary>Old: drag through the full video</summary>
+                <FramePicker url={copy.url} fullUrl={copy.url} duration={frames.duration} fps={frames.fps} id="old" />
+            </details>
+        )}
     </section>
 );
 
@@ -148,7 +185,7 @@ export const VideoTestPage: React.FC = () => {
                 setMessage('There was no video among what you picked. Try again.');
                 return;
             }
-            setResults(videos.map((video) => ({ video, errors: [] })));
+            setResults(videos.map((video) => ({ video, smallNotes: [], errors: [] })));
 
             for (const [index, video] of videos.entries()) {
                 const update = (change: Partial<VideoResult>) => setResults((current) => (
@@ -169,11 +206,44 @@ export const VideoTestPage: React.FC = () => {
                 const still = await attempt(() => loadStill(token, video));
                 update({ still });
                 say('the server is copying it. Long videos take a while.');
-                const copy = await attempt(() => copyVideo(index, video));
+                const copy = await attempt(() => copyVideo(index, video, 'dv'));
                 update({ copy });
+
+                say("trying Google's small versions.");
+                const smallNotes: string[] = [];
+                const note = (text: string) => {
+                    smallNotes.push(text);
+                    update({ smallNotes: [...smallNotes] });
+                };
+                let smallUrl: string | undefined;
+                for (const version of SMALL_VERSIONS) {
+                    try {
+                        const small = await loadSmall(token, video, version);
+                        note(`Small (${version}) straight to the phone: ${megabytes(small.bytes)} in ${seconds(small.ms)}`);
+                        smallUrl = small.url;
+                    } catch (error) {
+                        note(`Small (${version}) straight to the phone: no. ${describe(error)}`);
+                    }
+                    try {
+                        const smallCopy = await copyVideo(index, video, version);
+                        const loaded = await loadCopy(smallCopy);
+                        note(`Small (${version}) through our server: ${megabytes(smallCopy.bytes)}, copied in ${seconds(smallCopy.ms)}, then loaded in ${seconds(loaded.ms)}`);
+                        if (smallUrl) URL.revokeObjectURL(loaded.url);
+                        else smallUrl = loaded.url;
+                    } catch (error) {
+                        note(`Small (${version}) through our server: no. ${describe(error)}`);
+                    }
+                    if (smallUrl) break;
+                }
                 if (!copy) continue;
                 say('looking at its frames.');
-                update({ frames: await attempt(() => measureFrames(copy.url, video.fps, still)) });
+                const frames = await attempt(() => measureFrames(copy.url, video.fps, still));
+                update({ frames });
+                if (!smallUrl || !frames) continue;
+                const url = smallUrl;
+                update({ smallUrl, smallFrames: await attempt(() => measureFrames(url, video.fps, undefined)) });
+                say('comparing the small video with the full one.');
+                update({ matches: await attempt(() => matchFrames(copy.url, url, frames.fps)) });
             }
             setMessage('Done. Please send a screenshot of the numbers, then try choosing a frame below.');
         } catch (error) {
