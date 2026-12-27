@@ -2,7 +2,7 @@ import React from 'react';
 import { useImageVersion } from '../../states/syncStore';
 import type { Spread } from '../../types';
 import { MoreIcon } from '../components/icons';
-import { useLongPress } from '../gestures/useLongPress';
+import { useLongPress } from '../../hooks/useLongPress';
 
 interface SpreadCardProps {
     albumId: string;

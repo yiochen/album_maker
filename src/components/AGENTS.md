@@ -36,6 +36,7 @@ Contains all React UI components for the application, including the main Canvas,
 ### Drag and Drop (@dnd-kit)
 - **DndWrapper (`DndWrapper.tsx`)**: The main context provider for @dnd-kit, managing drag state and `DragOverlay`.
 - **DroppableCanvas (`DroppableCanvas.tsx`)**: Wrapper for the canvas element that makes it a valid drop target.
+- **TagBar / TagEditor**: Filter photos by tag, and tag them. Shared with the phone layout.
 - **DraggablePoolImage (`DraggablePoolImage.tsx`)**: Wrapper for image pool items that makes them draggable.
 
 ## Business Logic & Configuration

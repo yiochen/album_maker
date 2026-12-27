@@ -186,6 +186,12 @@ test('the server updates the album while no device has the app open', async ({ u
   const [original, edited, added] = await Promise.all([1, 2, 3].map((accent) => createPng(600, 400, accent)));
   const photo = item('a.png', original);
   const page = await openWithPhoto(openDevice, user, photo);
+  await poolImages(page).click();
+  await page.getByTestId('edit-tags').click();
+  await page.getByTestId('new-tag-name').fill('Grandma');
+  await page.getByTestId('add-tag').click();
+  await page.getByTestId('modal-close').click();
+  await expectStatus(page, 'synced');
 
   const sessionId = await importAgain(page);
   // Before anything was picked.
@@ -197,6 +203,12 @@ test('the server updates the album while no device has the app open', async ({ u
   const { page: other } = await openDevice(user);
   await openAlbum(other, 'Trip');
   await expect.poll(async () => (await readPlaced(other))[0]?.content.assetId, { timeout: 15_000 }).toBe(idOf(edited));
+  // The edited photo has the tag of the original.
+  await openImagePool(other);
+  await expect(poolImages(other)).toHaveCount(2);
+  await other.getByTestId('tag-chip').filter({ hasText: 'Grandma' }).click();
+  await expect(poolImages(other)).toHaveCount(1);
+  await expect(other.getByRole('img', { name: 'b.png' })).toBeVisible();
 
   await page.goto('/');
   await openAlbum(page, 'Trip');

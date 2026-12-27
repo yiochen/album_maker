@@ -1,12 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { PoolImage } from '../types';
 import { getAllSources } from '../sources';
+import { usePhotoTags } from '../hooks/usePhotoTags';
 import { useCommentStore } from '../states/commentStore';
 import { sortSameOccasionFirst } from '../utils/poolOrder';
 import { useImageImport } from '../hooks/useImageImport';
 import { useImageUpload } from '../hooks/useImageUpload';
 import { GoogleImportStatus } from './GoogleImportStatus';
 import { PhotoUploadStatus } from './PhotoUploadStatus';
+import { Modal } from './Modal';
+import { TagBar } from './TagBar';
+import { TagEditor } from './TagEditor';
 import { DraggablePoolImage } from './DraggablePoolImage';
 import { UploadIcon } from './icons/UploadIcon';
 import { AddImageIcon } from './icons/AddImageIcon';
@@ -26,6 +31,8 @@ interface ImagePoolProps {
     onImport: (images: PoolImage[]) => void;
     /** Callback fired when an image is clicked. */
     onImageClick: (imageId: string, multi: boolean) => void;
+    /** Callback fired with the ids that stay selected when others get hidden or were tagged. */
+    onSelectionChange: (imageIds: string[]) => void;
     /** Callback fired when the pool close button is clicked. */
     onClose?: () => void;
 }
@@ -40,6 +47,7 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
     selectedImageIds,
     onImport,
     onImageClick,
+    onSelectionChange,
     onClose,
 }) => {
     const [activeSourceId, setActiveSourceId] = useState<string>('google-photos');
@@ -62,11 +70,29 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
     const errorMessage = uploadErrorMessage ?? importErrorMessage;
     const hasUploadError = !!uploadErrorMessage;
     const hasImportError = !!importErrorMessage;
+    const photoTags = usePhotoTags();
     const occasionDay = useCommentStore((state) => state.occasionDay);
     const sortedImages = React.useMemo(() => (
-        sortSameOccasionFirst(images, usedImageKeys ?? new Set(), occasionDay)
-    ), [images, occasionDay, usedImageKeys]);
+        sortSameOccasionFirst(photoTags.visible, occasionDay)
+    ), [occasionDay, photoTags.visible]);
     const selectedImageIdSet = new Set(selectedImageIds);
+    /** The images whose tags are open. They stay the same if a tag hides them meanwhile. */
+    const [taggedIds, setTaggedIds] = useState<string[] | null>(null);
+    const [hasTagged, setHasTagged] = useState(false);
+
+    // Layouts are applied to the selected images, so none of them may be hidden.
+    useEffect(() => {
+        const visibleIds = new Set(photoTags.visible.map(({ id }) => id));
+        const kept = selectedImageIds.filter((id) => visibleIds.has(id));
+        if (kept.length < selectedImageIds.length) onSelectionChange(kept);
+    }, [onSelectionChange, photoTags.visible, selectedImageIds]);
+
+    const closeTags = () => {
+        setTaggedIds(null);
+        // Ready for the next ones.
+        if (hasTagged) onSelectionChange([]);
+        setHasTagged(false);
+    };
 
     const handleImportClick = () => {
         clearUploadError();
@@ -146,6 +172,16 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
                     data-testid="file-upload-input"
                 />
             </div>
+
+            {images.length > 0 && (
+                <TagBar photoTags={photoTags} selectedCount={selectedImageIds.length} onEdit={() => setTaggedIds(selectedImageIds)} />
+            )}
+            {taggedIds && createPortal(
+                <Modal title={taggedIds.length > 0 ? `Tag ${taggedIds.length} selected` : 'Edit tags'} onClose={closeTags}>
+                    <TagEditor imageIds={taggedIds} onTagged={() => setHasTagged(true)} />
+                </Modal>,
+                document.body,
+            )}
 
             <div className="image-pool-content">
                 <PhotoUploadStatus />

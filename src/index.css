@@ -1719,6 +1719,169 @@ body {
 }
 
 /* =============================================
+   Tags of photos, on desktop and phones
+   ============================================= */
+
+.tag-filter {
+  padding: var(--space-2) var(--space-4);
+}
+
+.tag-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag-bar .tag-chip {
+  flex: none;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 1px solid #9db4dd;
+  border-radius: 999px;
+  background: #e3ecfd;
+  color: #1d4fbf;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tag-bar .tag-chip.off {
+  border-color: var(--color-text-tertiary);
+  background: transparent;
+  color: var(--color-text-secondary);
+  text-decoration: line-through;
+}
+
+.tag-bar .tag-chip.only {
+  border-color: #2f6fed;
+  background: #2f6fed;
+  color: #fff;
+}
+
+.tag-bar .tag-chip.edit {
+  border: 1px dashed var(--color-text-tertiary);
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+.tag-hidden {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.tag-filter .tag-hidden button {
+  min-height: 28px;
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: #1d4fbf;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tag-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tag-editor p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.tag-editor .tag-editor-error {
+  color: #b91c1c;
+}
+
+.tag-editor form,
+.tag-editor li {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tag-editor ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-editor input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--color-text-primary);
+  /* Smaller text makes some phones zoom in. */
+  font-size: 16px;
+}
+
+.tag-editor label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.tag-editor label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-editor label small {
+  color: var(--color-text-secondary);
+}
+
+.tag-editor input[type='checkbox'] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+
+.tag-editor button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.tag-editor .tag-editor-main {
+  padding: 0 16px;
+  background: var(--color-accent);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tag-editor .tag-editor-main:disabled {
+  opacity: 0.45;
+}
+
+/* =============================================
    Toast Notifications
    ============================================= */
 

@@ -112,11 +112,11 @@ test.describe('Image Pool', () => {
       await expect(poolImages.first()).toHaveAttribute('data-used', 'false');
       await dragFirstPoolImageToCanvas(appPage);
 
-      // Used photos come last.
-      await expect(poolImages.last()).toHaveAttribute('data-used', 'true');
-      await expect(poolImages.last().getByText('Used')).toBeVisible();
-      await expect(poolImages.last().getByRole('img')).toHaveAttribute('alt', firstName!);
-      await expect(poolImages.first()).toHaveAttribute('data-used', 'false');
+      // It stays where it is.
+      await expect(poolImages.first()).toHaveAttribute('data-used', 'true');
+      await expect(poolImages.first().getByText('Used')).toBeVisible();
+      await expect(poolImages.first().getByRole('img')).toHaveAttribute('alt', firstName!);
+      await expect(poolImages.last()).toHaveAttribute('data-used', 'false');
     });
 
     test('used marker clears when the placed image element is deleted', async ({ appPage }) => {

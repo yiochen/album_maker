@@ -90,6 +90,13 @@ test('one video shows a different frame in every picture', async ({ user, openDe
   expect(await readVideo(user)).toEqual([{ id: videoId, status: 'ready', bytes: sizes[0], derivative_bytes: sizes[1] }]);
   await expect.poll(async () => (await getGoogleState()).sessions).not.toContain(sessionId);
 
+  const chips = page.getByTestId('tag-chip');
+  await expect(chips).toHaveText(['Used', 'Photo', 'Video']);
+  await chips.filter({ hasText: 'Video' }).click();
+  await expect(poolImages(page).getByRole('img', { name: 'photo.png' })).toBeVisible();
+  await expect(poolImages(page)).toHaveCount(1);
+  await page.getByTestId('tag-show-all').click();
+
   // The same video twice.
   const dropVideo = () => dragWithPointerSteps(
     page, page.locator('[data-testid="pool-image"]:has(img[alt="clip.webm"])'), page.getByTestId('interaction-layer'),
