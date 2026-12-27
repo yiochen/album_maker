@@ -52,8 +52,8 @@ test.describe('Dates on photos', () => {
     expect(getTakenOn(poolImage({ ...google, createdAt: july }))).toBe('2026-07-04');
     expect(getTakenOn(poolImage({ ...google, createdAt: new Date(2019, 0, 2, 12).getTime() + 123 }))).toBe('2019-01-02');
     expect(getTakenOn(poolImage(google))).toBeUndefined();
-    // What imports on a device stored before: the time of the import.
-    expect(getTakenOn(poolImage({ ...google, createdAt: july + 123 }))).toBeUndefined();
+    // Google knows the milliseconds of many photos, but not of all.
+    expect(getTakenOn(poolImage({ ...google, createdAt: july + 123 }))).toBe('2026-07-04');
   });
 
   test('sort photos from old to new, with unknown dates last', () => {
@@ -61,12 +61,13 @@ test.describe('Dates on photos', () => {
     const google = (id: string, createdAt?: number) => poolImage({ id, sourceId: 'google-photos', createdAt });
     const images = [
       poolImage({ id: 'no camera date', createdAt: day(1) }),
-      google('5th', day(5)),
+      google('5th', day(5) + 123),
       google('unknown'),
       poolImage({ id: '3rd', sourceImageId: `${day(3)}/photo.jpg` }),
       google('4th', day(4)),
+      google('2nd', day(2) + 456),
     ];
-    expect(sortByDateTaken(images).map(({ id }) => id)).toEqual(['3rd', '4th', '5th', 'no camera date', 'unknown']);
+    expect(sortByDateTaken(images).map(({ id }) => id)).toEqual(['2nd', '3rd', '4th', '5th', 'no camera date', 'unknown']);
   });
 
   test('can be turned on for an album, and undone', async ({ appPage: page }) => {
