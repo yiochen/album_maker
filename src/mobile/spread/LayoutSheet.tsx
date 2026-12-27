@@ -3,7 +3,7 @@ import type { PageSide } from '../../services/templateLayout';
 import type { AlbumSettings } from '../../types';
 import { BottomSheet } from '../components/BottomSheet';
 import { PagePreview } from '../components/PagePreview';
-import { getCovers, getLayouts, LAYOUT_FRAME_COUNTS, MAX_PHOTOS_PER_PAGE } from './layoutChoices';
+import { getCovers, getLayouts, LAYOUT_FRAME_COUNTS, MAX_PHOTOS_PER_PAGE } from '../../services/layoutChoices';
 import type { PageEditing } from './usePageEditing';
 
 const PREVIEW_HEIGHT = 84;
@@ -18,7 +18,7 @@ interface LayoutSheetProps {
 
 /** Changes the focused page's layout and keeps its photos in order. The page above updates live. */
 export const LayoutSheet: React.FC<LayoutSheetProps> = ({ editing, settings, side, pageNumber, onClose }) => {
-    const { page, previewLayout, applyLayout, mirror } = editing;
+    const { page, previewLayout, applyLayout, shuffle, mirror } = editing;
     const photoCount = page.photos.length;
     const [shown, setShown] = useState<number | 'covers'>(() => Math.min(MAX_PHOTOS_PER_PAGE, Math.max(1, photoCount)));
     const previewWidth = PREVIEW_HEIGHT * (settings.pageWidth / settings.pageHeight);
@@ -39,6 +39,15 @@ export const LayoutSheet: React.FC<LayoutSheetProps> = ({ editing, settings, sid
             testId="mobile-layout-sheet"
         >
             <div className="m-chips">
+                <button
+                    type="button"
+                    className="m-chip"
+                    onClick={shuffle}
+                    disabled={photoCount === 0 && page.emptyFrameCount === 0}
+                    data-testid="mobile-layout-shuffle"
+                >
+                    ⤨ Shuffle
+                </button>
                 <button
                     type="button"
                     className={`m-chip${shown === 'covers' ? ' active' : ''}`}

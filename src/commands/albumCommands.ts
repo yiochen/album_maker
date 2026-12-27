@@ -53,7 +53,9 @@ export class SetSettingsCommand implements Command<Album> {
         const needsSpreadRebuild = this.updates.pageWidth !== undefined ||
             this.updates.pageHeight !== undefined ||
             this.updates.isSquare !== undefined ||
-            this.updates.showPhotoDates !== undefined;
+            this.updates.showPhotoDates !== undefined ||
+            // Undefined is a choice too: the layouts' own colors.
+            'colorTheme' in this.updates;
 
         return {
             ...state,

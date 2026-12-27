@@ -1,6 +1,6 @@
-import { countTemplateImageElements, isTemplateAspectRatioValid } from '../../services/templateLayout';
-import { templates } from '../../templates';
-import { isDesignedTemplate, type AlbumSettings, type TemplateDefinition } from '../../types';
+import { countTemplateImageElements, isTemplateAspectRatioValid } from './templateLayout';
+import { templates } from '../templates';
+import { isDesignedTemplate, type AlbumSettings, type TemplateDefinition } from '../types';
 
 const templateSizes = templates.map((template) => ({
     template,

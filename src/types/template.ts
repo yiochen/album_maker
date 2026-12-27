@@ -1,4 +1,4 @@
-import type { FrameShape, LayoutTextSlot, ShapeBorder } from './index';
+import type { FrameShape, LayoutTextSlot, ShapeBorder, ThemeColor } from './index';
 
 /**
  * Template DOM model for the print-layout engine.
@@ -134,11 +134,15 @@ export interface PhotoLayer extends DesignLayerBase {
   border?: ShapeBorder;
 }
 
+/** Fixed, or one that follows the album's theme. */
+export type DesignColor = string | ThemeColor;
+
 export interface ShapeLayer extends DesignLayerBase {
   type: 'shape';
   shape: 'rectangle' | 'ellipse' | 'arch';
-  fill: string | null;
-  border?: ShapeBorder;
+  /** Null for an outline. Then the color of the border follows the theme. */
+  fill: DesignColor | null;
+  border?: { widthPt: number; color: DesignColor };
 }
 
 export interface TextLayer extends DesignLayerBase {
@@ -149,7 +153,7 @@ export interface TextLayer extends DesignLayerBase {
   /** ID of a font in `src/utils/fonts.ts`. */
   font: string;
   sizePt: number;
-  color: string;
+  color: DesignColor;
   horizontalAlign: HorizontalAlignment;
   verticalAlign: VerticalAlignment;
   isBold?: boolean;

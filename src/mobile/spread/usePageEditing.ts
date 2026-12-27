@@ -8,6 +8,7 @@ import {
     type LayoutPhoto,
     type PageSide,
 } from '../../services/templateLayout';
+import { useShuffleLayout } from '../../hooks/useShuffleLayout';
 import { fitLayoutTexts } from '../../services/textFit';
 import { useAlbumStore, useUndo, useUpdateSpread } from '../../states/albumStore';
 import { isImageElement, type AlbumSettings, type PageElement, type PoolImage, type Spread, type TemplateDefinition } from '../../types';
@@ -56,6 +57,12 @@ export const usePageEditing = (spread: Spread | undefined, settings: AlbumSettin
         }
     }, [previewLayout, settings, spread, undo, updateSpread]);
 
+    const getShuffled = useShuffleLayout();
+    const shuffle = useCallback(() => {
+        const next = spread && settings && getShuffled(spread, settings, side);
+        if (next) void applyLayout(next.template, next.photos);
+    }, [applyLayout, getShuffled, settings, side, spread]);
+
     const fillEmpty = useCallback((photos: PoolImage[]) => {
         if (spread) updateSpread(spread.id, { elements: fillEmptyFrames(spread.elements, side, photos) });
     }, [side, spread, updateSpread]);
@@ -68,7 +75,7 @@ export const usePageEditing = (spread: Spread | undefined, settings: AlbumSettin
         if (spread) updateSpread(spread.id, { elements });
     }, [spread, updateSpread]);
 
-    return { page, previewLayout, applyLayout, fillEmpty, mirror, setElements };
+    return { page, previewLayout, applyLayout, shuffle, fillEmpty, mirror, setElements };
 };
 
 export type PageEditing = ReturnType<typeof usePageEditing>;

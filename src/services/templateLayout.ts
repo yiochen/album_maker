@@ -2,6 +2,7 @@ import type {
   AlbumSettings,
   BoxTemplate,
   DesignedTemplate,
+  DesignColor,
   DesignLayer,
   ImageContent,
   ImagePageElement,
@@ -20,6 +21,7 @@ import type {
 } from '../types';
 import { isDesignedTemplate, isImageElement, isTextElement } from '../types';
 import { isOnPageByCentre } from '../utils/albumPages';
+import { resolveThemeColor } from '../utils/colorThemes';
 import { getTakenOn } from '../utils/photoDate';
 import { FONT_FAMILIES, isLargeFont, resolveFontFamily } from '../utils/fonts';
 import { createDesignShape } from '../utils/shapePresets';
@@ -408,7 +410,14 @@ function withPhoto(frame: ImagePageElement, photo: LayoutPhoto): ImagePageElemen
   };
 }
 
-function designLayerToElement(layer: DesignLayer, page: { width: number; height: number }, side: PageSide): PageElement {
+function designLayerToElement(
+  layer: DesignLayer,
+  page: { width: number; height: number },
+  side: PageSide,
+  colorTheme: string | undefined,
+): PageElement {
+  const toColor = (color: DesignColor) => (typeof color === 'string' ? color : resolveThemeColor(color, colorTheme));
+  const toThemeColor = (color: DesignColor | undefined) => (typeof color === 'object' ? { themeColor: color } : {});
   const toSpreadX = (x: number) => (side === 'left' ? 0 : 0.5) + (x / page.width) * 0.5;
   const base = {
     id: crypto.randomUUID(),
@@ -440,7 +449,14 @@ function designLayerToElement(layer: DesignLayer, page: { width: number; height:
     };
   }
   if (layer.type === 'shape') {
-    return { ...base, type: 'shape', layoutSlot: 'decoration', content: createDesignShape(layer) };
+    const { fill, border } = layer;
+    return {
+      ...base,
+      type: 'shape',
+      layoutSlot: 'decoration',
+      ...toThemeColor(fill ?? border?.color),
+      content: createDesignShape(layer, fill && toColor(fill), border && { ...border, color: toColor(border.color) }),
+    };
   }
   const font = FONT_FAMILIES.find(({ id }) => id === layer.font);
   if (!font) throw new Error(`Unknown font in a layout: ${layer.font}`);
@@ -448,6 +464,7 @@ function designLayerToElement(layer: DesignLayer, page: { width: number; height:
     ...base,
     type: 'text',
     layoutSlot: layer.slot,
+    ...toThemeColor(layer.color),
     content: {
       runs: [{ text: '' }],
       defaultStyle: {
@@ -455,7 +472,7 @@ function designLayerToElement(layer: DesignLayer, page: { width: number; height:
         fontSize: layer.sizePt,
         fontWeight: layer.isBold ? 'bold' : 'normal',
         fontStyle: layer.isItalic ? 'italic' : 'normal',
-        fill: layer.color,
+        fill: toColor(layer.color),
         underline: false,
       },
       placeholderText: layer.text,
@@ -482,12 +499,12 @@ function createLayoutElements(template: TemplateDefinition, settings: AlbumSetti
 
 export function createDesignElements(
   template: DesignedTemplate,
-  { pageWidth, pageHeight }: Pick<AlbumSettings, 'pageWidth' | 'pageHeight'>,
+  { pageWidth, pageHeight, colorTheme }: Pick<AlbumSettings, 'pageWidth' | 'pageHeight' | 'colorTheme'>,
   side: PageSide,
 ): PageElement[] {
   // Text sizes are physical, and the canvas takes page sizes as inches whatever their unit is.
   const page = { width: pageWidth, height: pageHeight };
-  return template.getLayers(page).map((layer) => designLayerToElement(layer, page, side));
+  return template.getLayers(page).map((layer) => designLayerToElement(layer, page, side, colorTheme));
 }
 
 /**
@@ -594,7 +611,7 @@ export function layoutPageWithPhotos(
   const placedTextIds = new Set([...textBySlot.values()].map((el) => el.id));
   const kept = spreadElements.filter((el) => isElementOnSide(el, side) && !placedTextIds.has(el.id)).flatMap((el): PageElement[] => {
     if (el.type === 'shape') return el.layoutSlot ? [] : [el];
-    return isTextElement(el) && hasText(el) ? [keepReadable(el, generated)] : [];
+    return isTextElement(el) && hasText(el) ? [{ ...keepReadable(el, generated), themeColor: undefined }] : [];
   });
   return {
     elements: [...spreadElements.filter((el) => !isElementOnSide(el, side)), ...generated, ...kept],

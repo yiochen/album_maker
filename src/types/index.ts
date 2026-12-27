@@ -16,6 +16,8 @@ export interface AlbumSettings {
   maxPages: number;
   /** Prints the day each photo was taken in its corner. */
   showPhotoDates?: boolean;
+  /** ID of a theme in `src/utils/colorThemes.ts`. Without one, designed layouts have their own colors. */
+  colorTheme?: string;
 }
 
 
@@ -239,6 +241,20 @@ export interface BasePageElement {
    * away, gives text another style, and gives photos their own style back.
    */
   layoutSlot?: LayoutSlot;
+  /** For text and shapes of a designed layout: their color follows the album's theme. */
+  themeColor?: ThemeColor;
+}
+
+/**
+ * What a color is for. `ink` and `detail` are read on `paper`, `tint` and white. `onPanel` and
+ * `panelDetail` are read on `panel`.
+ */
+export type ThemeRole = 'paper' | 'tint' | 'panel' | 'accent' | 'accent2' | 'ink' | 'detail' | 'onPanel' | 'panelDetail';
+
+export interface ThemeColor {
+  role: ThemeRole;
+  /** The color without a theme. */
+  own: string;
 }
 
 export type LayoutTextSlot = 'title' | 'subtitle' | 'caption';

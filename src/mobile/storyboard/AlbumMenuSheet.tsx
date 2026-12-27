@@ -4,6 +4,7 @@ import { isServerConfigured } from '../../services/sync/supabaseClient';
 import { useHasComments, useOpenCommentCount } from '../../states/commentStore';
 import { useAccount } from '../../states/syncStore';
 import type { Album } from '../../types';
+import { getColorTheme } from '../../utils/colorThemes';
 import { BottomSheet } from '../components/BottomSheet';
 
 interface AlbumMenuSheetProps {
@@ -12,6 +13,7 @@ interface AlbumMenuSheetProps {
     onShowComments: () => void;
     onExport: () => void;
     onChangeSize: () => void;
+    onChangeTheme: () => void;
     onShowAccount: () => void;
     onClose: () => void;
 }
@@ -23,6 +25,7 @@ export const AlbumMenuSheet: React.FC<AlbumMenuSheetProps> = ({
     onShowComments,
     onExport,
     onChangeSize,
+    onChangeTheme,
     onShowAccount,
     onClose,
 }) => {
@@ -60,6 +63,10 @@ export const AlbumMenuSheet: React.FC<AlbumMenuSheetProps> = ({
                 <button type="button" onClick={closeAnd(onChangeSize)} data-testid="mobile-album-info">
                     Page size
                     <span>{pageWidth} × {pageHeight} {unit}</span>
+                </button>
+                <button type="button" onClick={closeAnd(onChangeTheme)} data-testid="mobile-color-theme">
+                    Color theme
+                    <span>{getColorTheme(album.settings.colorTheme)?.name ?? 'Original'}</span>
                 </button>
                 <button
                     type="button"

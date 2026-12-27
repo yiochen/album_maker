@@ -5,18 +5,36 @@
  * layers on the page, since one that sticks out counts as being on both pages. Text boxes leave
  * room for a second line, and a title comes before its subtitle.
  */
-import type { DesignedTemplate, DesignLayer, PhotoLayer, ShapeLayer, TextLayer } from '../types';
+import type { DesignColor, DesignedTemplate, DesignLayer, PhotoLayer, ShapeLayer, TextLayer, ThemeColor, ThemeRole } from '../types';
 
-const CREAM = '#f6f0e4';
-const INK = '#2b2a28';
-const SAGE = '#7f9079';
-const TERRACOTTA = '#b5583a';
-const MUSTARD = '#dba63f';
-const BLUSH = '#f1ddd3';
-const NAVY = '#22304a';
-const KRAFT = '#cdb08a';
-const GOLD = '#b89455';
+const color = (role: ThemeRole, own: string): ThemeColor => ({ role, own });
+
+/** Page colors, from light to bold. Text on them has to be `INK` or `BROWN`, or `ON_…` for bold ones. */
+const CREAM = color('paper', '#f6f0e4');
+const BLUSH = color('tint', '#f1ddd3');
+const SAGE = color('panel', '#7f9079');
+const TERRACOTTA = color('panel', '#b5583a');
+const NAVY = color('panel', '#22304a');
+const KRAFT = color('panel', '#cdb08a');
+const BLACK = color('panel', '#1c1d22');
+const MUSTARD = color('panel', '#dba63f');
+
+const INK = color('ink', '#2b2a28');
+const BROWN = color('detail', '#6d5a37');
+const GOLD = color('detail', '#b89455');
+const ON_BOLD = color('onPanel', '#f6f0e4');
+const ON_KRAFT = color('onPanel', '#4d3b24');
+const ON_MUSTARD = color('onPanel', '#2b2a28');
+
+const MUSTARD_ACCENT = color('accent', '#dba63f');
+const TERRACOTTA_ACCENT = color('accent2', '#b5583a');
+const SAGE_ACCENT = color('accent2', '#7f9079');
+
+/** The same in every theme: print borders, and text on photos. */
 const WHITE = '#ffffff';
+const PRINT_BORDER = '#f6f0e4';
+const BOOTH_STRIP = '#1c1d22';
+const WALL_FRAME = '#2b2a28';
 
 const PLAYFAIR = 'playfair-display';
 const LORA = 'lora';
@@ -36,17 +54,17 @@ type Place = [x: number, y: number, width: number, height: number];
 const at = ([x, y, width, height]: Place) => ({ x, y, width, height });
 
 const photo = (place: Place, style: Partial<PhotoLayer> = {}): PhotoLayer => ({ type: 'photo', ...at(place), ...style });
-const shape = (kind: ShapeLayer['shape'], place: Place, fill: string | null, style: Partial<ShapeLayer> = {}): ShapeLayer => (
+const shape = (kind: ShapeLayer['shape'], place: Place, fill: DesignColor | null, style: Partial<ShapeLayer> = {}): ShapeLayer => (
   { type: 'shape', shape: kind, ...at(place), fill, ...style }
 );
-const block = (place: Place, fill: string | null, style: Partial<ShapeLayer> = {}) => shape('rectangle', place, fill, style);
-const paper = ({ w, h }: Page, fill: string) => block([0, 0, w, h], fill);
+const block = (place: Place, fill: DesignColor | null, style: Partial<ShapeLayer> = {}) => shape('rectangle', place, fill, style);
+const paper = ({ w, h }: Page, fill: DesignColor) => block([0, 0, w, h], fill);
 /** A thin horizontal line. */
-const rule = (x: number, y: number, width: number, color: string) => block([x, y, width, 0.014], color);
+const rule = (x: number, y: number, width: number, fill: DesignColor) => block([x, y, width, 0.014], fill);
 
 /** `size` is the letter height as a share of the page's shorter side. */
 const text = (
-  slot: TextLayer['slot'], prompt: string, page: Page, place: Place, font: string, size: number, color: string,
+  slot: TextLayer['slot'], prompt: string, page: Page, place: Place, font: string, size: number, color: DesignColor,
   style: Partial<TextLayer> = {},
 ): TextLayer => ({
   type: 'text',
@@ -61,13 +79,13 @@ const text = (
   ...style,
 });
 
-const title = (page: Page, place: Place, font: string, size: number, color: string, style?: Partial<TextLayer>) => (
+const title = (page: Page, place: Place, font: string, size: number, color: DesignColor, style?: Partial<TextLayer>) => (
   text('title', 'Album title', page, place, font, size, color, style)
 );
-const subtitle = (page: Page, place: Place, font: string, size: number, color: string, style?: Partial<TextLayer>) => (
+const subtitle = (page: Page, place: Place, font: string, size: number, color: DesignColor, style?: Partial<TextLayer>) => (
   text('subtitle', 'Place or year', page, place, font, size, color, style)
 );
-const caption = (page: Page, place: Place, font: string, size: number, color: string, style?: Partial<TextLayer>) => (
+const caption = (page: Page, place: Place, font: string, size: number, color: DesignColor, style?: Partial<TextLayer>) => (
   text('caption', 'Photo caption', page, place, font, size, color, style)
 );
 
@@ -125,7 +143,7 @@ const covers: DesignedTemplate[] = [
       shape('arch', [x - gap, y - gap, width + gap * 2, height + gap * 2], null, { border: { widthPt: 1, color: GOLD } }),
       photo([x, y, width, height], { frameShape: 'arch' }),
       title(page, [0.08 * w, 0.725 * h, 0.84 * w, 0.14 * h], PLAYFAIR, 0.08, INK, { isItalic: true }),
-      subtitle(page, [0.15 * w, 0.87 * h, 0.7 * w, 0.05 * h], INTER, 0.022, '#8a6a34'),
+      subtitle(page, [0.15 * w, 0.87 * h, 0.7 * w, 0.05 * h], INTER, 0.022, color('detail', '#8a6a34')),
     ];
   }),
   cover('cover-corner', 'Off The Page', (page) => {
@@ -154,10 +172,10 @@ const covers: DesignedTemplate[] = [
     const height = isWide ? 0.56 * h : 0.52 * h;
     return [
       paper(page, SAGE),
-      photo([(w - width) / 2, 0.12 * h, width, height], { border: { widthPt: 7, color: CREAM }, shadowPreset: 'soft' }),
-      title(page, [0.1 * w, 0.7 * h, 0.8 * w, 0.14 * h], LORA, 0.075, CREAM),
-      rule((w - 0.1 * m) / 2, 0.855 * h, 0.1 * m, CREAM),
-      subtitle(page, [0.15 * w, 0.87 * h, 0.7 * w, 0.05 * h], LORA, 0.026, CREAM, { isItalic: true }),
+      photo([(w - width) / 2, 0.12 * h, width, height], { border: { widthPt: 7, color: PRINT_BORDER }, shadowPreset: 'soft' }),
+      title(page, [0.1 * w, 0.7 * h, 0.8 * w, 0.14 * h], LORA, 0.075, ON_BOLD),
+      rule((w - 0.1 * m) / 2, 0.855 * h, 0.1 * m, ON_BOLD),
+      subtitle(page, [0.15 * w, 0.87 * h, 0.7 * w, 0.05 * h], LORA, 0.026, ON_BOLD, { isItalic: true }),
     ];
   }),
   cover('cover-color-panel', 'Color Panel', (page) => {
@@ -167,18 +185,18 @@ const covers: DesignedTemplate[] = [
       return [
         block([0, 0, width, h], TERRACOTTA),
         photo([width, 0, w - width, h]),
-        title(page, [0.04 * w, 0.26 * h, width - 0.08 * w, 0.44 * h], PLAYFAIR, 0.1, CREAM, { horizontalAlign: 'left', verticalAlign: 'bottom' }),
-        block([0.04 * w, 0.73 * h, 0.1 * m, 0.03], CREAM),
-        subtitle(page, [0.04 * w, 0.76 * h, width - 0.08 * w, 0.08 * h], INTER, 0.026, CREAM, { horizontalAlign: 'left' }),
+        title(page, [0.04 * w, 0.26 * h, width - 0.08 * w, 0.44 * h], PLAYFAIR, 0.1, ON_BOLD, { horizontalAlign: 'left', verticalAlign: 'bottom' }),
+        block([0.04 * w, 0.73 * h, 0.1 * m, 0.03], ON_BOLD),
+        subtitle(page, [0.04 * w, 0.76 * h, width - 0.08 * w, 0.08 * h], INTER, 0.026, ON_BOLD, { horizontalAlign: 'left' }),
       ];
     }
     const top = 0.66 * h;
     return [
       block([0, top, w, h - top], TERRACOTTA),
       photo([0, 0, w, top]),
-      title(page, [0.08 * w, top + 0.035 * h, 0.84 * w, 0.185 * h], PLAYFAIR, 0.095, CREAM, { horizontalAlign: 'left', verticalAlign: 'bottom' }),
-      block([0.08 * w, top + 0.235 * h, 0.1 * m, 0.03], CREAM),
-      subtitle(page, [0.08 * w, top + 0.25 * h, 0.84 * w, 0.05 * h], INTER, 0.026, CREAM, { horizontalAlign: 'left' }),
+      title(page, [0.08 * w, top + 0.035 * h, 0.84 * w, 0.185 * h], PLAYFAIR, 0.095, ON_BOLD, { horizontalAlign: 'left', verticalAlign: 'bottom' }),
+      block([0.08 * w, top + 0.235 * h, 0.1 * m, 0.03], ON_BOLD),
+      subtitle(page, [0.08 * w, top + 0.25 * h, 0.84 * w, 0.05 * h], INTER, 0.026, ON_BOLD, { horizontalAlign: 'left' }),
     ];
   }),
   cover('cover-moon', 'Full Moon', (page) => {
@@ -188,15 +206,15 @@ const covers: DesignedTemplate[] = [
     const y = 0.09 * h;
     const gap = 0.022 * m;
     const star = (left: number, top: number, starSize: number) => (
-      shape('ellipse', [left * w, top * h, starSize * m, starSize * m], '#e9d9ae')
+      shape('ellipse', [left * w, top * h, starSize * m, starSize * m], color('panelDetail', '#e9d9ae'))
     );
     return [
       paper(page, NAVY),
       star(0.11, 0.14, 0.012), star(0.17, 0.52, 0.008), star(0.86, 0.12, 0.008), star(0.9, 0.36, 0.013), star(0.08, 0.36, 0.007), star(0.84, 0.6, 0.007),
-      shape('ellipse', [x - gap, y - gap, size + gap * 2, size + gap * 2], null, { border: { widthPt: 1, color: '#e9d9ae' } }),
+      shape('ellipse', [x - gap, y - gap, size + gap * 2, size + gap * 2], null, { border: { widthPt: 1, color: color('panelDetail', '#e9d9ae') } }),
       photo([x, y, size, size], { frameShape: 'oval' }),
-      title(page, [0.08 * w, 0.705 * h, 0.84 * w, 0.165 * h], SCRIPT, 0.115, CREAM),
-      subtitle(page, [0.15 * w, 0.88 * h, 0.7 * w, 0.05 * h], INTER, 0.023, '#e9d9ae'),
+      title(page, [0.08 * w, 0.705 * h, 0.84 * w, 0.165 * h], SCRIPT, 0.115, ON_BOLD),
+      subtitle(page, [0.15 * w, 0.88 * h, 0.7 * w, 0.05 * h], INTER, 0.023, color('panelDetail', '#e9d9ae')),
     ];
   }),
   cover('cover-bookplate', 'Bookplate', (page) => {
@@ -212,7 +230,7 @@ const covers: DesignedTemplate[] = [
       block([x + inset, y + inset, width - inset * 2, height - inset * 2], null, { border: { widthPt: 1, color: GOLD } }),
       title(page, [x + inset * 2.5, y + height * 0.12, width - inset * 5, height * 0.5], PLAYFAIR, 0.064, INK),
       rule((w - 0.08 * m) / 2, y + height * 0.665, 0.08 * m, GOLD),
-      subtitle(page, [x + inset * 2.5, y + height * 0.7, width - inset * 5, height * 0.18], INTER, 0.021, '#6d5a37'),
+      subtitle(page, [x + inset * 2.5, y + height * 0.7, width - inset * 5, height * 0.18], INTER, 0.021, BROWN),
     ];
   }),
   cover('cover-masthead', 'Magazine', (page) => {
@@ -221,7 +239,7 @@ const covers: DesignedTemplate[] = [
     const photoTop = 0.23 * h;
     const photoBottom = 0.9 * h;
     return [
-      paper(page, WHITE),
+      paper(page, color('paper', WHITE)),
       title(page, [edge, 0.035 * h, w - edge * 2, 0.175 * h], PLAYFAIR, 0.145, INK, { isBold: true }),
       photo([edge, photoTop, w - edge * 2, photoBottom - photoTop]),
       block([edge, photoTop - 0.05, w - edge * 2, 0.03], INK),
@@ -249,7 +267,7 @@ const covers: DesignedTemplate[] = [
       print,
       name,
       block([(w - tapeWidth) / 2 - 0.02 * w, y - tapeHeight * 0.35, tapeWidth, tapeHeight], '#f3e6bdd9', { rotation: -6 }),
-      subtitle(page, [0.15 * w, 0.895 * h, 0.7 * w, 0.06 * h], CAVEAT, 0.042, '#4d3b24'),
+      subtitle(page, [0.15 * w, 0.895 * h, 0.7 * w, 0.06 * h], CAVEAT, 0.042, ON_KRAFT),
     ];
   }),
   cover('cover-cinema', 'Cinema', (page) => {
@@ -257,20 +275,20 @@ const covers: DesignedTemplate[] = [
     const top = 0.33 * h;
     const height = 0.42 * h;
     return [
-      paper(page, '#1c1d22'),
+      paper(page, BLACK),
       photo([0, top, w, height]),
-      block([0, top - 0.09, w, 0.025], GOLD),
-      block([0, top + height + 0.065, w, 0.025], GOLD),
-      title(page, [0.08 * w, 0.07 * h, 0.84 * w, 0.21 * h], PLAYFAIR, 0.095, CREAM, { isItalic: true }),
-      subtitle(page, [0.1 * w, 0.8 * h, 0.8 * w, 0.1 * m], INTER, 0.026, '#d9bd84'),
+      block([0, top - 0.09, w, 0.025], color('panelDetail', '#b89455')),
+      block([0, top + height + 0.065, w, 0.025], color('panelDetail', '#b89455')),
+      title(page, [0.08 * w, 0.07 * h, 0.84 * w, 0.21 * h], PLAYFAIR, 0.095, ON_BOLD, { isItalic: true }),
+      subtitle(page, [0.1 * w, 0.8 * h, 0.8 * w, 0.1 * m], INTER, 0.026, color('panelDetail', '#d9bd84')),
     ];
   }),
   cover('cover-blocks', 'Color Blocks', (page) => {
     const { w, h } = page;
     return [
       paper(page, BLUSH),
-      block([0.38 * w, 0.07 * h, 0.55 * w, 0.5 * h], MUSTARD),
-      shape('ellipse', [0.05 * w, 0.5 * h, 0.24 * w, 0.24 * w], TERRACOTTA),
+      block([0.38 * w, 0.07 * h, 0.55 * w, 0.5 * h], MUSTARD_ACCENT),
+      shape('ellipse', [0.05 * w, 0.5 * h, 0.24 * w, 0.24 * w], TERRACOTTA_ACCENT),
       photo([0.12 * w, 0.14 * h, 0.7 * w, 0.52 * h], { shadowPreset: 'soft' }),
       title(page, [0.36 * w, 0.69 * h, 0.57 * w, 0.17 * h], PLAYFAIR, 0.075, INK, { horizontalAlign: 'right', isBold: true }),
       subtitle(page, [0.36 * w, 0.865 * h, 0.57 * w, 0.05 * h], INTER, 0.024, INK, { horizontalAlign: 'right' }),
@@ -287,7 +305,7 @@ const covers: DesignedTemplate[] = [
       block([0, y + inset, w, 0.014], GOLD),
       block([0, y + height - inset, w, 0.014], GOLD),
       title(page, [0.08 * w, y + height * 0.13, 0.84 * w, height * 0.52], SCRIPT, 0.095, INK),
-      subtitle(page, [0.1 * w, y + height * 0.68, 0.8 * w, height * 0.18], INTER, 0.022, '#6d5a37'),
+      subtitle(page, [0.1 * w, y + height * 0.68, 0.8 * w, height * 0.18], INTER, 0.022, BROWN),
     ];
   }),
 ];
@@ -300,7 +318,7 @@ const onePhoto: DesignedTemplate[] = [
     return [
       paper(page, BLUSH),
       photo([(w - width) / 2, 0.08 * h, width, height], { frameShape: 'arch' }),
-      caption(page, [0.12 * w, 0.865 * h, 0.76 * w, 0.075 * h], LORA, 0.026, '#6b4436', { isItalic: true }),
+      caption(page, [0.12 * w, 0.865 * h, 0.76 * w, 0.075 * h], LORA, 0.026, color('detail', '#6b4436'), { isItalic: true }),
     ];
   }),
   inside('art-color-echo', 'Color Shadow', (page) => {
@@ -308,7 +326,7 @@ const onePhoto: DesignedTemplate[] = [
     const shift = 0.045 * m;
     const place: Place = [0.12 * w, 0.1 * h, 0.72 * w, 0.68 * h];
     return [
-      block([place[0] + shift, place[1] + shift, place[2], place[3]], SAGE),
+      block([place[0] + shift, place[1] + shift, place[2], place[3]], SAGE_ACCENT),
       photo(place),
       caption(page, [0.12 * w, 0.865 * h, 0.72 * w + shift, 0.06 * h], LORA, 0.024, INK, { horizontalAlign: 'right', isItalic: true }),
     ];
@@ -344,7 +362,7 @@ const onePhoto: DesignedTemplate[] = [
     return [
       paper(page, CREAM),
       photo([0, 0, w, 0.62 * h]),
-      block([(w - 0.1 * m) / 2, 0.675 * h, 0.1 * m, 0.03], TERRACOTTA),
+      block([(w - 0.1 * m) / 2, 0.675 * h, 0.1 * m, 0.03], TERRACOTTA_ACCENT),
       text('caption', 'A line you want to remember', page, [0.12 * w, 0.705 * h, 0.76 * w, 0.22 * h], LORA, 0.046, INK, { isItalic: true }),
     ];
   }),
@@ -356,8 +374,8 @@ const onePhoto: DesignedTemplate[] = [
     const y = 0.11 * h;
     const mat = 0.055 * m;
     return [
-      paper(page, '#e7e4dd'),
-      block([x, y, width, height], WHITE, { border: { widthPt: 5, color: INK }, shadowPreset: 'dramatic' }),
+      paper(page, color('tint', '#e7e4dd')),
+      block([x, y, width, height], WHITE, { border: { widthPt: 5, color: WALL_FRAME }, shadowPreset: 'dramatic' }),
       photo([x + mat, y + mat, width - mat * 2, height - mat * 2]),
       block([(w - 0.36 * m) / 2, 0.81 * h, 0.36 * m, 0.09 * m], WHITE, { shadowPreset: 'soft' }),
       caption(page, [(w - 0.33 * m) / 2, 0.81 * h + 0.008 * m, 0.33 * m, 0.074 * m], INTER, 0.017, INK),
@@ -370,7 +388,7 @@ const onePhoto: DesignedTemplate[] = [
     const height = 0.09 * m;
     return [
       photo([x, 0, w - x, h]),
-      block([x - 0.025 * m, 0, 0.025 * m, h], MUSTARD),
+      block([x - 0.025 * m, 0, 0.025 * m, h], MUSTARD_ACCENT),
       caption(page, [0.11 * w - length / 2, h - 0.08 * m - length / 2 - height / 2, length, height], PLAYFAIR, 0.036, INK, {
         horizontalAlign: 'left', isItalic: true, rotation: -90,
       }),
@@ -385,7 +403,7 @@ const severalPhotos: DesignedTemplate[] = [
     const height = 0.4 * h;
     const border = { widthPt: 8, color: WHITE };
     return [
-      paper(page, '#dfe6da'),
+      paper(page, color('tint', '#dfe6da')),
       photo([0.09 * w, 0.07 * h, width, height], { border, shadowPreset: 'soft', rotation: -4 }),
       photo([0.35 * w, 0.43 * h, width, height], { border, shadowPreset: 'lifted', rotation: 3 }),
       caption(page, [0.06 * w, 0.875 * h, 0.88 * w, 0.075 * h], CAVEAT, 0.046, INK),
@@ -421,19 +439,19 @@ const severalPhotos: DesignedTemplate[] = [
       photo([0.08 * w, 0.07 * h, 0.5 * w, 0.36 * h], { border, shadowPreset: 'soft', rotation: -5 }),
       photo([0.44 * w, 0.28 * h, 0.48 * w, 0.36 * h], { border, shadowPreset: 'lifted', rotation: 4 }),
       photo([0.1 * w, 0.52 * h, 0.5 * w, 0.34 * h], { border, shadowPreset: 'lifted', rotation: -2 }),
-      caption(page, [0.4 * w, 0.88 * h, 0.52 * w, 0.075 * h], CAVEAT, 0.046, '#4d3b24', { horizontalAlign: 'right' }),
+      caption(page, [0.4 * w, 0.88 * h, 0.52 * w, 0.075 * h], CAVEAT, 0.046, ON_KRAFT, { horizontalAlign: 'right' }),
     ];
   }),
   inside('art-three-bubbles', 'Bubbles', (page) => {
     const { w, h, m } = page;
     return [
       paper(page, BLUSH),
-      shape('ellipse', [0.72 * w, 0.06 * h, 0.12 * m, 0.12 * m], MUSTARD),
-      shape('ellipse', [0.07 * w, 0.62 * h, 0.07 * m, 0.07 * m], TERRACOTTA),
+      shape('ellipse', [0.72 * w, 0.06 * h, 0.12 * m, 0.12 * m], MUSTARD_ACCENT),
+      shape('ellipse', [0.07 * w, 0.62 * h, 0.07 * m, 0.07 * m], TERRACOTTA_ACCENT),
       photo([0.06 * w, 0.06 * h, 0.56 * m, 0.56 * m], { frameShape: 'oval' }),
       photo([w - 0.44 * m, h * 0.58 - 0.19 * m, 0.38 * m, 0.38 * m], { frameShape: 'oval' }),
       photo([0.18 * w, 0.66 * h, 0.27 * m, 0.27 * m], { frameShape: 'oval' }),
-      caption(page, [0.5 * w, 0.85 * h, 0.44 * w, 0.08 * h], LORA, 0.026, '#6b4436', { isItalic: true, horizontalAlign: 'right' }),
+      caption(page, [0.5 * w, 0.85 * h, 0.44 * w, 0.08 * h], LORA, 0.026, color('detail', '#6b4436'), { isItalic: true, horizontalAlign: 'right' }),
     ];
   }),
   inside('art-four-booth', 'Photo Booth', (page) => {
@@ -447,9 +465,9 @@ const severalPhotos: DesignedTemplate[] = [
     const noteX = x + frameWidth + edge * 2 + 0.05 * w;
     return [
       paper(page, MUSTARD),
-      block([x, y, frameWidth + edge * 2, stripHeight], '#1c1d22', { shadowPreset: 'lifted' }),
+      block([x, y, frameWidth + edge * 2, stripHeight], BOOTH_STRIP, { shadowPreset: 'lifted' }),
       ...[0, 1, 2, 3].map((index) => photo([x + edge, y + edge + index * (frameHeight + edge), frameWidth, frameHeight])),
-      caption(page, [noteX, 0.3 * h, w * 0.94 - noteX, 0.4 * h], CAVEAT, 0.085, INK, { horizontalAlign: 'left' }),
+      caption(page, [noteX, 0.3 * h, w * 0.94 - noteX, 0.4 * h], CAVEAT, 0.085, ON_MUSTARD, { horizontalAlign: 'left' }),
     ];
   }),
   inside('art-four-rounded', 'Soft Corners', (page) => {
@@ -461,7 +479,7 @@ const severalPhotos: DesignedTemplate[] = [
     const lower = edge + height + gap;
     const frame = { frameShape: 'rounded' } as const;
     return [
-      paper(page, '#e3e8df'),
+      paper(page, color('tint', '#e3e8df')),
       photo([edge, edge, width * 0.58, height], frame),
       photo([edge + width * 0.58 + gap, edge, width * 0.42, height], frame),
       photo([edge, lower, width * 0.42, height], frame),
