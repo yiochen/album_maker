@@ -1,3 +1,5 @@
+import { countTemplateImageElements } from '../../src/services/templateLayout';
+import { templates } from '../../src/templates';
 import { expect, getAssetIds, getElements, elementLocator, importTestPhotos, makePage, reloadAfterSave, swipeStage, test } from './fixtures';
 
 test.describe('Mobile photos and layouts', () => {
@@ -19,7 +21,8 @@ test.describe('Mobile photos and layouts', () => {
     const offered = await page.locator('[data-testid^="mobile-suggestion-"]')
       .evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.testid!));
     expect(offered.length).toBeGreaterThan(3);
-    expect(offered.every((id) => id.startsWith('mobile-suggestion-three-image'))).toBe(true);
+    const threeFrames = templates.filter((template) => countTemplateImageElements(template) === 3).map(({ id }) => `mobile-suggestion-${id}`);
+    expect(offered.filter((id) => !threeFrames.includes(id))).toEqual([]);
 
     await page.getByTestId('mobile-suggestion-three-image-full-bleed-right-stack').tap();
     await expect.poll(() => getAssetIds(page)).toEqual([

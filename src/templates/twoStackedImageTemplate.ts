@@ -1,6 +1,6 @@
-import type { TemplateDefinition } from '../types';
+import type { BoxTemplate } from '../types';
 
-export const twoStackedImageTemplate: TemplateDefinition = {
+export const twoStackedImageTemplate: BoxTemplate = {
   id: 'two-stacked-images',
   name: 'Two Stacked Images',
   pageContext: {

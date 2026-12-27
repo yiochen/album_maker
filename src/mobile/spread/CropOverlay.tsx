@@ -1,5 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { CroppedImage } from '../components/CroppedImage';
+import { APP_CONFIG } from '../../config';
+import { CroppedImage } from '../../components/CroppedImage';
+import { getFrameBorderRadius } from '../../utils/frameShape';
 import { useCanvasGestures } from '../gestures/useCanvasGestures';
 import { useCloseOnBack } from '../useCloseOnBack';
 import { useHistoryTaps } from '../useHistoryTaps';
@@ -92,11 +94,20 @@ export const CropOverlay: React.FC<CropOverlayProps> = ({ crop, spreadOrigin, di
                 <div className="m-crop-ghost" style={{ left: inset, top: inset, width: frameWidth, height: frameHeight }}>
                     {image}
                 </div>
-                <div className="m-crop-border" style={{ background: inset > 0 ? crop.borderColor : undefined }} data-crop-frame />
+                <div className="m-crop-border" style={{
+                        background: inset > 0 ? crop.borderColor : undefined,
+                        borderRadius: getFrameBorderRadius(element.frameShape, outer.width * displayScale, outer.height * displayScale, APP_CONFIG.SCREEN_PPI * displayScale),
+                    }} data-crop-frame />
                 <div
                     ref={frameRef}
                     className="m-crop-frame"
-                    style={{ left: inset, top: inset, width: frameWidth, height: frameHeight }}
+                    style={{
+                        left: inset,
+                        top: inset,
+                        width: frameWidth,
+                        height: frameHeight,
+                        borderRadius: getFrameBorderRadius(element.frameShape, frameWidth, frameHeight, APP_CONFIG.SCREEN_PPI * displayScale),
+                    }}
                     data-crop-frame
                     data-zoom={crop.crop.zoom}
                     data-pan-x={crop.crop.panX}

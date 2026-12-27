@@ -1,14 +1,13 @@
-import type { TemplateDefinition, TemplateLeafNode, TemplateNode } from '../types';
-import { fullPageImageTemplate } from './fullPageImageTemplate';
+import type { BoxTemplate, TemplateDefinition, TemplateLeafNode, TemplateNode } from '../types';
 import { paddedSquareImageTemplate } from './paddedSquareImageTemplate';
 import { paddedImageWithBottomLabelTemplate } from './paddedImageWithBottomLabelTemplate';
 import { twoUpVerticalTemplate } from './twoUpVerticalTemplate';
 import { twoStackedImageTemplate } from './twoStackedImageTemplate';
 import { twoImageTopCaptionTemplate } from './twoImageTopCaptionTemplate';
 import { creativeTemplates } from './creativeTemplates';
+import { designedTemplates } from './designedTemplates';
 
 const labelExemptTemplateIds = new Set([
-  fullPageImageTemplate.id,
   'one-image-full-bleed',
   'two-image-full-bleed-vertical',
   'two-image-full-bleed-horizontal',
@@ -30,7 +29,7 @@ function hasTextNode(node: TemplateNode): boolean {
   return node.children.some(hasTextNode);
 }
 
-function withPlaceholderLabel(template: TemplateDefinition): TemplateDefinition {
+function withPlaceholderLabel(template: BoxTemplate): BoxTemplate {
   if (labelExemptTemplateIds.has(template.id) || hasTextNode(template.root)) {
     return template;
   }
@@ -67,8 +66,7 @@ function withPlaceholderLabel(template: TemplateDefinition): TemplateDefinition 
   };
 }
 
-const baseTemplates: TemplateDefinition[] = [
-  fullPageImageTemplate,
+const baseTemplates: BoxTemplate[] = [
   paddedSquareImageTemplate,
   paddedImageWithBottomLabelTemplate,
   twoUpVerticalTemplate,
@@ -77,4 +75,4 @@ const baseTemplates: TemplateDefinition[] = [
   ...creativeTemplates,
 ];
 
-export const templates: TemplateDefinition[] = baseTemplates.map(withPlaceholderLabel);
+export const templates: TemplateDefinition[] = [...designedTemplates, ...baseTemplates.map(withPlaceholderLabel)];

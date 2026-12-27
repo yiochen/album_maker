@@ -131,7 +131,13 @@ export class CanvasTextElement extends fabric.FabricObject {
             const paddingPx = 8 * pxPerPt;
 
             ctx.font = getCanvasFont(style, fontSizePx);
-            ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
+            if (this.pageElement.layoutSlot) {
+                // Designed layouts have colored pages, where only their own color is sure to be readable.
+                ctx.fillStyle = style.fill;
+                ctx.globalAlpha *= 0.65;
+            } else {
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
+            }
             ctx.textBaseline = 'alphabetic';
             const metrics = ctx.measureText(content.placeholderText);
             const ascent = metrics.actualBoundingBoxAscent || fontSizePx * 0.8;

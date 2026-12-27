@@ -64,6 +64,11 @@ Pages have permanent IDs too, which they keep when spreads are paired anew. Read
 - Layout math targets **300 PPI model space**.
 - Editor canvas renders in **96 PPI screen space** and uses conversion utilities.
 
+### Layouts
+- `src/templates` has two kinds. A `BoxTemplate` splits the page into boxes. A `DesignedTemplate` (`designedTemplates.ts`) returns layers for the page's size: photos, shapes and styled text on top of each other. Covers are designs with a title and a subtitle.
+- Applying a layout copies it into ordinary elements. Those of a design have a `layoutSlot`, so that the next layout can take away its decoration and restyle its text and photos.
+- `ImagePageElement.frameShape` rounds a photo's frame. Both renderers and the DOM previews get the outline from `src/utils/frameShape.ts`.
+
 ### Assets
 - Albums reference images by **Asset ID** (`ImageContent.assetId`, `PoolImage.assetId`), never by URL. See `CONTEXT.md` for the term.
 - Stored IDs are `sha256-<hash of the original bytes>`, so they are the same on every device.

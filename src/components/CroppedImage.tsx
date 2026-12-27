@@ -1,8 +1,8 @@
 import React from 'react';
-import { computeCoverPlacement } from '../../hooks/canvasImage/layout';
-import { useImageVersion } from '../../states/syncStore';
-import type { ImageContent } from '../../types';
-import { assetUrl, type AssetSize } from '../../utils/assets';
+import { computeCoverPlacement } from '../hooks/canvasImage/layout';
+import { useImageVersion } from '../states/syncStore';
+import type { ImageContent } from '../types';
+import { assetUrl, type AssetSize } from '../utils/assets';
 
 interface CroppedImageProps {
     content: ImageContent;

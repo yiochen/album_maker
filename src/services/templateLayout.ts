@@ -1,5 +1,8 @@
 import type {
   AlbumSettings,
+  BoxTemplate,
+  DesignedTemplate,
+  DesignLayer,
   ImageContent,
   ImagePageElement,
   NormalizedRect,
@@ -10,12 +13,16 @@ import type {
   TemplateLeafNode,
   TemplateNode,
   TemplateTextStyle,
+  TextContent,
+  TextPageElement,
   PhysicalUnit,
   Alignment,
 } from '../types';
-import { isImageElement, isTextElement } from '../types';
+import { isDesignedTemplate, isImageElement, isTextElement } from '../types';
+import { isOnPageByCentre } from '../utils/albumPages';
 import { getTakenOn } from '../utils/photoDate';
-import { resolveFontFamily } from '../utils/fonts';
+import { FONT_FAMILIES, isLargeFont, resolveFontFamily } from '../utils/fonts';
+import { createDesignShape } from '../utils/shapePresets';
 
 interface LayoutRect {
   x: number;
@@ -53,6 +60,10 @@ const EDGE_TOLERANCE = 1e-6;
 /** Whether an element lies fully on one page. Elements across the fold are on neither. */
 export function isElementOnSide(node: PageElement, side: PageSide): boolean {
   const [start, end] = side === 'left' ? [0, 0.5] : [0.5, 1];
+  if (isOnPageByCentre(node)) {
+    const centre = (node.box.x1 + node.box.x2) / 2;
+    return centre >= start && centre < end;
+  }
   // Summed frame widths can miss the page edge by a rounding error.
   return node.box.x1 >= start - EDGE_TOLERANCE && node.box.x2 <= end + EDGE_TOLERANCE;
 }
@@ -253,7 +264,11 @@ function countImageElements(node: TemplateNode): number {
   return node.children.reduce((sum, child) => sum + countImageElements(child), 0);
 }
 
+/** Any size does: a design has the same photos on every page. */
+const SAMPLE_PAGE = { width: 8, height: 8 };
+
 export function countTemplateImageElements(template: TemplateDefinition): number {
+  if (isDesignedTemplate(template)) return template.getLayers(SAMPLE_PAGE).filter(({ type }) => type === 'photo').length;
   return countImageElements(template.root);
 }
 
@@ -269,7 +284,7 @@ interface TemplateLeafLayout {
   pageHeightInches: number;
 }
 
-function layoutTemplateLeaves(template: TemplateDefinition, settings: AlbumSettings): TemplateLeafLayout {
+function layoutTemplateLeaves(template: BoxTemplate, settings: AlbumSettings): TemplateLeafLayout {
   const pageWidthInches = albumLengthToInches(settings.pageWidth, settings.unit);
   const pageHeightInches = albumLengthToInches(settings.pageHeight, settings.unit);
   const margin = toInches(template.pageContext.defaultMargin);
@@ -287,9 +302,10 @@ function layoutTemplateLeaves(template: TemplateDefinition, settings: AlbumSetti
   return { leaves: leafLayouts, pageWidthInches, pageHeightInches };
 }
 
+/** Replaces the page with the empty boxes of a layout. */
 export function applyTemplateToSpreadSide(
   spreadElements: PageElement[],
-  template: TemplateDefinition,
+  template: BoxTemplate,
   settings: AlbumSettings,
   side: PageSide
 ): PageElement[] {
@@ -305,7 +321,7 @@ export function applyTemplateToSpreadSide(
 
 export function applyTemplateToSpreadSideWithImages(
   spreadElements: PageElement[],
-  template: TemplateDefinition,
+  template: BoxTemplate,
   settings: AlbumSettings,
   side: PageSide,
   selectedImages: PoolImage[]
@@ -352,8 +368,25 @@ function centerInSlot(text: PageElement, slot: NormalizedRect, side: PageSide): 
   return { ...text, box: { x1, y1, x2: x1 + width, y2: y1 + height } };
 }
 
+/**
+ * Puts a photo in a frame. The style of a designed frame wins over the photo's own. A style that
+ * came from a design does not follow the photo into the next layout.
+ */
 function withPhoto(frame: ImagePageElement, photo: LayoutPhoto): ImagePageElement {
-  if (!isPlacedPhoto(photo)) return { ...frame, content: { ...createImageContent(photo), lockAspectRatio: false } };
+  const design = frame.layoutSlot && {
+    rotation: frame.rotation,
+    shadowPreset: frame.shadowPreset,
+    frameShape: frame.frameShape,
+    layoutSlot: frame.layoutSlot,
+  };
+  const plain = { shadowPreset: undefined, frameShape: undefined, layoutSlot: undefined };
+  if (!isPlacedPhoto(photo)) {
+    const content = createImageContent(photo);
+    return {
+      ...frame,
+      content: { ...content, border: frame.content.border ?? content.border, lockAspectRatio: false },
+    };
+  }
   // The crop was made for the old frame's shape, so only rotation and flips carry over.
   const contentTransform: ImageContent['contentTransform'] = {
     zoom: 1,
@@ -364,9 +397,164 @@ function withPhoto(frame: ImagePageElement, photo: LayoutPhoto): ImagePageElemen
   return {
     ...photo,
     rotation: 0,
+    ...(design ?? (photo.layoutSlot && plain)),
     box: frame.box,
-    content: { ...photo.content, contentTransform, lockAspectRatio: false },
+    content: {
+      ...photo.content,
+      ...((design || photo.layoutSlot) && { border: frame.content.border ?? { widthPt: 0, color: '#ffffff' } }),
+      contentTransform,
+      lockAspectRatio: false,
+    },
   };
+}
+
+function designLayerToElement(layer: DesignLayer, page: { width: number; height: number }, side: PageSide): PageElement {
+  const toSpreadX = (x: number) => (side === 'left' ? 0 : 0.5) + (x / page.width) * 0.5;
+  const base = {
+    id: crypto.randomUUID(),
+    rotation: layer.rotation ?? 0,
+    shadowPreset: layer.shadowPreset,
+    box: {
+      x1: toSpreadX(layer.x),
+      y1: layer.y / page.height,
+      x2: toSpreadX(layer.x + layer.width),
+      y2: (layer.y + layer.height) / page.height,
+    },
+  };
+  if (layer.type === 'photo') {
+    return {
+      ...base,
+      type: 'image',
+      layoutSlot: 'photo',
+      frameShape: layer.frameShape,
+      content: {
+        assetId: null,
+        border: layer.border ?? { widthPt: 0, color: '#ffffff' },
+        sourceId: 'placeholder',
+        sourceImageId: `placeholder-${crypto.randomUUID()}`,
+        contentTransform: { zoom: 1, panX: 0.5, panY: 0.5 },
+        originalAspectRatio: layer.width / layer.height,
+        lockAspectRatio: false,
+        isPlaceholder: true,
+      },
+    };
+  }
+  if (layer.type === 'shape') {
+    return { ...base, type: 'shape', layoutSlot: 'decoration', content: createDesignShape(layer) };
+  }
+  const font = FONT_FAMILIES.find(({ id }) => id === layer.font);
+  if (!font) throw new Error(`Unknown font in a layout: ${layer.font}`);
+  return {
+    ...base,
+    type: 'text',
+    layoutSlot: layer.slot,
+    content: {
+      runs: [{ text: '' }],
+      defaultStyle: {
+        fontFamily: font.cssValue,
+        fontSize: layer.sizePt,
+        fontWeight: layer.isBold ? 'bold' : 'normal',
+        fontStyle: layer.isItalic ? 'italic' : 'normal',
+        fill: layer.color,
+        underline: false,
+      },
+      placeholderText: layer.text,
+      placeholderVerticalAlign: layer.verticalAlign,
+      textAlign: layer.horizontalAlign,
+      lineHeight: 1.2,
+    },
+  };
+}
+
+/** The empty frames, text boxes and decoration of a layout, from back to front. */
+function createLayoutElements(template: TemplateDefinition, settings: AlbumSettings, side: PageSide): PageElement[] {
+  if (isDesignedTemplate(template)) return createDesignElements(template, settings, side);
+  const { leaves, pageWidthInches, pageHeightInches } = layoutTemplateLeaves(template, settings);
+  const frameCount = countTemplateImageElements(template);
+  return leaves.flatMap(({ node, rect }) => {
+    // A single photo has no neighbours to line up with, so it keeps the shape the template asks for.
+    const content = frameCount > 1 && node.content?.type === 'image'
+      ? { ...node.content, aspectRatio: null }
+      : node.content;
+    return templateContentToElement(content, rect, pageWidthInches, pageHeightInches, side) ?? [];
+  });
+}
+
+export function createDesignElements(
+  template: DesignedTemplate,
+  { pageWidth, pageHeight }: Pick<AlbumSettings, 'pageWidth' | 'pageHeight'>,
+  side: PageSide,
+): PageElement[] {
+  // Text sizes are physical, and the canvas takes page sizes as inches whatever their unit is.
+  const page = { width: pageWidth, height: pageHeight };
+  return template.getLayers(page).map((layer) => designLayerToElement(layer, page, side));
+}
+
+/**
+ * Written text with the style and place of a slot. Its lines still have to be broken for the new
+ * box. A Chinese font stays, because the fonts of the designs have no Chinese characters.
+ */
+function restyleText(text: TextPageElement, slot: TextPageElement): TextPageElement {
+  const keptFont = (family: string | undefined) => (family && isLargeFont(resolveFontFamily(family)) ? family : undefined);
+  const { defaultStyle } = text.content;
+  const content: TextContent = {
+    ...slot.content,
+    defaultStyle: {
+      ...slot.content.defaultStyle,
+      fontFamily: keptFont(defaultStyle.fontFamily) ?? slot.content.defaultStyle.fontFamily,
+    },
+    runs: text.content.runs.map((run) => {
+      const fontFamily = keptFont(run.style?.fontFamily);
+      return { text: run.text, ...(fontFamily && { style: { fontFamily } }) };
+    }),
+  };
+  return { ...slot, id: text.id, content };
+}
+
+/** Pairs written text with text boxes: the same slot first, then in order. */
+function assignTexts(slots: TextPageElement[], texts: TextPageElement[]): Map<PageElement, TextPageElement> {
+  const assigned = new Map<PageElement, TextPageElement>();
+  const waiting = [...texts];
+  const take = (slot: TextPageElement, index: number) => {
+    if (index !== -1) assigned.set(slot, waiting.splice(index, 1)[0]);
+  };
+  for (const slot of slots) {
+    if (slot.layoutSlot) take(slot, waiting.findIndex((text) => text.layoutSlot === slot.layoutSlot));
+  }
+  for (const slot of slots) {
+    if (!assigned.has(slot)) take(slot, waiting.length > 0 ? 0 : -1);
+  }
+  return assigned;
+}
+
+const isLight = (color: string): boolean => {
+  const channels = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(color)?.slice(1).map((part) => Number.parseInt(part, 16));
+  return !!channels && (channels[0] * 0.3 + channels[1] * 0.59 + channels[2] * 0.11) > 170;
+};
+
+/** Text that was light for a design could no longer be read on bare paper. */
+function keepReadable(text: TextPageElement, behind: PageElement[]): TextPageElement {
+  const x = (text.box.x1 + text.box.x2) / 2;
+  const y = (text.box.y1 + text.box.y2) / 2;
+  const isCovered = behind.some(({ type, box }) => type !== 'text' && box.x1 <= x && box.x2 >= x && box.y1 <= y && box.y2 >= y);
+  const { defaultStyle, runs } = text.content;
+  if (!text.layoutSlot || isCovered || !isLight(defaultStyle.fill)) return text;
+  return {
+    ...text,
+    shadowPreset: undefined,
+    content: {
+      ...text.content,
+      defaultStyle: { ...defaultStyle, fill: '#2b2a28' },
+      runs: runs.map((run) => ({ ...run, ...(run.style && { style: { ...run.style, fill: undefined } }) })),
+    },
+  };
+}
+
+export interface PageLayout {
+  elements: PageElement[];
+  droppedCount: number;
+  /** Text with a new style. Break its lines with `fitLayoutTexts` before saving. */
+  restyledTextIds: string[];
 }
 
 /**
@@ -375,7 +563,8 @@ function withPhoto(frame: ImagePageElement, photo: LayoutPhoto): ImagePageElemen
  * frames keep the even gaps of the template.
  *
  * Frames left over stay empty. Photos left over are dropped, and reported by `droppedCount`.
- * Text the user wrote and shapes stay on the page.
+ * Text the user wrote and shapes stay on the page. In a design, and coming from one, text takes on
+ * the style of its new place. Shapes of the last design go.
  */
 export function layoutPageWithPhotos(
   spreadElements: PageElement[],
@@ -383,40 +572,34 @@ export function layoutPageWithPhotos(
   settings: AlbumSettings,
   side: PageSide,
   photos: LayoutPhoto[],
-): { elements: PageElement[]; droppedCount: number } {
-  const { leaves, pageWidthInches, pageHeightInches } = layoutTemplateLeaves(template, settings);
-  const frameCount = countTemplateImageElements(template);
-  const writtenTexts = spreadElements.filter((el) => isElementOnSide(el, side) && hasText(el));
+): PageLayout {
+  const layout = createLayoutElements(template, settings, side);
+  const writtenTexts = spreadElements.filter(isTextElement).filter((el) => isElementOnSide(el, side) && hasText(el));
+  const textBySlot = assignTexts(layout.filter(isTextElement), writtenTexts);
+  const restyledTextIds: string[] = [];
 
   let photoIndex = 0;
-  let textIndex = 0;
-  const generated: PageElement[] = [];
-  for (const { node, rect } of leaves) {
-    const isText = node.content?.type === 'text';
-    // A single photo has no neighbours to line up with, so it keeps the shape the template asks for.
-    const content = !isText && frameCount > 1 && node.content?.type === 'image'
-      ? { ...node.content, aspectRatio: null }
-      : node.content;
-    const photo = isText ? undefined : photos[photoIndex++];
-    const frame = templateContentToElement(content, rect, pageWidthInches, pageHeightInches, side);
-    if (!frame) continue;
-
-    if (isImageElement(frame)) {
-      generated.push(photo ? withPhoto(frame, photo) : frame);
-      continue;
+  const generated = layout.map((element): PageElement => {
+    if (isImageElement(element)) {
+      const photo = photos[photoIndex++];
+      return photo ? withPhoto(element, photo) : element;
     }
+    const written = textBySlot.get(element);
+    if (!written || !isTextElement(element)) return element;
+    if (!element.layoutSlot && !written.layoutSlot) return centerInSlot(written, element.box, side);
+    restyledTextIds.push(written.id);
+    return restyleText(written, element);
+  });
 
-    const written = writtenTexts[textIndex++];
-    generated.push(written ? centerInSlot(written, frame.box, side) : frame);
-  }
-
-  const placedTextIds = new Set(writtenTexts.slice(0, textIndex).map((el) => el.id));
-  const kept = spreadElements.filter((el) => (
-    isElementOnSide(el, side) && (el.type === 'shape' || (hasText(el) && !placedTextIds.has(el.id)))
-  ));
+  const placedTextIds = new Set([...textBySlot.values()].map((el) => el.id));
+  const kept = spreadElements.filter((el) => isElementOnSide(el, side) && !placedTextIds.has(el.id)).flatMap((el): PageElement[] => {
+    if (el.type === 'shape') return el.layoutSlot ? [] : [el];
+    return isTextElement(el) && hasText(el) ? [keepReadable(el, generated)] : [];
+  });
   return {
     elements: [...spreadElements.filter((el) => !isElementOnSide(el, side)), ...generated, ...kept],
     droppedCount: Math.max(0, photos.length - photoIndex),
+    restyledTextIds,
   };
 }
 

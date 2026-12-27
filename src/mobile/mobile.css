@@ -1115,26 +1115,7 @@ html.mobile-layout body {
 }
 
 .m-page-preview {
-  position: relative;
-  overflow: hidden;
-  background: #fff;
   box-shadow: 0 1px 4px rgb(30 41 59 / 0.28);
-}
-
-.m-page-preview > div {
-  position: absolute;
-  overflow: hidden;
-}
-
-.m-preview-image.empty {
-  background: #d5dae1;
-}
-
-.m-preview-text span {
-  position: absolute;
-  inset: calc(50% - 1.5px) 8%;
-  border-radius: 2px;
-  background: #aeb5bf;
 }
 
 .m-layout-row,

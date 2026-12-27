@@ -1,5 +1,5 @@
 /** The small date in the corner of printed photos. */
-import type { AlbumSettings, ImageContent, ImagePageElement, PoolImage } from '../types';
+import type { AlbumSettings, FrameShape, ImageContent, ImagePageElement, PoolImage } from '../types';
 import { resolveFontFace, DEFAULT_FONT } from './fonts';
 import { GOOGLE_PHOTOS_SOURCE_ID } from './importedPhotos';
 
@@ -55,7 +55,7 @@ export function getDateInsets(photo: Rect, spread: { width: number; height: numb
     };
 }
 
-/** Draws the date in the bottom right corner. All sizes are physical, so it never scales with the photo. */
+/** Draws the date in the bottom right corner, or in the middle of a frame without corners. All sizes are physical, so it never scales with the photo. */
 export function drawPhotoDate(
     ctx: OffscreenCanvasRenderingContext2D,
     date: string,
@@ -63,6 +63,7 @@ export function drawPhotoDate(
     insets: { right: number; bottom: number },
     ppi: number,
     getFont: (style: typeof DATE_STYLE, sizePx: number) => string,
+    frameShape?: FrameShape,
 ): void {
     const pxPerPt = ppi / 72;
     const fontSize = FONT_SIZE_PT * pxPerPt;
@@ -75,7 +76,9 @@ export function drawPhotoDate(
     const margin = MARGIN_PT * pxPerPt;
     // A photo too small for the date goes without.
     if (width + insets.right + margin <= photo.width && fontSize + insets.bottom + margin <= photo.height) {
-        const x = photo.left + photo.width - insets.right - width;
+        const x = frameShape === 'oval'
+            ? photo.left + (photo.width - width) / 2
+            : photo.left + photo.width - insets.right - width;
         const y = photo.top + photo.height - insets.bottom;
         // A thin outline keeps it readable on bright photos.
         ctx.lineJoin = 'round';

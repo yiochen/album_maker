@@ -60,11 +60,11 @@ export const LayoutSuggestions: React.FC<LayoutSuggestionsProps> = ({
                         }}
                         data-testid={`mobile-suggestion-${template.id}`}
                     >
-                        <PagePreview elements={elements} side={side} width={PREVIEW_WIDTH} height={previewHeight} imageSize="preview" />
+                        <PagePreview settings={settings} elements={elements} side={side} width={PREVIEW_WIDTH} height={previewHeight} imageSize="preview" />
                     </button>
                 ))}
             </div>
-            <p className="m-hint">This replaces the photos on page {pageNumber}. Your text stays.</p>
+            <p className="m-hint">This replaces the photos on page {pageNumber}. Your text stays, and takes on the style of a designed layout.</p>
         </BottomSheet>
     );
 };

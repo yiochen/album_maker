@@ -268,7 +268,7 @@ test.describe('Image Pool', () => {
       await importDummyImages(appPage);
       await selectPoolImage(appPage, 0);
 
-      await applySelectedImageTemplate(appPage, 'full-page-image');
+      await applySelectedImageTemplate(appPage, 'one-image-full-bleed');
 
       await expect(appPage.getByTestId('image-pool-template-panel')).toHaveAttribute('aria-hidden', 'true');
       await expect(appPage.getByText('Drag images here')).toHaveCount(0);
@@ -280,7 +280,7 @@ test.describe('Image Pool', () => {
       await expect(appPage.locator('.canvas-page-highlight-left')).toHaveCount(1);
       await selectPoolImage(appPage, 0);
 
-      await applySelectedImageTemplate(appPage, 'full-page-image');
+      await applySelectedImageTemplate(appPage, 'one-image-full-bleed');
 
       await expect(appPage.locator('.canvas-page-highlight-right')).toHaveCount(1);
     });

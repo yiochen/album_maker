@@ -24,6 +24,7 @@ function cloneElements(elements: PageElement[]): PageElement[] {
         if (isImageElement(el)) {
             return {
                 ...el,
+                layoutSlot: undefined,
                 id: crypto.randomUUID(),
                 box: { ...el.box },
                 content: {
@@ -36,6 +37,7 @@ function cloneElements(elements: PageElement[]): PageElement[] {
         if (isTextElement(el)) {
             return {
                 ...el,
+                layoutSlot: undefined,
                 id: crypto.randomUUID(),
                 box: { ...el.box },
                 content: {
@@ -52,6 +54,7 @@ function cloneElements(elements: PageElement[]): PageElement[] {
         if (isShapeElement(el)) {
             return {
                 ...el,
+                layoutSlot: undefined,
                 id: crypto.randomUUID(),
                 box: { ...el.box },
                 content: {

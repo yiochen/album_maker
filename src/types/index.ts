@@ -234,11 +234,23 @@ export interface BasePageElement {
   rotation?: number;
   /** Stable identity of the Element Shadow preset applied to this Page Element. */
   shadowPreset?: string;
+  /**
+   * What this element is in the designed layout that made it. The next layout takes `decoration`
+   * away, gives text another style, and gives photos their own style back.
+   */
+  layoutSlot?: LayoutSlot;
 }
+
+export type LayoutTextSlot = 'title' | 'subtitle' | 'caption';
+export type LayoutSlot = LayoutTextSlot | 'photo' | 'decoration';
+
+/** Outline of a photo frame. Without one, it is a rectangle. `arch` is round at the top only. */
+export type FrameShape = 'rounded' | 'arch' | 'oval';
 
 export interface ImagePageElement extends BasePageElement {
   type: 'image';
   content: ImageContent;
+  frameShape?: FrameShape;
 }
 
 export interface TextPageElement extends BasePageElement {

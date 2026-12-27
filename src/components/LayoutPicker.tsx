@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type { TemplateDefinition, Unit } from '../types';
+import { isDesignedTemplate, type TemplateDefinition, type Unit } from '../types';
 import { TemplatePreview } from './TemplatePreview';
 import { isTemplateAspectRatioValid, countTemplateImageElements } from '../services/templateLayout';
 
@@ -26,7 +26,7 @@ export const LayoutPicker: React.FC<LayoutPickerProps> = ({
   selectedPageNumber,
   onApply,
 }) => {
-  const [imageCountFilter, setImageCountFilter] = useState<number | null>(null);
+  const [imageCountFilter, setImageCountFilter] = useState<number | 'covers' | null>(null);
 
   const templateImageCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -43,6 +43,7 @@ export const LayoutPicker: React.FC<LayoutPickerProps> = ({
 
   const filteredTemplates = useMemo(() => {
     if (imageCountFilter === null) return templates;
+    if (imageCountFilter === 'covers') return templates.filter((t) => isDesignedTemplate(t) && t.isCover);
     return templates.filter((t) => templateImageCounts.get(t.id) === imageCountFilter);
   }, [templates, imageCountFilter, templateImageCounts]);
 
@@ -63,6 +64,14 @@ export const LayoutPicker: React.FC<LayoutPickerProps> = ({
         >
           All
         </button>
+        <button
+          type="button"
+          className={`layout-filter-chip ${imageCountFilter === 'covers' ? 'active' : ''}`}
+          onClick={() => setImageCountFilter('covers')}
+          data-testid="layout-filter-covers"
+        >
+          Covers
+        </button>
         {availableCounts.map((count) => (
           <button
             key={count}
@@ -78,7 +87,7 @@ export const LayoutPicker: React.FC<LayoutPickerProps> = ({
 
       {selectedPageElementCount > 0 && (
         <p className="layout-warning-text" data-testid="layout-warning-text">
-          Warning: This page already has {selectedPageElementCount} element{selectedPageElementCount > 1 ? 's' : ''}. Applying a layout will replace them.
+          Warning: This page already has {selectedPageElementCount} element{selectedPageElementCount > 1 ? 's' : ''}. A designed layout keeps its photos and text. Others replace them.
         </p>
       )}
 

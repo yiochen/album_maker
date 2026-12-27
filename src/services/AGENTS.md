@@ -27,7 +27,9 @@ Contains pure business logic and external integrations, such as export generatio
   - Finds Asset IDs used by albums and stored assets that no album references. It deletes nothing.
 - **Template Layout (`templateLayout.ts`)**:
   - Converts template definitions to normalized `PageElement.box` values for selected spread side.
-  - `layoutPageWithPhotos` crops photos to fill the template's frames and keeps text and shapes. The desktop `applyTemplate...` functions size frames to the photo and replace the page.
+  - Text that moves into or out of a designed layout gets another style and has to go through `fitLayoutTexts` (`textFit.ts`) before it is saved. That breaks its lines, and makes long titles smaller.
+  - Turned elements of a design belong to the page with their centre (`isOnPageByCentre`). Always use `isElementOnSide`.
+  - `layoutPageWithPhotos` crops photos to fill the template's frames and keeps text and shapes. The desktop `applyTemplate...` functions size frames to the photo and replace the page. They are only for box layouts.
 - **Text Editing Services**:
   - `textEditorExtensions.ts`: Tiptap extension setup.
   - `textEditorLayout.ts`: Overlay/editor sizing math.

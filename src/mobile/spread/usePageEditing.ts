@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import {
     fillEmptyFrames,
     getPhotosOnSide,
@@ -8,7 +8,8 @@ import {
     type LayoutPhoto,
     type PageSide,
 } from '../../services/templateLayout';
-import { useUndo, useUpdateSpread } from '../../states/albumStore';
+import { fitLayoutTexts } from '../../services/textFit';
+import { useAlbumStore, useUndo, useUpdateSpread } from '../../states/albumStore';
 import { isImageElement, type AlbumSettings, type PageElement, type PoolImage, type Spread, type TemplateDefinition } from '../../types';
 import { showToast } from '../toastStore';
 
@@ -30,12 +31,22 @@ export const usePageEditing = (spread: Spread | undefined, settings: AlbumSettin
     const previewLayout = useCallback((template: TemplateDefinition, photos: LayoutPhoto[]) => (
         spread && settings
             ? layoutPageWithPhotos(spread.elements, template, settings, side, photos)
-            : { elements: [], droppedCount: 0 }
+            : { elements: [], droppedCount: 0, restyledTextIds: [] }
     ), [settings, side, spread]);
 
-    const applyLayout = useCallback((template: TemplateDefinition, photos: LayoutPhoto[]) => {
-        if (!spread) return;
-        const { elements, droppedCount } = previewLayout(template, photos);
+    const lastApplyRef = useRef(0);
+    const applyLayout = useCallback(async (template: TemplateDefinition, photos: LayoutPhoto[]) => {
+        if (!spread || !settings) return;
+        const apply = ++lastApplyRef.current;
+        const layout = previewLayout(template, photos);
+        const { droppedCount, restyledTextIds } = layout;
+        let { elements } = layout;
+        if (restyledTextIds.length > 0) {
+            elements = await fitLayoutTexts(elements, restyledTextIds, settings);
+            // Another layout was tapped, or the page changed, while the text was measured.
+            const current = useAlbumStore.getState().album?.spreads.find(({ id }) => id === spread.id);
+            if (apply !== lastApplyRef.current || current !== spread) return;
+        }
         updateSpread(spread.id, { elements });
         if (droppedCount > 0) {
             showToast(
@@ -43,7 +54,7 @@ export const usePageEditing = (spread: Spread | undefined, settings: AlbumSettin
                 { label: 'Undo', run: undo },
             );
         }
-    }, [previewLayout, spread, undo, updateSpread]);
+    }, [previewLayout, settings, spread, undo, updateSpread]);
 
     const fillEmpty = useCallback((photos: PoolImage[]) => {
         if (spread) updateSpread(spread.id, { elements: fillEmptyFrames(spread.elements, side, photos) });

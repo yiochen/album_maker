@@ -19,7 +19,7 @@ import { TagBar } from '../../components/TagBar';
 import { TagEditor } from '../../components/TagEditor';
 import { PhotoUploadStatus } from '../../components/PhotoUploadStatus';
 import { BottomSheet } from '../components/BottomSheet';
-import { getLayouts, MAX_PHOTOS_PER_PAGE } from './layoutChoices';
+import { getCovers, getLayouts, MAX_PHOTOS_PER_PAGE } from './layoutChoices';
 import { LayoutSuggestions } from './LayoutSuggestions';
 import type { PageEditing } from './usePageEditing';
 
@@ -98,7 +98,12 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
         while (frameCount < MAX_PHOTOS_PER_PAGE && getLayouts(frameCount, settings).length === 0) frameCount++;
         return (
             <LayoutSuggestions
-                layouts={getLayouts(frameCount, settings)}
+                layouts={[
+                    // The first page is the front of the book.
+                    ...(picked.length === 1 && pageNumber === 1 ? getCovers(settings) : []),
+                    ...getLayouts(frameCount, settings),
+                    ...(picked.length === 1 && pageNumber !== 1 ? getCovers(settings) : []),
+                ]}
                 photos={picked}
                 editing={editing}
                 settings={settings}

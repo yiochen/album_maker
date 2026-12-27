@@ -3,7 +3,7 @@ import type { PageSide } from '../../services/templateLayout';
 import type { AlbumSettings } from '../../types';
 import { BottomSheet } from '../components/BottomSheet';
 import { PagePreview } from '../components/PagePreview';
-import { getLayouts, LAYOUT_FRAME_COUNTS, MAX_PHOTOS_PER_PAGE } from './layoutChoices';
+import { getCovers, getLayouts, LAYOUT_FRAME_COUNTS, MAX_PHOTOS_PER_PAGE } from './layoutChoices';
 import type { PageEditing } from './usePageEditing';
 
 const PREVIEW_HEIGHT = 84;
@@ -20,15 +20,15 @@ interface LayoutSheetProps {
 export const LayoutSheet: React.FC<LayoutSheetProps> = ({ editing, settings, side, pageNumber, onClose }) => {
     const { page, previewLayout, applyLayout, mirror } = editing;
     const photoCount = page.photos.length;
-    const [frameCount, setFrameCount] = useState(() => Math.min(MAX_PHOTOS_PER_PAGE, Math.max(1, photoCount)));
+    const [shown, setShown] = useState<number | 'covers'>(() => Math.min(MAX_PHOTOS_PER_PAGE, Math.max(1, photoCount)));
     const previewWidth = PREVIEW_HEIGHT * (settings.pageWidth / settings.pageHeight);
 
     const choices = useMemo(() => (
-        getLayouts(frameCount, settings).map((template) => ({
+        (shown === 'covers' ? getCovers(settings) : getLayouts(shown, settings)).map((template) => ({
             template,
             elements: previewLayout(template, page.photos).elements,
         }))
-    ), [frameCount, page.photos, previewLayout, settings]);
+    ), [shown, page.photos, previewLayout, settings]);
 
     return (
         <BottomSheet
@@ -39,14 +39,23 @@ export const LayoutSheet: React.FC<LayoutSheetProps> = ({ editing, settings, sid
             testId="mobile-layout-sheet"
         >
             <div className="m-chips">
+                <button
+                    type="button"
+                    className={`m-chip${shown === 'covers' ? ' active' : ''}`}
+                    aria-pressed={shown === 'covers'}
+                    onClick={() => setShown('covers')}
+                    data-testid="mobile-layout-covers"
+                >
+                    Covers
+                </button>
                 {LAYOUT_FRAME_COUNTS.map((count) => (
                     <button
                         key={count}
                         type="button"
-                        className={`m-chip${count === frameCount ? ' active' : ''}`}
-                        aria-pressed={count === frameCount}
+                        className={`m-chip${count === shown ? ' active' : ''}`}
+                        aria-pressed={count === shown}
                         aria-label={`Layouts for ${count} photo${count === 1 ? '' : 's'}`}
-                        onClick={() => setFrameCount(count)}
+                        onClick={() => setShown(count)}
                         data-testid={`mobile-layout-count-${count}`}
                     >
                         {count}
@@ -65,7 +74,7 @@ export const LayoutSheet: React.FC<LayoutSheetProps> = ({ editing, settings, sid
                         onClick={() => applyLayout(template, page.photos)}
                         data-testid={`mobile-layout-${template.id}`}
                     >
-                        <PagePreview elements={elements} side={side} width={previewWidth} height={PREVIEW_HEIGHT} imageSize="thumb" />
+                        <PagePreview settings={settings} elements={elements} side={side} width={previewWidth} height={PREVIEW_HEIGHT} imageSize="thumb" />
                     </button>
                 ))}
             </div>

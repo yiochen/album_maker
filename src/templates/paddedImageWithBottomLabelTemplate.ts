@@ -1,6 +1,6 @@
-import type { TemplateDefinition } from '../types';
+import type { BoxTemplate } from '../types';
 
-export const paddedImageWithBottomLabelTemplate: TemplateDefinition = {
+export const paddedImageWithBottomLabelTemplate: BoxTemplate = {
   id: 'padded-image-bottom-label',
   name: 'Padded Image + Bottom Label',
   pageContext: {

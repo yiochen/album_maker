@@ -1,6 +1,8 @@
+import type { FrameShape } from '../types';
+import { traceFrame } from './frameShape';
 import { resolveElementShadow, type ResolvedElementShadow } from './shadowPresets';
 
-export interface ElementShadowContext {
+export interface ElementShadowContext extends Pick<CanvasPath, 'rect' | 'moveTo' | 'lineTo' | 'arc' | 'ellipse' | 'closePath'> {
     shadowColor: string;
     shadowBlur: number;
     shadowOffsetX: number;
@@ -9,9 +11,8 @@ export interface ElementShadowContext {
     save(): void;
     restore(): void;
     beginPath(): void;
-    rect(x: number, y: number, width: number, height: number): void;
     clip(fillRule?: CanvasFillRule): void;
-    fillRect(x: number, y: number, width: number, height: number): void;
+    fill(): void;
 }
 
 export function applyElementShadowToContext(
@@ -25,14 +26,15 @@ export function applyElementShadowToContext(
 }
 
 /**
- * Draws only the outside shadow of a rectangular frame. The even-odd clip removes
- * the opaque source rectangle while preserving the shadow beyond the frame.
+ * Draws only the outside shadow of a photo frame. The even-odd clip removes
+ * the opaque source shape while preserving the shadow beyond the frame.
  */
-export function renderRectElementShadow(
+export function renderFrameShadow(
     ctx: ElementShadowContext,
     presetId: string | undefined,
     rect: { left: number; top: number; width: number; height: number },
     ppi: number,
+    frameShape?: FrameShape,
 ): void {
     const shadow = resolveElementShadow(presetId, ppi);
     if (!shadow || rect.width <= 0 || rect.height <= 0) return;
@@ -49,10 +51,12 @@ export function renderRectElementShadow(
         rect.width + padding * 2,
         rect.height + padding * 2,
     );
-    ctx.rect(rect.left, rect.top, rect.width, rect.height);
+    traceFrame(ctx, frameShape, rect, ppi);
     ctx.clip('evenodd');
     applyElementShadowToContext(ctx, shadow);
     ctx.fillStyle = '#000000';
-    ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
+    ctx.beginPath();
+    traceFrame(ctx, frameShape, rect, ppi);
+    ctx.fill();
     ctx.restore();
 }
