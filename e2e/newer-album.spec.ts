@@ -15,9 +15,9 @@ const changeStored = (page: Page, name: string, change: 'newer' | 'damaged') => 
           if (record.name !== name) continue;
           const album = JSON.parse(record.data);
           if (change === 'newer') {
-            album.settings.colorTheme = 'forest';
+            album.settings.fromTheFuture = 'yes';
             album.spreads[0].elements.push({
-              id: 'new', type: 'image', box: { x1: 0, y1: 0, x2: 0.5, y2: 1 }, layoutSlot: 'photo', frameShape: 'arch',
+              id: 'new', type: 'image', box: { x1: 0, y1: 0, x2: 0.5, y2: 1 }, frameShape: 'fromTheFuture',
               content: { assetId: null, sourceId: 'placeholder', sourceImageId: 'p', originalAspectRatio: 1, isPlaceholder: true },
             });
           } else {
