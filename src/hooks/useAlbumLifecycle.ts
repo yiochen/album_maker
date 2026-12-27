@@ -1,11 +1,14 @@
 import { useCallback } from 'react';
 import { useAlbumStore } from '../states/albumStore';
+import { reportNewerAlbum } from '../states/updateStore';
+import type { Album } from '../types';
 import { useUIStore } from '../states/uiStore';
 import { APP_CONFIG } from '../config';
 import {
     albumStorage,
     createNewAlbum,
     immediatelyFlushSave,
+    NewerAlbumError,
 } from '../services/storage';
 import { deleteAlbumThumbnails } from '../services/thumbnailCache';
 import { exportAlbumArchive, importAlbumFile } from '../services/albumArchive';
@@ -32,7 +35,8 @@ export const useAlbumLifecycle = () => {
     const handleSelectAlbum = useCallback(
         async (id: string): Promise<boolean> => {
             const newAlbum = await albumStorage.loadAlbum(id).catch((error) => {
-                console.error('Failed to load album:', error);
+                if (error instanceof NewerAlbumError) reportNewerAlbum(error.albumName, true);
+                else console.error('Failed to load album:', error);
                 return null;
             });
             if (!newAlbum) return false;
@@ -87,7 +91,15 @@ export const useAlbumLifecycle = () => {
         if (!open || await albumStorage.isUpToDate(open.id)) return;
         // Changes that are not stored yet go to a conflict copy.
         await immediatelyFlushSave(open);
-        const stored = await albumStorage.loadAlbum(open.id);
+        let stored: Album | null;
+        try {
+            stored = await albumStorage.loadAlbum(open.id);
+        } catch (error) {
+            // Another tab with a newer version of the app has saved it.
+            if (!(error instanceof NewerAlbumError)) throw error;
+            reportNewerAlbum(error.albumName, false);
+            return;
+        }
         if (useAlbumStore.getState().album?.id !== open.id) return;
         if (!stored) {
             await openAnotherAlbum(open.id);

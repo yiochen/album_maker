@@ -6,6 +6,7 @@ Contains pure business logic and external integrations, such as export generatio
 ## Key Logic
 - **Storage (`storage.ts`)**:
   - Album create/load/save. `parseAlbumDocument` migrates and schema-validates album JSON from any app version.
+  - The schema has no room for unknown properties, so versions of the app from before a new one can't open albums that use it. They get a `NewerAlbumError` and ask the user to reload (`updateStore.ts`). Never drop what is unknown instead.
   - Debounced + immediate save flows for IndexedDB persistence.
   - Remembers what this tab loaded of each album. Changes to a version that another device has replaced go to a conflict copy.
 - **Sync (`sync/`)**: See [sync/AGENTS.md](sync/AGENTS.md).

@@ -6,8 +6,10 @@ import {
   createNewAlbum,
   loadFromLocalStorage,
   clearLocalStorage,
+  NewerAlbumError,
 } from '../services/storage';
 import { initializeSources } from '../sources';
+import { reportNewerAlbum } from '../states/updateStore';
 import { useAlbumStore } from '../states/albumStore';
 import { deleteLegacyDatabases } from '../db';
 import { migrateToAssets } from '../services/assetMigration';
@@ -26,6 +28,24 @@ const withTimeout = <T>(promise: Promise<T>, timeoutMs: number, errorMessage: st
     )
   ]);
 };
+
+/**
+ * If the current album needs a newer version of the app, opens another one meanwhile. The newer one
+ * stays the current album, so that it opens after reloading.
+ */
+async function loadCurrentAlbum(): Promise<Album> {
+  try {
+    return await albumStorage.loadCurrentAlbum();
+  } catch (error) {
+    if (!(error instanceof NewerAlbumError)) throw error;
+    reportNewerAlbum(error.albumName, true);
+    for (const { id } of await albumStorage.getAllAlbums()) {
+      const other = await albumStorage.loadAlbum(id).catch(() => null);
+      if (other) return other;
+    }
+    return createNewAlbum();
+  }
+}
 
 /**
  * Hook for initializing the application state.
@@ -88,7 +108,7 @@ export const useAppInitialization = () => {
         await migrateStoredFonts();
 
         setAlbum(await withTimeout(
-          albumStorage.loadCurrentAlbum(),
+          loadCurrentAlbum(),
           STORAGE_LOAD_TIMEOUT_MS,
           `Loading current album timed out after ${STORAGE_LOAD_TIMEOUT_MS}ms`
         ));
