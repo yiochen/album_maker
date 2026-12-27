@@ -22,10 +22,15 @@ export function toPoolImage(photo: GoogleImportedPhoto): PoolImage {
     };
 }
 
-/** Puts new images first, in place of other versions of them. */
+/** Puts new images first, in place of other versions of them. Those pass on their tags. */
 export function mergeIntoPool(pool: PoolImage[], images: PoolImage[]): PoolImage[] {
     const newKeys = new Set(images.map(photoKey));
-    return [...images, ...pool.filter((image) => !newKeys.has(photoKey(image)))];
+    const tagIds = new Map(pool.map((image) => [photoKey(image), image.tagIds]));
+    const tagged = images.map((image) => {
+        const kept = tagIds.get(photoKey(image));
+        return kept ? { ...image, tagIds: kept } : image;
+    });
+    return [...tagged, ...pool.filter((image) => !newKeys.has(photoKey(image)))];
 }
 
 /** Those that the pool does not have in this version. */

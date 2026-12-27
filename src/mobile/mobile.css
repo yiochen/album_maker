@@ -956,6 +956,44 @@ html.mobile-layout body {
   color: #1d4fbf;
 }
 
+/* Hiding photos must not make the sheet shorter: the tags would move away from under the finger. */
+.m-sheet:has(.tag-bar) {
+  height: 85%;
+}
+
+.m-sheet:has(.tag-bar) .m-sheet-body {
+  flex: 1;
+}
+
+.m-app .tag-filter {
+  margin-bottom: 12px;
+  padding: 0;
+}
+
+.m-app .tag-bar {
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 0 -14px;
+  padding: 2px 14px;
+  scrollbar-width: none;
+}
+
+.m-app .tag-bar .tag-chip {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.m-app .tag-hidden {
+  font-size: 13px;
+}
+
+.m-app .tag-filter .tag-hidden button {
+  min-height: 44px;
+}
+
 .m-error {
   margin: 0 0 10px;
   padding: 10px 12px;

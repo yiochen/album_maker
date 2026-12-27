@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { LONG_PRESS_MS, TAP_SLOP_PX } from './constants';
+import { LONG_PRESS_MS, TAP_SLOP_PX } from '../mobile/gestures/constants';
 
 /**
  * Tap and long press for a control inside a scrolling list. Scrolling cancels both, and the click

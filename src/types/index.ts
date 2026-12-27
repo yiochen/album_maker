@@ -29,6 +29,14 @@ export interface Album {
   updatedAt: number;
   spreads: Spread[];
   imagePool: PoolImage[];
+  /** Tags that the user made, in the order they are shown. */
+  tags?: PhotoTag[];
+}
+
+/** Something to find photos of the image pool by. */
+export interface PhotoTag {
+  id: string;
+  name: string;
 }
 
 // Album metadata (for list view, without full data)
@@ -297,6 +305,8 @@ export interface PoolImage {
   createdAt?: number;
   /** Set if this is the still of a video. */
   video?: VideoRef;
+  /** Tags of the user, see `Album.tags`. */
+  tagIds?: string[];
 }
 
 // App state types

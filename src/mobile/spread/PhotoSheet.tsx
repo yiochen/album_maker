@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { computeEffectivePrintPpi } from '../../hooks/canvasImage/quality';
+import { usePhotoTags } from '../../hooks/usePhotoTags';
 import { useImageImport } from '../../hooks/useImageImport';
 import { useImageUpload } from '../../hooks/useImageUpload';
 import { APP_CONFIG } from '../../config';
@@ -10,8 +11,11 @@ import { useImageVersion } from '../../states/syncStore';
 import type { AlbumSettings, ImagePageElement, PoolImage } from '../../types';
 import { assetUrl } from '../../utils/assets';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
+import { photoKey } from '../../utils/importedPhotos';
 import { sortSameOccasionFirst } from '../../utils/poolOrder';
 import { GoogleImportStatus } from '../../components/GoogleImportStatus';
+import { TagBar } from '../../components/TagBar';
+import { TagEditor } from '../../components/TagEditor';
 import { PhotoUploadStatus } from '../../components/PhotoUploadStatus';
 import { BottomSheet } from '../components/BottomSheet';
 import { getLayouts, MAX_PHOTOS_PER_PAGE } from './layoutChoices';
@@ -57,15 +61,19 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     const fileInputRef = useRef<HTMLInputElement>(null);
     /** In order. A video can be there several times, to show several of its moments. */
     const [pickedIds, setPickedIds] = useState<string[]>([]);
-    const [showUnusedOnly, setShowUnusedOnly] = useState(false);
+    const photoTags = usePhotoTags();
+    /** The photos whose tags are open. They stay the same if a tag hides them meanwhile. */
+    const [taggedIds, setTaggedIds] = useState<string[] | null>(null);
+    const [hasTagged, setHasTagged] = useState(false);
     const [isChoosingLayout, setIsChoosingLayout] = useState(false);
 
-    const isUsed = (image: PoolImage) => usedImageKeys.has(`${image.sourceId}/${image.sourceImageId}`);
-    const visible = showUnusedOnly ? pool.filter((image) => !isUsed(image)) : sortSameOccasionFirst(pool, usedImageKeys, nearDay);
+    const isUsed = (image: PoolImage) => usedImageKeys.has(photoKey(image));
+    const visible = sortSameOccasionFirst(photoTags.visible, nearDay);
     const picked = useMemo(() => {
-        const byId = new Map(pool.map((image) => [image.id, image]));
+        // Hidden photos must not get on a page. They are picked again once they are shown.
+        const byId = new Map(photoTags.visible.map((image) => [image.id, image]));
         return pickedIds.flatMap((id) => byId.get(id) ?? []);
-    }, [pickedIds, pool]);
+    }, [pickedIds, photoTags.visible]);
 
     // The frame being filled, or a quarter page as a typical size when picking for a whole page.
     const spreadSize = calculateCanvasMaxDimensions(settings.pageWidth, settings.pageHeight);
@@ -99,6 +107,20 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
         );
     }
 
+    if (taggedIds) {
+        const closeTags = () => {
+            setTaggedIds(null);
+            // Ready for the next ones.
+            if (hasTagged) setPickedIds([]);
+            setHasTagged(false);
+        };
+        return (
+            <BottomSheet title={taggedIds.length > 0 ? `Tag ${taggedIds.length} selected` : 'Edit tags'} onClose={closeTags} testId="mobile-tag-sheet">
+                <TagEditor imageIds={taggedIds} onTagged={() => setHasTagged(true)} />
+            </BottomSheet>
+        );
+    }
+
     const handleTap = (image: PoolImage) => {
         if (targetFrame) {
             onPlace(image);
@@ -107,6 +129,8 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
         setPickedIds((ids) => (ids.includes(image.id) ? ids.filter((id) => id !== image.id) : [...ids, image.id]));
     };
 
+    /** Without repeated videos. */
+    const pickedPhotoIds = [...new Set(picked.map(({ id }) => id))];
     const isBusy = isUploading || isImporting;
     const errorMessage = uploadError ?? importError;
     const { emptyFrameCount } = editing.page;
@@ -172,15 +196,6 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
                         ＋ {source.name}
                     </button>
                 ))}
-                <button
-                    type="button"
-                    className={`m-chip${showUnusedOnly ? ' active' : ''}`}
-                    aria-pressed={showUnusedOnly}
-                    onClick={() => setShowUnusedOnly(!showUnusedOnly)}
-                    data-testid="mobile-unused-only"
-                >
-                    Unused only
-                </button>
                 <input
                     ref={fileInputRef}
                     type="file"
@@ -195,6 +210,13 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
                     data-testid="mobile-file-input"
                 />
             </div>
+            {pool.length > 0 && (
+                <TagBar
+                    photoTags={photoTags}
+                    selectedCount={pickedPhotoIds.length}
+                    onEdit={targetFrame ? undefined : () => setTaggedIds(pickedPhotoIds)}
+                />
+            )}
             {signedInSourceId && (
                 <div className="m-next-step" role="status">
                     <span>You're signed in to Google Photos.</span>
@@ -214,7 +236,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
             {errorMessage && <p className="m-error" role="alert">{errorMessage}</p>}
             {visible.length === 0 && !isBusy && (
                 <p className="m-empty">
-                    {pool.length === 0 ? 'No photos yet. Upload some to start.' : 'Every photo is already in the album.'}
+                    {pool.length === 0 ? 'No photos yet. Upload some to start.' : 'Your tags hide all photos.'}
                 </p>
             )}
             {picked.some(({ video }) => video) && !targetFrame && (
@@ -222,7 +244,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
             )}
             <div className="m-photo-grid">
                 {visible.map((image) => {
-                    const orders = pickedIds.flatMap((id, index) => (id === image.id ? [index + 1] : []));
+                    const orders = picked.flatMap(({ id }, index) => (id === image.id ? [index + 1] : []));
                     const isPicked = orders.length > 0;
                     return (
                         <div key={image.id}>

@@ -48,7 +48,7 @@ test('a link only shows what is on the pages', async ({ user }) => {
   const onPage = await addAsset(user, await createPng(300, 200, 1));
   const inPool = await addAsset(user, await createPng(300, 200, 2));
   await saveAlbum(user, id, 0, {
-    imagePool: [{ id: randomUUID(), assetId: inPool }],
+    imagePool: [{ id: randomUUID(), assetId: inPool }], tags: [{ id: 'tag', name: 'Grandma' }],
     spreads: [spread([image(onPage), image(null, { isPlaceholder: true }), image(`sha256-${'0'.repeat(64)}`)])],
   });
   const code = await share(user, id);
@@ -58,6 +58,7 @@ test('a link only shows what is on the pages', async ({ user }) => {
   const response = await callView(code);
   expect(response.headers.get('Cache-Control')).toBe('no-store');
   const text = await response.text();
+  expect(text).not.toContain('Grandma');
   for (const hidden of [inPool, user.email, 'imagePool', 'secret-id', 'takenOn', '/original', code!]) expect(text).not.toContain(hidden);
   const album = JSON.parse(text) as SharedAlbum;
   expect(album).toMatchObject({ name: 'Trip', rev: 1, settings });

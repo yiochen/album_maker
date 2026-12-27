@@ -17,6 +17,7 @@ We use **Zustand** for state management to avoid prop drilling and separate conc
     -   `tiptapEditor`: Active Tiptap editor instance.
     -   Includes clear-if-match helpers to prevent stale references on unmount.
 4.  **`syncStore.ts`**: What the interface shows about the account and sync. Only `services/sync` changes it.
+5.  **`tagFilterStore.ts`**: Which tags are switched off in the photo lists, per album, in localStorage.
 
 ## Rules of Engagement
 -   **Do** use individual selector hooks (e.g., `useAlbum()`, `useCurrentSpreadIndex()`) in components to minimize re-renders.

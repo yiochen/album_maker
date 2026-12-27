@@ -12,6 +12,10 @@ _Avoid_: Element, object
 The stored bytes of an image, together with its derived preview and thumbnail versions, identified by an Asset ID. An Image refers to its Asset by that ID.
 _Avoid_: Image URL (for the persisted reference), uploaded image
 
+**Tag**:
+A name to find photos and videos of an album by. The user makes and applies most of them. Used, Photo and Video are applied by the app.
+_Avoid_: Label, category, folder
+
 **Sync**:
 Keeping the albums of one account the same on its devices and on the server. The copy on the device is the working copy.
 _Avoid_: Backup, upload (for album documents)

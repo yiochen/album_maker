@@ -14,6 +14,7 @@ import {
 } from '../states/albumStore';
 import { useNavigate } from 'react-router-dom';
 import {
+  useUIStore,
   useCurrentSpreadIndex,
   useSelectedElementId,
   useSelectedPageId,
@@ -100,6 +101,7 @@ export const AlbumEditor: React.FC = () => {
   const selectedPoolImageCount = useSelectedPoolImageCount();
   const togglePoolImageSelection = useTogglePoolImageSelection();
   const clearPoolImageSelection = useClearPoolImageSelection();
+  const setSelectedPoolImageIds = useUIStore((state) => state.setSelectedPoolImageIds);
   const setSelectedPages = useSetSelectedPages();
   const setActiveSidePanelTab = useSetActiveSidePanelTab();
 
@@ -191,6 +193,7 @@ export const AlbumEditor: React.FC = () => {
             selectedImageIds={selectedPoolImageIds}
             onImport={addToPool}
             onImageClick={togglePoolImageSelection}
+            onSelectionChange={setSelectedPoolImageIds}
           />
         );
       case 'shapes':

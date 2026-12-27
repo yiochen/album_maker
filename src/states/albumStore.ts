@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import type { Album, Spread, PageElement, PoolImage, AlbumSettings } from '../types';
+import type { Album, Spread, PageElement, PhotoTag, PoolImage, AlbumSettings } from '../types';
 import { isImageElement } from '../types';
 import {
     UpdateElementCommand,
@@ -89,6 +89,8 @@ interface AlbumState {
     replaceAssets: (replacements: ReadonlyMap<string, AssetReplacement>) => void;
     removeFromPool: (imageId: string) => void;
     clearPool: () => void;
+    /** Changes tags with the functions of `utils/photoTags`. Like the rest of the image pool, not an undo step. */
+    updateTags: (change: (album: Album) => Album) => void;
     moveElement: (fromSpreadId: string, toSpreadId: string, elementId: string, updates?: Partial<PageElement>) => void;
     reorderElement: (spreadId: string, elementId: string, fromIndex: number, toIndex: number) => void;
 
@@ -393,6 +395,13 @@ export const useAlbumStore = create<AlbumState>((set, get) => {
             syncState();
         },
 
+        updateTags: (change: (album: Album) => Album) => {
+            const album = get().album;
+            if (!album) return;
+            commandManager.updatePresent({ ...change(album), updatedAt: Date.now() });
+            syncState();
+        },
+
         moveElement: (fromSpreadId: string, toSpreadId: string, elementId: string, updates?: Partial<PageElement>) => {
             const album = get().album;
             if (!album) return;
@@ -454,8 +463,18 @@ export const useAlbumId = () => useAlbumStore(state => state.album?.id);
 /** Select album name */
 export const useAlbumName = () => useAlbumStore(state => state.album?.name);
 
+const NO_IMAGES: PoolImage[] = [];
+
 /** Select album image pool */
-export const useAlbumImagePool = () => useAlbumStore(state => state.album?.imagePool || []);
+export const useAlbumImagePool = () => useAlbumStore(state => state.album?.imagePool ?? NO_IMAGES);
+
+const NO_TAGS: PhotoTag[] = [];
+
+/** Select the tags that the user made */
+export const useAlbumTags = () => useAlbumStore(state => state.album?.tags ?? NO_TAGS);
+
+/** Select updateTags action */
+export const useUpdateTags = () => useAlbumStore(state => state.updateTags);
 
 /** Select source image keys currently used by placed non-placeholder image elements */
 export const useUsedImageKeys = () => {
