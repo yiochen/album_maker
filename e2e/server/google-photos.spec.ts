@@ -696,7 +696,14 @@ test('the video test copies a video and takes frames from it', async ({ user, op
   await expect(result).toContainText('Small (m22) through our server: 0.0 MB, copied');
   await expect(result).toContainText('Small video: 160 x 90');
   await expect(result).toContainText('small against full: 0, 0, 0, 0, 0, 0 (');
+  await expect(result).toContainText(/Flip book: \d+ pictures/);
+  await expect(page.getByTestId('new-cover')).toBeHidden();
   await page.getByLabel('Frame', { exact: true }).first().fill('15');
+  // A picture is there at once, and makes way for the exact frame.
+  expect(await page.getByTestId('new-cover').evaluate((canvas: HTMLCanvasElement) => (
+    [canvas.style.visibility, canvas.getContext('2d')!.getImageData(canvas.width - 5, 5, 1, 1).data[2] > 200]
+  ))).toEqual(['visible', true]);
+  await expect(page.getByTestId('new-cover')).toBeHidden();
   await page.getByLabel('Next frame').first().click();
   await expect(result).toContainText('1.65 s');
   await expect.poll(() => page.getByTestId('new-player').evaluate((element: HTMLVideoElement) => !element.seeking && element.currentTime)).toBeCloseTo(1.65);

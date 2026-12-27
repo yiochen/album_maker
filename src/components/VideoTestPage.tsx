@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { canStoreAssets } from '../services/sync/assetApi';
 import { createServerSession } from '../services/sync/googleImport';
 import {
-    copyVideo, deleteCopies, loadCopy, loadSmall, loadStill, matchFrames, measureFrames, takeFullFrame, waitForVideos,
-    type CopyResult, type FrameResult, type StillResult,
+    closeFlipBook, copyVideo, deleteCopies, loadCopy, loadSmall, loadStill, makeFlipBook, matchFrames, measureFrames, readSmall,
+    takeFullFrame, waitForVideos,
+    type CopyResult, type FlipBook, type FrameResult, type StillResult,
 } from '../services/sync/googleVideoTest';
 import { useAccount, useSyncStore } from '../states/syncStore';
 import type { TestVideo, VideoVersion } from '../types/videoTest';
@@ -19,8 +20,12 @@ interface VideoResult {
     smallUrl?: string;
     smallFrames?: FrameResult;
     matches?: (number | null)[];
+    flipBook?: FlipBook;
     errors: string[];
 }
+
+/** The exact frame is only looked up once the finger rests this long. */
+const REST_MS = 120;
 
 /** Asked for one after the other, until one works. */
 const SMALL_VERSIONS: VideoVersion[] = ['m18', 'm22'];
@@ -31,10 +36,18 @@ const describe = (error: unknown) => (error instanceof Error ? error.message : S
 const buttonStyle: React.CSSProperties = { padding: '10px 16px', fontSize: 16 };
 
 /** A first idea of the frame picker: drag, or go one frame at a time. The chosen frame comes from the full version. */
-const FramePicker: React.FC<{ url: string; fullUrl: string; duration: number; fps: number; id: string }> = ({ url, fullUrl, duration, fps, id }) => {
+const FramePicker: React.FC<{
+    url: string; fullUrl: string; duration: number; fps: number; id: string;
+    /** Shown while dragging, because the video is too slow for that. */
+    flipBook?: FlipBook;
+}> = ({ url, fullUrl, duration, fps, id, flipBook }) => {
     const videoRef = useRef<HTMLVideoElement>(null);
     /** Where to go once the video has reached the last place. */
     const waiting = useRef<number | null>(null);
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const restTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    /** Whether a picture of the flip book covers the video. */
+    const [isCovered, setIsCovered] = useState(false);
     const [frame, setFrame] = useState(0);
     const [picture, setPicture] = useState<{ url: string; text: string }>();
     const [isTaking, setIsTaking] = useState(false);
@@ -49,20 +62,46 @@ const FramePicker: React.FC<{ url: string; fullUrl: string; duration: number; fp
         const nextFrame = Math.min(Math.max(target, 0), lastFrame);
         const next = (nextFrame + 0.5) / fps;
         setFrame(nextFrame);
-        if (video.seeking) waiting.current = next;
-        else video.currentTime = next;
+        const seekTo = () => {
+            if (video.seeking) waiting.current = next;
+            else video.currentTime = next;
+        };
+        if (!flipBook) {
+            seekTo();
+            return;
+        }
+        // Single steps are quick enough without a picture, which is not of exactly this frame.
+        if (Math.abs(nextFrame - frame) > 1 || isCovered) {
+            const { bitmap } = flipBook.pictures.reduce((best, picture) => (
+                Math.abs(picture.seconds - next) < Math.abs(best.seconds - next) ? picture : best
+            ));
+            const canvas = canvasRef.current!;
+            if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
+            if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
+            canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+            setIsCovered(true);
+        }
+        clearTimeout(restTimer.current);
+        restTimer.current = setTimeout(seekTo, REST_MS);
     };
+    useEffect(() => () => clearTimeout(restTimer.current), []);
     const handleSeeked = () => {
-        if (waiting.current === null || !videoRef.current) return;
-        videoRef.current.currentTime = waiting.current;
-        waiting.current = null;
+        const video = videoRef.current;
+        if (!video) return;
+        if (waiting.current !== null) {
+            video.currentTime = waiting.current;
+            waiting.current = null;
+        } else if (Math.abs(video.currentTime - time) < 0.5 / fps) {
+            setIsCovered(false);
+        }
     };
     const take = async () => {
         setIsTaking(true);
         try {
-            const { blob, width, height, ms } = await takeFullFrame(fullUrl, time);
+            const target = url === fullUrl ? undefined : readSmall(videoRef.current!);
+            const { blob, width, height, offset, ms } = await takeFullFrame(fullUrl, frame, fps, target);
             if (picture) URL.revokeObjectURL(picture.url);
-            setPicture({ url: URL.createObjectURL(blob), text: `${width} x ${height}, ${Math.round(blob.size / 1024)} KB, in ${seconds(ms)}` });
+            setPicture({ url: URL.createObjectURL(blob), text: `${width} x ${height}, ${Math.round(blob.size / 1024)} KB, in ${seconds(ms)}${offset ? `, moved by ${offset} frames` : ''}` });
             setError('');
         } catch (failure) {
             setError(describe(failure));
@@ -73,10 +112,16 @@ const FramePicker: React.FC<{ url: string; fullUrl: string; duration: number; fp
 
     return (
         <div>
-            <video
-                ref={videoRef} src={url} crossOrigin="anonymous" muted playsInline preload="auto" onSeeked={handleSeeked}
-                style={{ width: '100%', maxHeight: '50vh', background: '#000' }} data-testid={`${id}-player`}
-            />
+            <div style={{ position: 'relative' }}>
+                <video
+                    ref={videoRef} src={url} crossOrigin="anonymous" muted playsInline preload="auto" onSeeked={handleSeeked}
+                    style={{ width: '100%', maxHeight: '50vh', background: '#000', display: 'block' }} data-testid={`${id}-player`}
+                />
+                <canvas
+                    ref={canvasRef} data-testid={`${id}-cover`}
+                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', background: '#000', visibility: isCovered ? 'visible' : 'hidden' }}
+                />
+            </div>
             <input
                 type="range" min={0} max={lastFrame} step={1} value={frame} aria-label="Frame"
                 onChange={(event) => goTo(Number(event.target.value))} style={{ width: '100%', height: 40 }}
@@ -86,7 +131,7 @@ const FramePicker: React.FC<{ url: string; fullUrl: string; duration: number; fp
                 <span>{time.toFixed(2)} s</span>
                 <button type="button" style={buttonStyle} onClick={() => goTo(frame + 1)} aria-label="Next frame">›</button>
                 <button type="button" style={buttonStyle} onClick={() => goTo(0)}>First frame</button>
-                <button type="button" style={buttonStyle} onClick={() => void take()} disabled={isTaking} data-testid={`${id}-take`}>{isTaking ? 'Getting it…' : 'Use this frame'}</button>
+                <button type="button" style={buttonStyle} onClick={() => void take()} disabled={isTaking || isCovered} data-testid={`${id}-take`}>{isTaking ? 'Getting it…' : 'Use this frame'}</button>
             </div>
             {error && <div style={{ color: '#b00020' }}>Problem: {error}</div>}
             {picture && (
@@ -107,7 +152,7 @@ const Picture: React.FC<{ title: string; url: string }> = ({ title, url }) => (
 );
 
 const ResultView: React.FC<{ result: VideoResult; index: number }> = ({
-    result: { video, still, copy, frames, smallNotes, smallUrl, smallFrames, matches, errors }, index,
+    result: { video, still, copy, frames, smallNotes, smallUrl, smallFrames, matches, flipBook, errors }, index,
 }) => (
     <section style={{ marginBottom: 32, borderTop: '1px solid #ccc', paddingTop: 12 }} data-testid={`video-${index}`}>
         <h2 style={{ fontSize: 17, margin: 0, overflowWrap: 'anywhere' }}>{index + 1}. {video.filename}</h2>
@@ -134,6 +179,7 @@ const ResultView: React.FC<{ result: VideoResult; index: number }> = ({
             </div>
         )}
         {matches && <div>Frames off, small against full: <b>{matches.map((offset) => offset ?? '?').join(', ')}</b> (0 is right, ? is too still to tell)</div>}
+        {flipBook && <div>Flip book: <b>{flipBook.pictures.length} pictures</b> in <b>{seconds(flipBook.ms)}</b></div>}
         {errors.map((error) => <div key={error} style={{ color: '#b00020' }}>Problem: {error}</div>)}
         <div style={{ display: 'flex', gap: 8, margin: '8px 0' }}>
             {still && <Picture title="Google's still" url={still.url} />}
@@ -141,8 +187,8 @@ const ResultView: React.FC<{ result: VideoResult; index: number }> = ({
         </div>
         {copy && frames && smallUrl && smallFrames && (
             <>
-                <h3 style={{ fontSize: 15, margin: '12px 0 4px' }}>New: drag through the small video</h3>
-                <FramePicker url={smallUrl} fullUrl={copy.url} duration={smallFrames.duration} fps={frames.fps} id="new" />
+                <h3 style={{ fontSize: 15, margin: '12px 0 4px' }}>New: drag through the {flipBook ? 'flip book' : 'small video'}</h3>
+                <FramePicker url={smallUrl} fullUrl={copy.url} duration={smallFrames.duration} fps={frames.fps} id="new" flipBook={flipBook} />
             </>
         )}
         {copy && frames && (
@@ -174,6 +220,7 @@ export const VideoTestPage: React.FC = () => {
             return;
         }
         setIsRunning(true);
+        results.forEach(({ flipBook }) => flipBook && closeFlipBook(flipBook));
         setResults([]);
         try {
             const session = await createServerSession();
@@ -244,6 +291,8 @@ export const VideoTestPage: React.FC = () => {
                 update({ smallUrl, smallFrames: await attempt(() => measureFrames(url, video.fps, undefined)) });
                 say('comparing the small video with the full one.');
                 update({ matches: await attempt(() => matchFrames(copy.url, url, frames.fps)) });
+                say('making the flip book.');
+                update({ flipBook: await attempt(() => makeFlipBook(url)) });
             }
             setMessage('Done. Please send a screenshot of the numbers, then try choosing a frame below.');
         } catch (error) {

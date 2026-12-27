@@ -21,7 +21,17 @@ const MATCHED_MOMENTS = 6;
 const MATCHED_NEIGHBORS = 2;
 /** Neighboring frames that differ less than this from each other can't be told apart. In percent. */
 const MIN_MOVEMENT = 0.3;
+/** Pictures of a flip book, which are not compressed in memory. */
+const MAX_PICTURES = 120;
+const PICTURE_MAX_DIMENSION = 360;
+/** How long playing a video for its flip book should take, if the browser can play that fast. */
+const FLIP_BOOK_MS = 4000;
+const MAX_PLAYBACK_RATE = 16;
+/** Where to look for a frame in the full version, if the two are not in step. */
+const SEARCHED_NEIGHBORS = 3;
 
+/** Pictures from all over a video, in order. */
+export interface FlipBook { pictures: { seconds: number; bitmap: ImageBitmap }[]; ms: number }
 export interface StillResult { url: string; width: number; height: number; ms: number }
 export interface CopyResult { url: string; bytes: number; mimeType: string; ms: number }
 /** A small version, which this device has got straight from Google. */
@@ -152,7 +162,7 @@ export async function takeFrame(video: HTMLVideoElement): Promise<Blob> {
     });
 }
 
-function readSmall(source: CanvasImageSource): Uint8ClampedArray {
+export function readSmall(source: CanvasImageSource): Uint8ClampedArray {
     const canvas = new OffscreenCanvas(COMPARE_SIZE, COMPARE_SIZE);
     const context = canvas.getContext('2d', { willReadFrequently: true })!;
     context.imageSmoothingQuality = 'high';
@@ -190,14 +200,69 @@ function closeVideo(video: HTMLVideoElement): void {
     video.load();
 }
 
-/** Gets one frame out of the full version, like the app would after a frame was chosen in the small one. */
-export async function takeFullFrame(url: string, seconds: number): Promise<{ blob: Blob; width: number; height: number; ms: number }> {
+/**
+ * Plays a video once as fast as possible, and keeps small pictures of it. Browsers need long to jump
+ * to a place in a video, but playing is quick, and the pictures can then be shown at once.
+ */
+export async function makeFlipBook(url: string): Promise<FlipBook> {
+    const startedAt = performance.now();
+    const video = await openVideo(url);
+    const making: Promise<{ seconds: number; bitmap: ImageBitmap }>[] = [];
+    try {
+        const { duration, videoWidth, videoHeight } = video;
+        const scale = Math.min(1, PICTURE_MAX_DIMENSION / Math.max(videoWidth, videoHeight));
+        const size = { resizeWidth: Math.round(videoWidth * scale), resizeHeight: Math.round(videoHeight * scale) };
+        let nextSeconds = 0;
+        const onFrame = (_now: number, { mediaTime }: VideoFrameCallbackMetadata) => {
+            if (mediaTime >= nextSeconds) {
+                making.push(createImageBitmap(video, size).then((bitmap) => ({ seconds: mediaTime, bitmap })));
+                nextSeconds = mediaTime + duration / MAX_PICTURES;
+            }
+            video.requestVideoFrameCallback(onFrame);
+        };
+        video.requestVideoFrameCallback(onFrame);
+        video.playbackRate = Math.min(MAX_PLAYBACK_RATE, Math.max(1, duration * 1000 / FLIP_BOOK_MS));
+        await once(video, 'ended', () => void video.play().catch((error) => console.warn('The video did not play:', error)));
+        const pictures = await Promise.all(making);
+        if (pictures.length === 0) throw new Error('The browser gave no pictures while playing');
+        return { pictures, ms: performance.now() - startedAt };
+    } finally {
+        closeVideo(video);
+    }
+}
+
+export const closeFlipBook = ({ pictures }: FlipBook): void => pictures.forEach(({ bitmap }) => bitmap.close());
+
+/**
+ * Gets one frame out of the full version, like the app would after a frame was chosen in the small one.
+ * With `target`, the chosen frame as `readSmall` gives it, takes a neighbor that looks more like it.
+ */
+export async function takeFullFrame(
+    url: string, frame: number, fps: number, target?: Uint8ClampedArray,
+): Promise<{ blob: Blob; width: number; height: number; offset: number; ms: number }> {
     const startedAt = performance.now();
     const video = await openVideo(url);
     try {
-        await seek(video, seconds);
+        const goTo = (offset: number) => seek(video, Math.max((frame + offset + 0.5) / fps, 0));
+        await goTo(0);
+        let offset = 0;
+        if (target) {
+            const atPlace = compare(target, readSmall(video));
+            let best = atPlace;
+            for (let other = -SEARCHED_NEIGHBORS; other <= SEARCHED_NEIGHBORS; other++) {
+                if (other === 0 || frame + other < 0) continue;
+                await goTo(other);
+                const difference = compare(target, readSmall(video));
+                // Frames where hardly anything moves are all alike.
+                if (difference < best && difference < atPlace * 0.9) {
+                    best = difference;
+                    offset = other;
+                }
+            }
+            await goTo(offset);
+        }
         const blob = await takeFrame(video);
-        return { blob, width: video.videoWidth, height: video.videoHeight, ms: performance.now() - startedAt };
+        return { blob, offset, width: video.videoWidth, height: video.videoHeight, ms: performance.now() - startedAt };
     } finally {
         closeVideo(video);
     }
