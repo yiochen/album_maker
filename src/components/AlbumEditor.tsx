@@ -65,7 +65,16 @@ import { LayoutPicker } from './LayoutPicker';
 import { SelectedImageTemplatePanel } from './SelectedImageTemplatePanel';
 import { ShapePanel } from './ShapePanel';
 import { templates } from '../templates';
-import { applyTemplateToSpreadSide, applyTemplateToSpreadSideWithImages } from '../services/templateLayout';
+import {
+  applyTemplateToSpreadSide,
+  applyTemplateToSpreadSideWithImages,
+  getPhotosOnSide,
+  isElementOnSide,
+  layoutPageWithPhotos,
+} from '../services/templateLayout';
+import { fitLayoutTexts } from '../services/textFit';
+import { useAlbumStore } from '../states/albumStore';
+import { isDesignedTemplate, type PoolImage, type TemplateDefinition } from '../types';
 
 export const AlbumEditor: React.FC = () => {
   // Global State (Album)
@@ -176,10 +185,32 @@ export const AlbumEditor: React.FC = () => {
   const selectedPageLabel = selectedPageSide === 'left' ? 'Left Page' : 'Right Page';
   const pageAspectRatio = album.settings.pageWidth / album.settings.pageHeight;
   const selectedPageElementCount = currentSpread.elements.filter((element) => (
-    selectedPageSide === 'left'
-      ? element.box.x1 >= 0 && element.box.x2 <= 0.5
-      : element.box.x1 >= 0.5 && element.box.x2 <= 1
+    isElementOnSide(element, selectedPageSide)
   )).length;
+
+  /** Boxes replace what is on the page. A design keeps its text, and its photos if no others are given. */
+  const applyLayout = async (template: TemplateDefinition, images?: PoolImage[]) => {
+    const { id, elements } = currentSpread;
+    if (!isDesignedTemplate(template)) {
+      updateSpread(id, {
+        elements: images
+          ? applyTemplateToSpreadSideWithImages(elements, template, album.settings, selectedPageSide, images)
+          : applyTemplateToSpreadSide(elements, template, album.settings, selectedPageSide),
+      });
+      return;
+    }
+    const layout = layoutPageWithPhotos(
+      elements, template, album.settings, selectedPageSide, images ?? getPhotosOnSide(elements, selectedPageSide),
+    );
+    if (layout.restyledTextIds.length === 0) {
+      updateSpread(id, { elements: layout.elements });
+      return;
+    }
+    const fitted = await fitLayoutTexts(layout.elements, layout.restyledTextIds, album.settings);
+    // The page may have changed while the text was measured.
+    const current = useAlbumStore.getState().album?.spreads.find((spread) => spread.id === id);
+    if (current === currentSpread) updateSpread(id, { elements: fitted });
+  };
 
   const renderSidePanelContent = () => {
     switch (activeSidePanelTab) {
@@ -235,13 +266,7 @@ export const AlbumEditor: React.FC = () => {
             selectedPageLabel={selectedPageLabel}
             selectedPageNumber={selectedPageNumber}
             onApply={(template) => {
-              const nextElements = applyTemplateToSpreadSide(
-                currentSpread.elements,
-                template,
-                album.settings,
-                selectedPageSide
-              );
-              updateSpread(currentSpread.id, { elements: nextElements });
+              void applyLayout(template);
               setSelectedPageId(currentSpread.id);
               setSelectedElementId(null);
               setActiveSidePanelTab('properties');
@@ -321,14 +346,7 @@ export const AlbumEditor: React.FC = () => {
                   selectedPageLabel={selectedPageLabel}
                   selectedPageNumber={selectedPageNumber}
                 onApply={(template) => {
-                  const nextElements = applyTemplateToSpreadSideWithImages(
-                    currentSpread.elements,
-                      template,
-                      album.settings,
-                      selectedPageSide,
-                      selectedPoolImages
-                    );
-                  updateSpread(currentSpread.id, { elements: nextElements });
+                  void applyLayout(template, selectedPoolImages);
                   setSelectedPageId(currentSpread.id);
                   setSelectedElementId(null);
                   if (selectedPageSide === 'left') {

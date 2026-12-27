@@ -30,6 +30,7 @@ import { Modal } from '../Modal';
 import { VideoFramePicker } from '../VideoFramePicker';
 import { TrashIcon } from '../icons/TrashIcon';
 import { APP_CONFIG } from '../../config';
+import { FrameShapeSection } from './FrameShapeSection';
 import { ShadowPresetSection } from './ShadowPresetSection';
 
 interface ElementPropertiesProps {
@@ -277,6 +278,7 @@ export const ElementProperties: React.FC<ElementPropertiesProps> = ({
                 </PanelPropertyRow>
             </PropertySection>
 
+            <FrameShapeSection element={element} onUpdate={onUpdate} />
             <ShadowPresetSection element={element} onUpdate={onUpdate} />
 
             <PropertySection title="Actions">

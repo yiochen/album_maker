@@ -1,6 +1,6 @@
-import type { TemplateDefinition } from '../types';
+import type { BoxTemplate } from '../types';
 
-export const paddedSquareImageTemplate: TemplateDefinition = {
+export const paddedSquareImageTemplate: BoxTemplate = {
   id: 'padded-square-image',
   name: 'Padded Square Image',
   pageContext: {

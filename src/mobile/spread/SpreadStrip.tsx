@@ -4,7 +4,7 @@ import type { CommentThread } from '../../comments/comments';
 import { isElementOnSide, type PageSide } from '../../services/templateLayout';
 import type { AlbumSettings, PageElement, Spread } from '../../types';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
-import { CroppedImage } from '../components/CroppedImage';
+import { CroppedImage } from '../../components/CroppedImage';
 import { useCanvasGestures } from '../gestures/useCanvasGestures';
 import { useElementSize } from '../useElementSize';
 import { useHistoryTaps } from '../useHistoryTaps';

@@ -8,6 +8,8 @@ import type { AlbumSettings, ImageContent, PageElement, Spread, TextStyle } from
 import { findUnsupportedCharacters } from '../netlify/lib/fontCoverage';
 import { FONT_FAMILIES, getFamilyFaces, isLargeFont, type FontFaceFile } from '../src/utils/fonts';
 import { ELEMENT_SHADOW_PRESETS } from '../src/utils/shadowPresets';
+import { createDesignElements } from '../src/services/templateLayout';
+import { designedTemplates } from '../src/templates/designedTemplates';
 import { expect, test } from './fixtures';
 
 const defaultSettings: AlbumSettings = { pageWidth: 6, pageHeight: 6, unit: 'inch', isSquare: true, maxPages: 40 };
@@ -186,6 +188,24 @@ test.describe('Exports drawn on the server look like those of the browser', () =
     const { x1, x2, ...rest } = first.box;
     const moved = { ...first, box: { ...rest, x1: x1 + 0.005, x2: x2 + 0.005 } } as PageElement;
     expect((await compare(browser, await drawOnServer({ ...spread, elements: [moved, ...others] }, photos))).visibleShare).toBeGreaterThan(0.002);
+  });
+
+  test('designed layouts and shapes of photos', async ({ appPage: page }) => {
+    const photos = await createPhotos();
+    const settings = defaultSettings;
+    const shaped = (['rounded', 'arch', 'oval'] as const).map((frameShape, index) => image(
+      photos.plain.id, [0.03 + index * 0.16, 0.1, 0.13, 0.5], { border: { widthPt: 6, color: '#b5583a' }, takenOn: '2026-07-04' },
+      { frameShape, shadowPreset: ELEMENT_SHADOW_PRESETS[2].id, rotation: index * 5 } as Partial<PageElement>,
+    ));
+    const design = createDesignElements(designedTemplates.find(({ id }) => id === 'cover-instant-photo')!, settings, 'right')
+      .map((element) => (element.type === 'image' ? { ...element, content: { ...element.content, assetId: photos.plain.id, isPlaceholder: false } } : element));
+    const spread: Spread = { id: 'shapes', versionId: '1', background: '#ffffff', elements: [...shaped, ...design] };
+    const withDates = { ...settings, showPhotoDates: true };
+    const { average, visibleShare } = await compare(
+      await drawInBrowser(page, spread, photos, 'png', withDates), await drawOnServer(spread, photos, 'png', withDates),
+    );
+    expect(average).toBeLessThan(0.5);
+    expect(visibleShare).toBeLessThan(0.002);
   });
 
   test('dates have the same printed size on every photo', async ({ appPage: page }) => {

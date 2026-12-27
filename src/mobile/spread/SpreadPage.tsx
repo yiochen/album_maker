@@ -26,6 +26,7 @@ import { LayoutSheet } from './LayoutSheet';
 import { PagesSheet } from './PagesSheet';
 import { PageStyleSheet } from './PageStyleSheet';
 import { PhotoSheet } from './PhotoSheet';
+import { ShapeStyleSheet } from './ShapeStyleSheet';
 import { SpreadStrip } from './SpreadStrip';
 import { SpreadToolbar } from './SpreadToolbar';
 import { StyleSheet } from './StyleSheet';
@@ -395,7 +396,10 @@ export const SpreadPage: React.FC = () => {
             {isStyling && !crop && isPhoto(selected) && (
                 <StyleSheet spreadId={spread.id} element={selected} onApplyToPage={applyStyleToPage} onClose={closeSheet} />
             )}
-            {isStyling && !crop && !isPhoto(selected) && <PageStyleSheet spread={spread} onClose={closeSheet} />}
+            {isStyling && !crop && selected?.type === 'shape' && (
+                <ShapeStyleSheet spreadId={spread.id} element={selected} onClose={closeSheet} />
+            )}
+            {isStyling && !crop && !isPhoto(selected) && selected?.type !== 'shape' && <PageStyleSheet spread={spread} onClose={closeSheet} />}
             {sheet?.kind === 'comments' && (
                 <CommentsSheet
                     threadKey={sheet.threadKey}

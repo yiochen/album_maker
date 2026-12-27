@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAddElement, useUpdateElement } from '../../states/albumStore';
 import type { AlbumSettings, NormalizedRect, TextContent, TextPageElement } from '../../types';
-import { fitText, isBlank } from '../../services/textFit';
+import { fitText, isBlank, shrinkToFit } from '../../services/textFit';
 
 interface Draft {
     spreadId: string;
@@ -10,6 +10,8 @@ interface Draft {
     saved: TextPageElement | null;
     /** Box height to go back to when the text gets shorter again. */
     initialBox: NormalizedRect;
+    /** Letter size that long text of a designed layout shrinks from. Null once the user picked a size. */
+    maxFontSize: number | null;
 }
 
 /**
@@ -39,8 +41,15 @@ export const useTextDraft = (
         const run = async () => {
             while (needsMeasureRef.current && draftRef.current && settings) {
                 needsMeasureRef.current = false;
-                const { element, initialBox } = draftRef.current;
-                const fitted = await fitText(element, initialBox, settings);
+                const { element, initialBox, maxFontSize } = draftRef.current;
+                const { content } = element;
+                const fitted = maxFontSize === null
+                    ? await fitText(element, initialBox, settings)
+                    : await shrinkToFit({
+                        ...element,
+                        box: initialBox,
+                        content: { ...content, defaultStyle: { ...content.defaultStyle, fontSize: maxFontSize } },
+                    }, settings);
                 // Typed on, saved or closed in the meantime.
                 if (needsMeasureRef.current || draftRef.current?.element !== element) continue;
                 change({
@@ -85,15 +94,23 @@ export const useTextDraft = (
 
     const open = useCallback((spreadId: string, element: TextPageElement, isNew = false) => {
         close();
-        change({ spreadId, element, saved: isNew ? null : element, initialBox: element.box });
+        change({
+            spreadId,
+            element,
+            saved: isNew ? null : element,
+            initialBox: element.box,
+            maxFontSize: element.layoutSlot ? element.content.defaultStyle.fontSize : null,
+        });
         setIsOpen(true);
     }, [change, close]);
 
     const changeContent = useCallback((updates: Partial<TextContent>) => {
         const current = draftRef.current;
         if (!current) return;
+        const isNewSize = !!updates.defaultStyle && updates.defaultStyle.fontSize !== current.element.content.defaultStyle.fontSize;
         change({
             ...current,
+            maxFontSize: isNewSize ? null : current.maxFontSize,
             element: { ...current.element, content: { ...current.element.content, ...updates } },
         });
         needsMeasureRef.current = true;

@@ -51,7 +51,7 @@ export const SelectedImageTemplatePanel: React.FC<SelectedImageTemplatePanelProp
 
             {selectedPageElementCount > 0 && (
                 <p className="layout-warning-text" data-testid="selected-image-layout-warning-text">
-                    Warning: This page already has {selectedPageElementCount} element{selectedPageElementCount > 1 ? 's' : ''}. Applying a layout will replace them.
+                    Warning: This page already has {selectedPageElementCount} element{selectedPageElementCount > 1 ? 's' : ''}. A designed layout keeps its text. Everything else is replaced.
                 </p>
             )}
 

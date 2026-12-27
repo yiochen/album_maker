@@ -1,5 +1,10 @@
 import React, { useMemo } from 'react';
+import { createDesignElements } from '../services/templateLayout';
+import { isDesignedTemplate } from '../types';
+import { PageDrawing } from './PageDrawing';
 import type {
+  BoxTemplate,
+  DesignedTemplate,
   PhysicalUnit,
   PhysicalPadding,
   TemplateDefinition,
@@ -189,6 +194,22 @@ function renderNode(node: TemplateNode, scale: number, key: string, rect: Layout
   );
 }
 
+const DesignPreview: React.FC<Pick<TemplatePreviewProps, 'pageWidth' | 'pageHeight'> & {
+  template: DesignedTemplate;
+  width: number;
+  height: number;
+}> = ({ template, pageWidth, pageHeight, width, height }) => {
+  const elements = useMemo(
+    () => createDesignElements(template, { pageWidth, pageHeight }, 'left'),
+    [template, pageWidth, pageHeight],
+  );
+  return (
+    <div data-testid={`template-preview-${template.id}`}>
+      <PageDrawing elements={elements} side="left" settings={{ pageWidth }} width={width} height={height} imageSize="thumb" />
+    </div>
+  );
+};
+
 export const TemplatePreview: React.FC<TemplatePreviewProps> = ({
   template,
   pageAspectRatio,
@@ -209,6 +230,16 @@ export const TemplatePreview: React.FC<TemplatePreviewProps> = ({
     return { width, height };
   }, [pageAspectRatio, maxWidth, maxHeight]);
 
+  if (isDesignedTemplate(template)) {
+    return <DesignPreview template={template} pageWidth={pageWidth} pageHeight={pageHeight} {...previewSize} />;
+  }
+  return <BoxPreview template={template} pageWidth={pageWidth} pageHeight={pageHeight} pageUnit={pageUnit} previewSize={previewSize} />;
+};
+
+const BoxPreview: React.FC<Pick<TemplatePreviewProps, 'pageWidth' | 'pageHeight' | 'pageUnit'> & {
+  template: BoxTemplate;
+  previewSize: { width: number; height: number };
+}> = ({ template, pageWidth, pageHeight, pageUnit, previewSize }) => {
   const pageWidthInches = albumUnitToInches(pageWidth, pageUnit);
   const pageHeightInches = albumUnitToInches(pageHeight, pageUnit);
   const scale = previewSize.width / pageWidthInches;

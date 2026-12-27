@@ -1,4 +1,4 @@
-import type { Alignment, PhysicalUnit, TemplateDefinition, TemplateLeafNode, TemplateNode } from '../types';
+import type { Alignment, PhysicalUnit, BoxTemplate, TemplateLeafNode, TemplateNode } from '../types';
 
 const inch = (value: number): PhysicalUnit => ({ value, unit: 'in' });
 
@@ -108,7 +108,7 @@ function withPadding(node: TemplateNode, padding: { top?: number; right?: number
   };
 }
 
-function template(id: string, name: string, root: TemplateNode): TemplateDefinition {
+function template(id: string, name: string, root: TemplateNode): BoxTemplate {
   return {
     id,
     name,
@@ -120,15 +120,11 @@ function template(id: string, name: string, root: TemplateNode): TemplateDefinit
   };
 }
 
-const oneImageTemplates: TemplateDefinition[] = [
+const oneImageTemplates: BoxTemplate[] = [
   template('one-image-full-bleed', 'Full Bleed', image('hero', null)),
   template('one-image-gallery-border', 'Gallery Border', withPadding(image('hero', null), { top: 0.65, right: 0.65, bottom: 0.65, left: 0.65 })),
   template('one-image-tall-window', 'Tall Window', withPadding(image('hero', 0.72), { top: 0.45, right: 1.2, bottom: 0.45, left: 1.2 })),
   template('one-image-wide-stage', 'Wide Stage', withPadding(image('hero', 1.7), { top: 1.1, right: 0.55, bottom: 1.1, left: 0.55 })),
-  template('one-image-poster-center', 'Poster Center', withPadding(image('hero', 0.8), { top: 0.6, right: 1, bottom: 0.85, left: 1 })),
-  template('one-image-floating-square', 'Floating Square', withPadding(image('hero', 1), { top: 1.15, right: 0.95, bottom: 1.15, left: 0.95 })),
-  template('one-image-soft-panorama', 'Soft Panorama', withPadding(image('hero', 1.5), { top: 1.35, right: 0.8, bottom: 0.9, left: 0.8 })),
-  template('one-image-museum-mat', 'Museum Mat', withPadding(image('hero', 1.15), { top: 0.8, right: 0.8, bottom: 1.2, left: 0.8 })),
   template('one-image-right-tall-slice', 'Right Tall Slice', row('root', [
     column('label-rail', [
       { ...text('caption', 'Story title', 'left'), fixedHeight: inch(0.7) },
@@ -143,10 +139,6 @@ const oneImageTemplates: TemplateDefinition[] = [
       spacer('right-spacer'),
     ], { flexGrow: 1, padding: { top: 0.45, left: 0.18, right: 0.45, bottom: 0.45 } }),
   ])),
-  template('one-image-studio-offset', 'Studio Offset', row('root', [
-    { ...image('hero', 0.82), flexGrow: 0.72 },
-    spacer('breathing-room', 0.28),
-  ], { padding: { top: 0.55, right: 0.8, bottom: 0.55, left: 0.8 } })),
   template('one-image-editorial-still', 'Editorial Still', column('root', [
     { ...text('caption', 'Location / Date', 'left'), fixedHeight: inch(0.5) },
     row('content', [
@@ -158,7 +150,7 @@ const oneImageTemplates: TemplateDefinition[] = [
   ], { padding: { top: 0.35, right: 0.6, bottom: 0.45, left: 0.6 } })),
 ];
 
-const twoImageTemplates: TemplateDefinition[] = [
+const twoImageTemplates: BoxTemplate[] = [
   template('two-image-full-bleed-vertical', 'Full Bleed Vertical', row('root', [
     image('left', 0.72, 'top'),
     image('right', 0.72, 'top'),
@@ -208,7 +200,7 @@ const twoImageTemplates: TemplateDefinition[] = [
   ], { gap: 0.12, padding: { top: 0.28, right: 0.38, bottom: 0.38, left: 0.38 } })),
 ];
 
-const threeImageTemplates: TemplateDefinition[] = [
+const threeImageTemplates: BoxTemplate[] = [
   template('three-image-full-bleed-right-stack', 'Full Bleed Right Stack', row('root', [
     { ...image('left', 0.72, 'top'), flexGrow: 1.1 },
     column('right', [
@@ -293,7 +285,7 @@ const threeImageTemplates: TemplateDefinition[] = [
   ], { gap: 0.1, padding: { top: 0.3, right: 0.38, bottom: 0.3, left: 0.38 } })),
 ];
 
-const fourImageTemplates: TemplateDefinition[] = [
+const fourImageTemplates: BoxTemplate[] = [
   template('four-image-full-bleed-grid', 'Full Bleed Grid', column('root', [
     row('top', [image('a', 1.35, 'top'), image('b', 1.35, 'top')], { gap: 0.03 }),
     row('bottom', [image('c', 1.35, 'top'), image('d', 1.35, 'top')], { gap: 0.03 }),
@@ -384,7 +376,7 @@ const fourImageTemplates: TemplateDefinition[] = [
   ], { gap: 0.1, padding: { top: 0.34, right: 0.34, bottom: 0.34, left: 0.34 } })),
 ];
 
-const fiveImageTemplates: TemplateDefinition[] = [
+const fiveImageTemplates: BoxTemplate[] = [
   template('five-image-full-bleed-two-over-three', 'Full Bleed Two Over Three', column('root', [
     row('top', [image('a', 1.55, 'top'), image('b', 1.55, 'top')], { gap: 0.03, flexGrow: 0.9 }),
     row('bottom', [image('c', 1.15, 'top'), image('d', 1.15, 'top'), image('e', 1.15, 'top')], { gap: 0.03, flexGrow: 1.1 }),
@@ -473,7 +465,7 @@ const fiveImageTemplates: TemplateDefinition[] = [
   ], { gap: 0.08, padding: { top: 0.3, right: 0.34, bottom: 0.3, left: 0.34 } })),
 ];
 
-const sixImageTemplates: TemplateDefinition[] = [
+const sixImageTemplates: BoxTemplate[] = [
   template('six-image-full-bleed-three-over-three', 'Full Bleed Three Over Three', column('root', [
     row('top', [image('a', 1.1, 'top'), image('b', 1.1, 'top'), image('c', 1.1, 'top')], { gap: 0.03 }),
     row('bottom', [image('d', 1.1, 'top'), image('e', 1.1, 'top'), image('f', 1.1, 'top')], { gap: 0.03 }),
@@ -564,7 +556,7 @@ const sixImageTemplates: TemplateDefinition[] = [
   ], { gap: 0.08, padding: { top: 0.34, right: 0.38, bottom: 0.34, left: 0.38 } })),
 ];
 
-export const creativeTemplates: TemplateDefinition[] = [
+export const creativeTemplates: BoxTemplate[] = [
   ...oneImageTemplates,
   ...twoImageTemplates,
   ...threeImageTemplates,

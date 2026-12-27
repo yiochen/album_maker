@@ -72,21 +72,24 @@ export function removePhoto(elements: PageElement[], elementId: string): PageEle
             lockAspectRatio: element.content.lockAspectRatio,
             isPlaceholder: true,
         };
-        return { ...element, shadowPreset: undefined, content };
+        // The style of a designed layout belongs to the frame, so the next photo gets it too.
+        if (element.layoutSlot) return { ...element, content: { ...content, border: element.content.border } };
+        return { ...element, shadowPreset: undefined, frameShape: undefined, content };
     });
 }
 
 export function duplicateElement<T extends PageElement>(element: T): T {
-    return { ...element, id: crypto.randomUUID(), box: moveBox(element.box, 0, DUPLICATE_OFFSET) };
+    return { ...element, layoutSlot: undefined, id: crypto.randomUUID(), box: moveBox(element.box, 0, DUPLICATE_OFFSET) };
 }
 
-/** Gives every photo on one page the border and shadow of `source`. */
+/** Gives every photo on one page the shape, border and shadow of `source`. */
 export function applyPhotoStyle(elements: PageElement[], side: PageSide, source: ImagePageElement): PageElement[] {
     return elements.map((element) => (
         isPhoto(element) && isElementOnSide(element, side)
             ? {
                 ...element,
                 shadowPreset: source.shadowPreset,
+                frameShape: source.frameShape,
                 content: { ...element.content, border: source.content.border },
             }
             : element

@@ -49,7 +49,12 @@ export const ContextPill: React.FC<ContextPillProps> = ({ element, settings, onA
                         {button('delete', 'Delete', trash, true)}
                     </>
                 )}
-                {element.type === 'shape' && button('delete', 'Delete', trash)}
+                {element.type === 'shape' && (
+                    <>
+                        {button('style', 'Color', <ColorPaletteIcon width="18" height="18" />)}
+                        {button('delete', 'Delete', trash)}
+                    </>
+                )}
             </div>
             {isPhoto(element) && isLowResPhoto(element, settings) && (
                 <p data-testid="mobile-low-res">May look blurry in print at this size</p>

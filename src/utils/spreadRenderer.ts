@@ -1,14 +1,15 @@
 import { DEFAULT_PAGE_BACKGROUND, getPageBackgrounds } from './pageBackground';
 import { isTextElement } from '../types';
-import type { Spread, AlbumSettings, ImageContent, TextContent, TextStyle, ShapeContent } from '../types';
+import type { FrameShape, Spread, AlbumSettings, ImageContent, TextContent, TextStyle, ShapeContent } from '../types';
 import { calculateGaplessRect, applyCoverTransform } from './imageUtils';
 import { computeInsetRect, getImageBorder, ptToPx } from './propertyUtils';
 import type { OffscreenRenderOptions } from './rendererTypes';
 import { decomposeForRendering, IDENTITY, getOrientedDimensions } from './orientationMatrix';
 import { getCanvasFillRule, getShapeBorder, normalizeShapeContent, traceShapeSubpaths } from './shapeUtils';
+import { traceFrame } from './frameShape';
 import { getRectCenter } from './rotatedBounds';
 import { resolveElementShadow } from './shadowPresets';
-import { applyElementShadowToContext, renderRectElementShadow } from './shadowRendering';
+import { applyElementShadowToContext, renderFrameShadow } from './shadowRendering';
 import { getTextFaces, type FontFaceFile } from './fonts';
 import { drawPhotoDate, getDateInsets, getPhotoDate, PHOTO_DATE_FACE } from './photoDate';
 
@@ -132,21 +133,22 @@ function renderTextElement(
 function renderPlaceholderElement(
     ctx: OffscreenCanvasRenderingContext2D,
     box: { left: number; top: number; width: number; height: number },
+    frameShape: FrameShape | undefined,
+    ppi: number,
 ): void {
     ctx.save();
     ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(box.left, box.top, box.width, box.height);
+    ctx.beginPath();
+    traceFrame(ctx, frameShape, box, ppi);
+    ctx.fill();
 
     const strokeWidth = Math.max(1, Math.round(Math.min(box.width, box.height) * 0.006));
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = strokeWidth;
     ctx.setLineDash([strokeWidth * 6, strokeWidth * 6]);
-    ctx.strokeRect(
-        box.left + strokeWidth / 2,
-        box.top + strokeWidth / 2,
-        Math.max(0, box.width - strokeWidth),
-        Math.max(0, box.height - strokeWidth),
-    );
+    ctx.beginPath();
+    traceFrame(ctx, frameShape, computeInsetRect(box, strokeWidth / 2), ppi);
+    ctx.stroke();
     ctx.setLineDash([]);
 
     const plusWidth = Math.max(24, Math.min(40, box.width * 0.18));
@@ -322,7 +324,7 @@ export async function drawSpread(
         try {
             const box = calculateGaplessRect(element.box, spreadWidthPx, pageHeightPx);
             renderWithElementRotation(ctx, box, element.rotation ?? 0, (localBox) => {
-                renderRectElementShadow(ctx, element.shadowPreset, localBox, ppi);
+                renderFrameShadow(ctx, element.shadowPreset, localBox, ppi, element.frameShape);
                 const border = getImageBorder(element.content);
                 const hasBorder = border.widthPt > 0;
                 const borderWidthPx = hasBorder ? ptToPx(border.widthPt, ppi) : 0;
@@ -330,7 +332,9 @@ export async function drawSpread(
 
                 if (hasBorder) {
                     ctx.fillStyle = border.color;
-                    ctx.fillRect(localBox.left, localBox.top, localBox.width, localBox.height);
+                    ctx.beginPath();
+                    traceFrame(ctx, element.frameShape, localBox, ppi);
+                    ctx.fill();
                 }
 
                 if (innerBox.width <= 0 || innerBox.height <= 0) {
@@ -338,7 +342,7 @@ export async function drawSpread(
                 }
 
                 if (element.content.isPlaceholder) {
-                    renderPlaceholderElement(ctx, innerBox);
+                    renderPlaceholderElement(ctx, innerBox, element.frameShape, ppi);
                     return;
                 }
 
@@ -365,9 +369,9 @@ export async function drawSpread(
 
                 ctx.save();
 
-                // 1. Clip to the frame box
+                // 1. Clip to the frame
                 ctx.beginPath();
-                ctx.rect(innerBox.left, innerBox.top, innerBox.width, innerBox.height);
+                traceFrame(ctx, element.frameShape, innerBox, ppi);
                 ctx.clip();
 
                 // 2. Handle Orientation/Transform
@@ -397,7 +401,7 @@ export async function drawSpread(
                 if (date) {
                     const photo = computeInsetRect(box, borderWidthPx);
                     const insets = getDateInsets(photo, { width: spreadWidthPx, height: pageHeightPx }, element.rotation, ppi);
-                    drawPhotoDate(ctx, date, innerBox, insets, ppi, platform.getFont);
+                    drawPhotoDate(ctx, date, innerBox, insets, ppi, platform.getFont, element.frameShape);
                 }
             });
         } catch (error) {

@@ -28,8 +28,15 @@ const TOLERANCE = 1e-6;
 /** Elements across the fold belong to the page with their centre. */
 const getOwnerSide = ({ box }: PageElement): PageSide => (box.x1 + box.x2 < 1 ? 'left' : 'right');
 
-const reachesOverFold = ({ box }: PageElement, side: PageSide): boolean => (
-    side === 'left' ? box.x2 > 0.5 + TOLERANCE : box.x1 < 0.5 - TOLERANCE
+/**
+ * Turned parts of a designed layout are on the page with their centre. Their box is stored as it is
+ * before turning, so that of a line of text along a page's edge can start on the other page.
+ */
+export const isOnPageByCentre = ({ layoutSlot, rotation }: PageElement): boolean => !!layoutSlot && !!rotation;
+
+const reachesOverFold = (element: PageElement, side: PageSide): boolean => (
+    !isOnPageByCentre(element)
+    && (side === 'left' ? element.box.x2 > 0.5 + TOLERANCE : element.box.x1 < 0.5 - TOLERANCE)
 );
 
 /** Takes spreads apart into two pages each. */

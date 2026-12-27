@@ -1,3 +1,5 @@
+import type { FrameShape, LayoutTextSlot, ShapeBorder } from './index';
+
 /**
  * Template DOM model for the print-layout engine.
  *
@@ -106,11 +108,67 @@ export interface AspectRatioRange {
   max?: number;
 }
 
-/** Top-level template wrapper used for storage, filtering, and runtime layout. */
-export interface TemplateDefinition {
+/** A layout that splits the page into boxes. */
+export interface BoxTemplate {
   id: string;
   name: string;
   pageContext: TemplatePageContext;
   validAspectRatio: AspectRatioRange;
   root: TemplateNode;
 }
+
+/** Position on the page in inches, before rotation. Must stay on the page. */
+interface DesignLayerBase {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Clockwise, in degrees. */
+  rotation?: number;
+  shadowPreset?: string;
+}
+
+export interface PhotoLayer extends DesignLayerBase {
+  type: 'photo';
+  frameShape?: FrameShape;
+  border?: ShapeBorder;
+}
+
+export interface ShapeLayer extends DesignLayerBase {
+  type: 'shape';
+  shape: 'rectangle' | 'ellipse' | 'arch';
+  fill: string | null;
+  border?: ShapeBorder;
+}
+
+export interface TextLayer extends DesignLayerBase {
+  type: 'text';
+  slot: LayoutTextSlot;
+  /** Prompt that is shown until something is written. */
+  text: string;
+  /** ID of a font in `src/utils/fonts.ts`. */
+  font: string;
+  sizePt: number;
+  color: string;
+  horizontalAlign: HorizontalAlignment;
+  verticalAlign: VerticalAlignment;
+  isBold?: boolean;
+  isItalic?: boolean;
+}
+
+export type DesignLayer = PhotoLayer | ShapeLayer | TextLayer;
+
+/** A layout of layers on top of each other, with its own colors and type. */
+export interface DesignedTemplate {
+  id: string;
+  name: string;
+  /** Covers have a title and a subtitle, and get their own place in the pickers. */
+  isCover: boolean;
+  validAspectRatio: AspectRatioRange;
+  /** Layers from back to front for a page of this size in inches. Photos are filled in this order. */
+  getLayers: (page: { width: number; height: number }) => DesignLayer[];
+}
+
+export type TemplateDefinition = BoxTemplate | DesignedTemplate;
+
+export const isDesignedTemplate = (template: TemplateDefinition): template is DesignedTemplate => 'getLayers' in template;

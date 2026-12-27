@@ -1,6 +1,6 @@
-import type { TemplateDefinition } from '../types';
+import type { BoxTemplate } from '../types';
 
-export const twoImageTopCaptionTemplate: TemplateDefinition = {
+export const twoImageTopCaptionTemplate: BoxTemplate = {
   id: 'two-images-top-caption',
   name: 'Two Images + Caption',
   pageContext: {

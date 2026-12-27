@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { useUpdateElement } from '../../states/albumStore';
 import type { ImagePageElement } from '../../types';
+import { FRAME_SHAPES } from '../../utils/frameShape';
 import { getImageBorder } from '../../utils/propertyUtils';
 import { ELEMENT_SHADOW_PRESETS, getShadowPreset, getShadowPresetCss } from '../../utils/shadowPresets';
 import { BottomSheet } from '../components/BottomSheet';
@@ -19,7 +20,7 @@ interface StyleSheetProps {
     onClose: () => void;
 }
 
-/** Shadow and border of one photo. Changes show on the page at once. */
+/** Shape, shadow and border of one photo. Changes show on the page at once. */
 export const StyleSheet: React.FC<StyleSheetProps> = ({ spreadId, element, onApplyToPage, onClose }) => {
     const updateElement = useUpdateElement();
     const border = getImageBorder(element.content);
@@ -33,6 +34,21 @@ export const StyleSheet: React.FC<StyleSheetProps> = ({ spreadId, element, onApp
 
     return (
         <BottomSheet title="Photo style" onClose={onClose} isDocked testId="mobile-style-sheet">
+            <h3 className="m-section">Shape</h3>
+            <div className="m-chips">
+                {FRAME_SHAPES.map(({ id, label }) => (
+                    <button
+                        key={label}
+                        type="button"
+                        className={`m-chip${id === element.frameShape ? ' active' : ''}`}
+                        aria-pressed={id === element.frameShape}
+                        onClick={() => updateElement(spreadId, element.id, { frameShape: id })}
+                        data-testid={`mobile-shape-${id ?? 'square'}`}
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
             <h3 className="m-section">Shadow</h3>
             <div className="m-chips">
                 {SHADOW_CHOICES.map(({ id, label }) => (

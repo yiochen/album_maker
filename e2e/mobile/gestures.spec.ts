@@ -43,7 +43,7 @@ test.describe('Mobile gestures', () => {
   });
 
   test('two fingers undo the last crop without leaving crop mode', async ({ mobilePage: page }) => {
-    await makePage(page, [0], 'full-page-image');
+    await makePage(page, [0], 'one-image-full-bleed');
     const [photo] = await getElements(page, 'image');
     await tapElement(page, photo.id);
     await page.getByTestId('mobile-action-crop').tap();
@@ -96,7 +96,7 @@ test.describe('Mobile gestures', () => {
   });
 
   test('Back closes a sheet or crop mode and stays on the spread', async ({ mobilePage: page }) => {
-    await makePage(page, [0], 'full-page-image');
+    await makePage(page, [0], 'one-image-full-bleed');
     const [photo] = await getElements(page, 'image');
     // Chrome sends Android's Back and the Escape key through the same CloseWatcher.
     expect(await page.evaluate(() => 'CloseWatcher' in window)).toBe(true);

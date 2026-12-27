@@ -2,7 +2,7 @@ import * as fabric from 'fabric';
 import { APP_CONFIG } from '../config';
 import { DEFAULT_FONT, getCanvasFont } from '../utils/fonts';
 import { drawPhotoDate, getDateInsets } from '../utils/photoDate';
-import type { ImageContent, ImagePageElement } from '../types';
+import type { FrameShape, ImageContent, ImagePageElement } from '../types';
 import { applyCoverTransform } from '../utils/imageUtils';
 import { computeNormalizedBoxFromObjectGeometry } from '../utils/boxLayout';
 import { borderPtToCanvasPx, computeInsetRect, getImageBorder } from '../utils/propertyUtils';
@@ -15,16 +15,33 @@ import { createPanControl } from './canvasImage/controls';
 import { computeEffectivePrintPpi, isFrameTooSmallForBadge } from './canvasImage/quality';
 import { computeLowResBadgeLayout } from './canvasImage/badgeLayout';
 import { computeCoverPlacement, computeFrameRect } from './canvasImage/layout';
-import { renderRectElementShadow } from '../utils/shadowRendering';
+import { traceFrame } from '../utils/frameShape';
+import { renderFrameShadow } from '../utils/shadowRendering';
+
+/** A rectangle that can take the outline of a photo frame. */
+class FrameOutline extends fabric.Rect {
+    public frameShape?: FrameShape;
+
+    _render(ctx: CanvasRenderingContext2D) {
+        if (!this.frameShape) {
+            super._render(ctx);
+            return;
+        }
+        const { width, height } = this;
+        ctx.beginPath();
+        traceFrame(ctx, this.frameShape, { left: -width / 2, top: -height / 2, width, height }, APP_CONFIG.SCREEN_PPI);
+        this._renderPaintInOrder(ctx);
+    }
+}
 
 export class CanvasImageElement extends fabric.Group {
     public pageElement: ImagePageElement;
     public data?: { id: string };
-    private borderRect: fabric.Rect;
+    private borderRect: FrameOutline;
     private imageViewport: fabric.Group;
     private innerImage: fabric.Image;
-    private clipRect: fabric.Rect;
-    private placeholderFrame: fabric.Rect;
+    private clipRect: FrameOutline;
+    private placeholderFrame: FrameOutline;
     private placeholderPlusH: fabric.Rect;
     private placeholderPlusV: fabric.Rect;
     private lowResBadgeBg: fabric.Rect;
@@ -50,7 +67,7 @@ export class CanvasImageElement extends fabric.Group {
             panControlSize?: number;
         } = {}
     ) {
-        const borderRect = new fabric.Rect({
+        const borderRect = new FrameOutline({
             originX: 'left',
             originY: 'top',
             left: 0,
@@ -74,7 +91,7 @@ export class CanvasImageElement extends fabric.Group {
         });
 
         // Editor-only placeholder visuals for image frames that have no assigned photo yet.
-        const placeholderFrame = new fabric.Rect({
+        const placeholderFrame = new FrameOutline({
             originX: 'left',
             originY: 'top',
             left: 0,
@@ -137,7 +154,7 @@ export class CanvasImageElement extends fabric.Group {
             visible: false,
         });
 
-        const clipRect = new fabric.Rect({
+        const clipRect = new FrameOutline({
             originX: 'left',
             originY: 'top',
             left: 0,
@@ -269,11 +286,12 @@ export class CanvasImageElement extends fabric.Group {
         if (!forClipping) {
             const width = this.width ?? 0;
             const height = this.height ?? 0;
-            renderRectElementShadow(
+            renderFrameShadow(
                 ctx,
                 this.pageElement.shadowPreset,
                 { left: -width / 2, top: -height / 2, width, height },
                 APP_CONFIG.SCREEN_PPI,
+                this.pageElement.frameShape,
             );
         }
         super.drawObject(ctx, forClipping, context);
@@ -293,7 +311,7 @@ export class CanvasImageElement extends fabric.Group {
             top: (top - (this.height ?? 0) / 2) * scaleY,
             width: width * scaleX,
             height: height * scaleY,
-        }, this.dateInsets, APP_CONFIG.SCREEN_PPI, getCanvasFont);
+        }, this.dateInsets, APP_CONFIG.SCREEN_PPI, getCanvasFont, this.pageElement.frameShape);
         ctx.restore();
     }
 
@@ -323,6 +341,11 @@ export class CanvasImageElement extends fabric.Group {
             angle: normalizeRotation(this.pageElement.rotation ?? 0),
             centeredRotation: true,
         });
+
+        for (const outline of [this.borderRect, this.clipRect, this.placeholderFrame]) {
+            outline.frameShape = this.pageElement.frameShape;
+            outline.dirty = true;
+        }
 
         // The clipPath in Fabric groups is relative to the center of the group by default.
         // Even if the group has originX: 'left', the internal 0,0 is the center.

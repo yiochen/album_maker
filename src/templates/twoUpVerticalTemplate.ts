@@ -1,6 +1,6 @@
-import type { TemplateDefinition } from '../types';
+import type { BoxTemplate } from '../types';
 
-export const twoUpVerticalTemplate: TemplateDefinition = {
+export const twoUpVerticalTemplate: BoxTemplate = {
   id: 'two-up-vertical',
   name: 'Two-Up Vertical',
   pageContext: {
