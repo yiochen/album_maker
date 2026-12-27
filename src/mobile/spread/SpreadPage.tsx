@@ -21,6 +21,7 @@ import { ContextPill, type ElementAction } from './ContextPill';
 import { CropBar } from './CropBar';
 import { canCrop } from './cropMath';
 import { applyPhotoStyle, createTextElement, duplicateElement, isPhoto, removePhoto } from './elementEdits';
+import { FrameSheet } from './FrameSheet';
 import { LayoutSheet } from './LayoutSheet';
 import { PagesSheet } from './PagesSheet';
 import { PageStyleSheet } from './PageStyleSheet';
@@ -35,7 +36,7 @@ import { usePageEditing } from './usePageEditing';
 import { useTextDraft } from './useTextDraft';
 import type { PagePosition } from './viewLayout';
 
-type OpenSheet = { kind: 'photos'; targetFrameId?: string; nearDay?: string | null } | { kind: 'layout' } | { kind: 'style' } | { kind: 'pages' } | { kind: 'comments'; threadKey: string | null };
+type OpenSheet = { kind: 'photos'; targetFrameId?: string; nearDay?: string | null } | { kind: 'layout' } | { kind: 'frame' } | { kind: 'style' } | { kind: 'pages' } | { kind: 'comments'; threadKey: string | null };
 
 /** Router state for opening a spread with its photo sheet already up. */
 export interface SpreadPageState {
@@ -188,6 +189,9 @@ export const SpreadPage: React.FC = () => {
         switch (action) {
             case 'crop':
                 startCrop(selected);
+                break;
+            case 'frame':
+                setSheet({ kind: 'frame' });
                 break;
             case 'replace':
                 setSheet({ kind: 'photos', targetFrameId: selected.id });
@@ -374,6 +378,18 @@ export const SpreadPage: React.FC = () => {
                     content={text.draft.element.content}
                     onChange={text.changeContent}
                     onClose={text.finish}
+                />
+            )}
+            {sheet?.kind === 'frame' && isPhoto(selected) && selected.content.video && (
+                <FrameSheet
+                    key={selected.id}
+                    element={selected}
+                    video={selected.content.video}
+                    onChosen={() => {
+                        closeSheet();
+                        showToast('Frame changed');
+                    }}
+                    onClose={closeSheet}
                 />
             )}
             {isStyling && !crop && isPhoto(selected) && (

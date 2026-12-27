@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { PageElement, AlbumSettings } from '../../types';
 import { isImageElement } from '../../types';
 import { useAlbumImagePool } from '../../states/albumStore';
@@ -24,6 +25,9 @@ import { FlipVerticalIcon } from '../icons/FlipVerticalIcon';
 import { RotateCwIcon } from '../icons/RotateCwIcon';
 import { MoveForwardIcon } from '../icons/MoveForwardIcon';
 import { MoveBackwardIcon } from '../icons/MoveBackwardIcon';
+import { FilmIcon } from '../icons/FilmIcon';
+import { Modal } from '../Modal';
+import { VideoFramePicker } from '../VideoFramePicker';
 import { TrashIcon } from '../icons/TrashIcon';
 import { APP_CONFIG } from '../../config';
 import { ShadowPresetSection } from './ShadowPresetSection';
@@ -51,6 +55,8 @@ export const ElementProperties: React.FC<ElementPropertiesProps> = ({
 }) => {
     // Hooks must be called unconditionally (React rules of hooks)
     const pool = useAlbumImagePool();
+    /** The element whose frame is being chosen. Selecting another one closes the dialog. */
+    const [framedId, setFramedId] = useState<string | null>(null);
 
     // This component only handles image elements.
     // Text elements will be routed to TextElementProperties by the parent.
@@ -275,6 +281,14 @@ export const ElementProperties: React.FC<ElementPropertiesProps> = ({
 
             <PropertySection title="Actions">
                 <div className="image-action-grid">
+                    {imageContent.video && (
+                        <PanelActionButton
+                            title="Choose a frame of the video"
+                            onClick={() => setFramedId(element.id)}
+                            icon={<FilmIcon />}
+                            label="Choose frame"
+                        />
+                    )}
                     <PanelActionButton
                         title="Zoom in"
                         onClick={() => handleZoomChange(currentZoom + 0.1)}
@@ -336,6 +350,12 @@ export const ElementProperties: React.FC<ElementPropertiesProps> = ({
                     />
                 </div>
             </PropertySection>
+            {imageContent.video && framedId === element.id && createPortal(
+                <Modal title="Choose a frame" onClose={() => setFramedId(null)}>
+                    <VideoFramePicker element={element} video={imageContent.video} onChosen={() => setFramedId(null)} />
+                </Modal>,
+                document.body,
+            )}
         </>
     );
 };

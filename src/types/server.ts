@@ -1,6 +1,6 @@
 /** Types shared by the app and the Netlify Functions. */
 import type { AssetSize } from '../utils/assets';
-import type { AlbumSettings, PoolImage, Spread } from './index';
+import type { AlbumSettings, PoolImage, Spread, VideoRef } from './index';
 
 /** Answer of `GET /.netlify/functions/account`. */
 export interface AccountInfo {
@@ -122,6 +122,26 @@ export interface GoogleImportedPhoto {
     height: number;
     /** When it was taken, in ms since 1970. */
     createdAt?: number;
+    /** If the photo is the still of a video. The server may still be copying the video. */
+    video?: VideoRef;
+}
+
+/** Largest video the server keeps. Of larger ones, only the still is imported. */
+export const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+
+/** Body of `POST /.netlify/functions/video-urls`. */
+export interface VideoUrlsRequest {
+    /** `VideoRef.id` */
+    id: string;
+}
+
+/** The URLs work for an hour. */
+export interface VideoUrlsAnswer {
+    /** `missing`: the video is not there and will not come, unless it is picked again. */
+    status: 'copying' | 'ready' | 'missing';
+    /** Small version, for finding a frame. It comes first, but Google does not make one of every video. */
+    smallUrl: string | null;
+    fullUrl: string | null;
 }
 
 /** A photo that the user has picked, before the server has imported it. */
@@ -137,6 +157,8 @@ export interface GooglePickedPhoto {
     height?: number;
     /** In ms since 1970. */
     createdAt?: number;
+    /** If it is a video. */
+    video?: VideoRef;
 }
 
 /** Body of `POST /.netlify/functions/google-picked`. */

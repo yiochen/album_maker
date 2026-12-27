@@ -11,6 +11,7 @@ Manages integration with external image providers (e.g., Google Photos, local fi
   - `uploaded`: lists assets the user uploaded from IndexedDB.
   - `google-photos`: remote provider via Google Photos API. For synced albums the server imports them (`src/services/sync/googleImport.ts`). Otherwise a worker downloads the originals and stores them as assets; each photo is reported once it is fully saved.
 
+- **Videos**: only Google Photos has them. They become stills. With the server, other frames can be chosen later (`src/services/sync/AGENTS.md`).
 - **Photos that changed at their source**: importing a photo again under the same `sourceImageId` but with another `assetId` replaces it in the image pool, and `src/services/photoUpdate.ts` replaces it on the pages in one undo step. For imports on the server, the server does the same (`src/utils/importedPhotos.ts`). The app can't look for changes by itself: Google only shows apps the photos that are picked, when they are picked.
 
 ## Rules of Engagement

@@ -2,6 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { GoogleImportAnswer, GoogleImportedPhoto, PickerSession } from '../../src/types/server'
 import { parseDurationMs } from '../../src/utils/duration'
+import type { VideoRef } from '../../src/types'
 import type { PickedPhoto } from './google'
 import type { Job, JobContext } from './jobRuns'
 
@@ -22,6 +23,7 @@ export interface ImportItem {
   filename: string
   status: 'pending' | 'done' | 'failed'
   attempts: number
+  video: VideoRef | null
 }
 
 const JOB_COLUMNS = 'id, session_id, album_id, status, run_id, updated_at, picked_at, picking_ends_at, is_in_album'
@@ -72,7 +74,7 @@ export async function deleteJob({ admin }: JobContext, jobId: string): Promise<v
 export async function readProgress({ admin }: JobContext, job: ImportJob): Promise<GoogleImportAnswer> {
   if (job.status === 'running' && !job.picked_at) return { status: 'picking' }
   const { data } = await admin.from('import_items')
-    .select('id, filename, taken_at, status, asset_id, mime_type, width, height')
+    .select('id, filename, taken_at, status, asset_id, mime_type, width, height, video')
     .eq('job_id', job.id).order('position').throwOnError()
   return {
     status: job.status === 'running' ? 'running' : 'done',
@@ -86,6 +88,7 @@ export async function readProgress({ admin }: JobContext, job: ImportJob): Promi
       width: item.width,
       height: item.height,
       ...(item.taken_at && { createdAt: Date.parse(item.taken_at) }),
+      ...(item.video && { video: item.video }),
     })),
     failedFilenames: data.filter(({ status }) => status === 'failed').map(({ filename }) => filename),
   }
@@ -100,19 +103,26 @@ export async function readImportedPhotos(context: JobContext, job: ImportJob): P
 export async function addItems({ admin }: JobContext, jobId: string, photos: PickedPhoto[]): Promise<void> {
   if (photos.length === 0) return
   await admin.from('import_items').upsert(
-    photos.map(({ id, filename, takenAt }, position) => ({ job_id: jobId, id, position, filename, taken_at: takenAt })),
+    photos.map(({ id, filename, takenAt, video }, position) => ({ job_id: jobId, id, position, filename, taken_at: takenAt, video: video ?? null })),
     { onConflict: 'job_id,id', ignoreDuplicates: true },
   ).throwOnError()
 }
 
 export async function readPendingItems({ admin }: JobContext, jobId: string): Promise<ImportItem[]> {
-  const { data } = await admin.from('import_items').select('id, filename, status, attempts')
+  const { data } = await admin.from('import_items').select('id, filename, status, attempts, video')
     .eq('job_id', jobId).eq('status', 'pending').order('attempts').order('position').throwOnError()
   return data as ImportItem[]
 }
 
 export async function updateItem({ admin }: JobContext, jobId: string, itemId: string, values: object): Promise<void> {
   await admin.from('import_items').update(values).eq('job_id', jobId).eq('id', itemId).throwOnError()
+}
+
+/** The videos of an import whose stills are stored, by their ID at Google. */
+export async function readImportedVideos({ admin }: JobContext, jobId: string): Promise<{ id: string; videoId: string }[]> {
+  const { data } = await admin.from('import_items').select('id, video')
+    .eq('job_id', jobId).eq('status', 'done').not('video', 'is', null).order('position').throwOnError()
+  return (data as { id: string; video: VideoRef }[]).map(({ id, video }) => ({ id, videoId: video.id }))
 }
 
 /** Gives up everything that is left. */

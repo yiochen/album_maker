@@ -1,12 +1,13 @@
 import React from 'react';
 import { ColorPaletteIcon } from '../../components/icons/ColorPaletteIcon';
+import { FilmIcon } from '../../components/icons/FilmIcon';
 import { TrashIcon } from '../../components/icons/TrashIcon';
 import { isTextElement, type AlbumSettings, type PageElement } from '../../types';
 import { CropIcon, DuplicateIcon, EditIcon, ReplaceIcon } from '../components/icons';
 import { isPhoto } from './elementEdits';
 import { isLowResPhoto } from './photoQuality';
 
-export type ElementAction = 'crop' | 'replace' | 'style' | 'remove' | 'edit' | 'duplicate' | 'delete';
+export type ElementAction = 'crop' | 'frame' | 'replace' | 'style' | 'remove' | 'edit' | 'duplicate' | 'delete';
 
 interface ContextPillProps {
     element: PageElement;
@@ -34,9 +35,10 @@ export const ContextPill: React.FC<ContextPillProps> = ({ element, settings, onA
             <div className="m-pill-actions">
                 {isPhoto(element) && (
                     <>
+                        {element.content.video && button('frame', 'Frame', <FilmIcon width="18" height="18" />)}
                         {button('crop', 'Crop', <CropIcon />)}
                         {button('replace', 'Replace', <ReplaceIcon />)}
-                        {button('style', 'Style', <ColorPaletteIcon width="18" height="18" />)}
+                        {button('style', 'Style', <ColorPaletteIcon width="18" height="18" />, !!element.content.video)}
                         {button('remove', 'Remove photo', trash, true)}
                     </>
                 )}

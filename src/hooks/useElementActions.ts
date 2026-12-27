@@ -76,6 +76,7 @@ export const useElementActions = () => {
                             takenOn: getTakenOn(image),
                             sourceId: image.sourceId,
                             sourceImageId: image.sourceImageId,
+                            video: image.video,
                             contentTransform: {
                                 zoom: 1,
                                 panX: 0.5,
@@ -129,6 +130,7 @@ export const useElementActions = () => {
                     takenOn: getTakenOn(image),
                     sourceId: image.sourceId,
                     sourceImageId: image.sourceImageId,
+                    video: image.video,
                     contentTransform: {
                         zoom: 1,
                         panX: 0.5,

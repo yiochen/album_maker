@@ -6,7 +6,7 @@ import { calculateThumbnailSize, THUMBNAIL_MAX_DIMENSION } from './assetSizes';
 
 export const GOOGLE_PHOTOS_SOURCE_ID = 'google-photos';
 
-export type PhotoVersion = Pick<PoolImage, 'sourceId' | 'sourceImageId' | 'assetId' | 'width' | 'height'>;
+export type PhotoVersion = Pick<PoolImage, 'sourceId' | 'sourceImageId' | 'assetId' | 'width' | 'height' | 'video'>;
 
 /** The same for all versions of a photo. */
 export const photoKey = ({ sourceId, sourceImageId }: Pick<PoolImage, 'sourceId' | 'sourceImageId'>): string => `${sourceId}/${sourceImageId}`;
@@ -34,8 +34,9 @@ export function findNewImages<T extends PhotoVersion>(pool: PoolImage[], photos:
     return photos.filter((photo) => assetIds.get(photoKey(photo)) !== photo.assetId);
 }
 
-const toVersion = (content: ImageContent, { assetId, width, height }: AssetReplacement): ImageContent => ({
+const toVersion = (content: ImageContent, { assetId, width, height, video }: AssetReplacement): ImageContent => ({
     ...content,
+    ...(video && { video }),
     assetId,
     originalWidth: width,
     originalHeight: height,
@@ -49,14 +50,17 @@ export interface PlacedPhotoUpdate {
     photoCount: number;
 }
 
-/** Finds photos on the pages that are there in another version. Frames keep their size, crop and rotation. */
+/**
+ * Finds photos on the pages that are there in another version. Frames keep their size, crop and rotation.
+ * Leaves alone pictures whose frame was chosen from a video: the photo is only the still.
+ */
 export function updatePlaced(spreads: Spread[], photos: PhotoVersion[]): PlacedPhotoUpdate {
     const latest = new Map(photos.map((photo) => [photoKey(photo), photo]));
     const newElements = new Map<string, PageElement>();
     const oldElements = new Map<string, PageElement>();
     const changedKeys = new Set<string>();
     for (const element of spreads.flatMap(({ elements }) => elements)) {
-        if (!isImageElement(element) || element.content.isPlaceholder) continue;
+        if (!isImageElement(element) || element.content.isPlaceholder || element.content.video?.time !== undefined) continue;
         const photo = latest.get(photoKey(element.content));
         if (!photo || photo.assetId === element.content.assetId) continue;
         oldElements.set(element.id, element);
@@ -67,7 +71,7 @@ export function updatePlaced(spreads: Spread[], photos: PhotoVersion[]): PlacedP
 }
 
 /** What takes the place of an Asset ID. */
-export type AssetReplacement = Pick<PoolImage, 'assetId' | 'width' | 'height'>;
+export type AssetReplacement = Pick<PoolImage, 'assetId' | 'width' | 'height' | 'video'>;
 
 /** Puts originals in the place of their pending versions. Nothing looks different, so page thumbnails stay valid. */
 export function replaceAssets(album: Album, replacements: ReadonlyMap<string, AssetReplacement>): Album {

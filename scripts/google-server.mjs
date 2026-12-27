@@ -82,7 +82,7 @@ async function answer(request, url, body) {
     const end = start + PAGE_SIZE;
     return [200, {
       mediaItems: session.itemIds.slice(start, end).map((id) => ({
-        id, createTime: '2026-07-01T10:00:00Z', mediaFile: { baseUrl: `${origin}/media/${id}`, filename: photos.get(id).filename, mimeType: photos.get(id).mimeType },
+        id, createTime: '2026-07-01T10:00:00Z', mediaFile: { baseUrl: `${origin}/media/${id}`, filename: photos.get(id).filename, mimeType: photos.get(id).mimeType, mediaFileMetadata: photos.get(id).metadata },
       })),
       ...(end < session.itemIds.length && { nextPageToken: String(end) }),
     }];
@@ -102,6 +102,16 @@ async function answer(request, url, body) {
     photo.smallDownloads += 1;
     const status = photo.smallStatus ?? photo.status ?? 200;
     return [status, status === 200 ? photo.data : {}, photo.mimeType];
+  }
+  // A video in both versions, and Google's still of it.
+  const [, id, version] = /^\/media\/(.+)=(dv|m18|w\d+-h\d+-no)$/.exec(path) ?? [];
+  const video = photos.get(id);
+  if (video) {
+    if (version.startsWith('w')) return [200, Buffer.from(video.still, 'base64'), 'image/png'];
+    if (version === 'm18') return video.small ? [200, Buffer.from(video.small, 'base64'), video.mimeType] : [404, {}];
+    video.downloads += 1;
+    await new Promise((resolve) => setTimeout(resolve, video.delayMs ?? 0));
+    return video.status ? [video.status, {}] : [200, video.data, video.mimeType];
   }
   return [404, {}];
 }

@@ -1,6 +1,8 @@
 /** Calls to Google: OAuth tokens, which are kept encrypted in the database, and the Photos Picker API. */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { VideoRef } from '../../src/types'
 import type { GooglePhotosAccess, PickerSession } from '../../src/types/server'
+import { toVideoId } from './videoId'
 import { decryptToken, encryptToken, isTokenKeyValid } from './tokenCrypto'
 
 const SCOPE = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly'
@@ -181,6 +183,8 @@ export interface PickedPhoto {
   takenAt: string | null
   width?: number
   height?: number
+  /** If it is a video. */
+  video?: VideoRef
 }
 
 async function callPicker<T>(token: string, path: string, init: RequestInit = {}, retries?: number): Promise<T> {
@@ -206,10 +210,10 @@ export async function deletePickerSession(token: string, sessionId: string): Pro
 interface PickedMediaItem {
   id?: string
   createTime?: string
-  mediaFile?: { baseUrl?: string; filename?: string; mimeType?: string; mediaFileMetadata?: { width?: number; height?: number } }
+  mediaFile?: { baseUrl?: string; filename?: string; mimeType?: string; mediaFileMetadata?: { width?: number; height?: number; videoMetadata?: { fps?: number } } }
 }
 
-/** The photos that were picked in a session. Leaves out videos. */
+/** The photos and videos that were picked in a session. */
 export async function listPickedPhotos(token: string, sessionId: string): Promise<PickedPhoto[]> {
   const photos: PickedPhoto[] = []
   let pageToken: string | undefined
@@ -217,7 +221,10 @@ export async function listPickedPhotos(token: string, sessionId: string): Promis
     const query = new URLSearchParams({ sessionId, pageSize: '100', ...(pageToken && { pageToken }) })
     const page = await callPicker<{ mediaItems?: PickedMediaItem[]; nextPageToken?: string }>(token, `mediaItems?${query}`, {}, 4)
     for (const { id, createTime, mediaFile } of page.mediaItems ?? []) {
-      if (!id || !mediaFile?.baseUrl || !mediaFile.mimeType?.startsWith('image/')) continue
+      if (!id || !mediaFile?.baseUrl || !mediaFile.mimeType) continue
+      const isVideo = mediaFile.mimeType.startsWith('video/')
+      if (!isVideo && !mediaFile.mimeType.startsWith('image/')) continue
+      const { width, height, videoMetadata } = mediaFile.mediaFileMetadata ?? {}
       const isTimeValid = createTime !== undefined && !Number.isNaN(Date.parse(createTime))
       photos.push({
         id,
@@ -225,8 +232,9 @@ export async function listPickedPhotos(token: string, sessionId: string): Promis
         mimeType: mediaFile.mimeType,
         baseUrl: mediaFile.baseUrl,
         takenAt: isTimeValid ? createTime : null,
-        width: mediaFile.mediaFileMetadata?.width,
-        height: mediaFile.mediaFileMetadata?.height,
+        width,
+        height,
+        ...(isVideo && { video: { id: toVideoId(id), ...(videoMetadata?.fps && { fps: videoMetadata.fps }) } }),
       })
     }
     pageToken = page.nextPageToken
@@ -242,9 +250,15 @@ export function isGoogleAddress(address: string): boolean {
   return protocol === 'https:' && hostname.endsWith('.googleusercontent.com')
 }
 
-export async function downloadPhoto(token: string, baseUrl: string, maxBytes: number): Promise<Buffer> {
-  // `=d` is the original file.
-  const url = `${baseUrl}=d`
+/** Google makes pictures as large as they are asked for, but not larger than the video. */
+const MAX_STILL_DIMENSION = 4096
+
+/** The original of a photo, or Google's still of a video. */
+export async function downloadPhoto(
+  token: string, { baseUrl, video, width = MAX_STILL_DIMENSION, height = MAX_STILL_DIMENSION }: PickedPhoto, maxBytes: number,
+): Promise<Buffer> {
+  // `=d` is the original file, and `no` leaves out the play button.
+  const url = video ? `${baseUrl}=w${width}-h${height}-no` : `${baseUrl}=d`
   if (!isGoogleAddress(url)) throw new GoogleRefusedError('The photo is not at Google', 400)
   const response = await fetchFromGoogle(url, { headers: { Authorization: `Bearer ${token}` } }, 4)
   if (!response.ok) throw new GoogleRefusedError(`Google answered ${response.status} to the download`, response.status)
@@ -255,4 +269,20 @@ export async function downloadPhoto(token: string, baseUrl: string, maxBytes: nu
   const original = Buffer.from(await response.arrayBuffer())
   if (original.length > maxBytes) throw new GoogleRefusedError('The photo is too large', 413)
   return original
+}
+
+/**
+ * Opens a video for reading. `dv` is the full version. Google does not document `m18`, a small version
+ * with 360 lines, so there may be none.
+ */
+export async function openVideo(token: string, baseUrl: string, version: 'dv' | 'm18'): Promise<{ mimeType: string; bytes: number; body: AsyncIterable<Uint8Array> }> {
+  const url = `${baseUrl}=${version}`
+  if (!isGoogleAddress(url)) throw new GoogleRefusedError('The video is not at Google', 400)
+  const response = await fetchFromGoogle(url, { headers: { Authorization: `Bearer ${token}` } }, 4)
+  const mimeType = response.headers.get('Content-Type') ?? ''
+  if (!response.ok || !response.body || !mimeType.startsWith('video/')) {
+    await response.body?.cancel()
+    throw new GoogleRefusedError(`Google answered ${response.status} with ${mimeType || 'nothing'} instead of a video`, response.status)
+  }
+  return { mimeType, bytes: Number(response.headers.get('Content-Length')), body: response.body as unknown as AsyncIterable<Uint8Array> }
 }

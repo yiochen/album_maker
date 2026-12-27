@@ -3,6 +3,8 @@ export interface GooglePhotosImportItem {
     filename: string;
     mimeType: string;
     baseUrl: string;
+    /** Of a video, only the still is imported. */
+    isVideo?: boolean;
     width?: number;
     height?: number;
     createdAt?: number;

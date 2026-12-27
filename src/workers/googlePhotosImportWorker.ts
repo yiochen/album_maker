@@ -31,6 +31,9 @@ const fetchBlob = async (
     return new Blob([blob], { type: expectedMimeType });
 };
 
+/** Google makes stills as large as they are asked for, but not larger than the video. */
+const MAX_STILL_DIMENSION = 4096;
+
 const importItem = async (
     item: GooglePhotosImportItem,
     request: GooglePhotosImportWorkerRequest,
@@ -49,12 +52,16 @@ const importItem = async (
     );
 
     // The Asset ID comes from the original's bytes, so the original has to be fetched first.
-    const original = await fetchBlob(`${item.baseUrl}=d`, request.accessToken, item.mimeType);
+    // `no` leaves out the play button of a video.
+    const suffix = item.isVideo ? '-no' : '';
+    const originalSize = item.isVideo ? `w${item.width ?? MAX_STILL_DIMENSION}-h${item.height ?? MAX_STILL_DIMENSION}${suffix}` : 'd';
+    const original = await fetchBlob(`${item.baseUrl}=${originalSize}`, request.accessToken, item.mimeType);
     const assetId = await computeAssetId(original);
+    const mimeType = item.isVideo ? original.type : item.mimeType;
 
     if (!await assetDB.get(assetId)) {
         const [preview, thumb] = await Promise.all([previewSize, thumbnailSize].map((size) => fetchBlob(
-            `${item.baseUrl}=w${size.width}-h${size.height}`,
+            `${item.baseUrl}=w${size.width}-h${size.height}${suffix}`,
             request.accessToken,
             item.mimeType,
         )));
@@ -64,7 +71,7 @@ const importItem = async (
             preview,
             thumb,
             filename: item.filename,
-            mimeType: item.mimeType,
+            mimeType,
             width: item.width,
             height: item.height,
             sourceId: 'google-photos',
@@ -77,7 +84,7 @@ const importItem = async (
         assetId,
         sourceImageId: item.sourceImageId,
         filename: item.filename,
-        mimeType: item.mimeType,
+        mimeType,
         width: item.width,
         height: item.height,
         createdAt: item.createdAt,

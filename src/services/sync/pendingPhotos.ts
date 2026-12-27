@@ -48,14 +48,16 @@ export async function addPendingPhoto(ownerId: string, sessionId: string, picked
     bitmap.close();
     const thumb = await canvas.convertToBlob({ type: preview.type, quality: THUMBNAIL_QUALITY });
 
-    const { id: sourceImageId, filename, mimeType, createdAt } = picked;
+    const { id: sourceImageId, filename, createdAt, video } = picked;
+    // Of a video, this is the still.
+    const mimeType = video ? preview.type : picked.mimeType;
     const id = newPendingAssetId();
     await assetDB.addIfAbsent({
         id, preview, thumb, filename, mimeType, width, height, sourceId: GOOGLE_PHOTOS_SOURCE_ID, sourceImageId,
         createdAt: createdAt ?? Date.now(),
         pending: { ownerId, sessionId, addedAt: Date.now() },
     });
-    return toPoolImage({ sourceImageId, assetId: id, filename, mimeType, width, height, ...(createdAt !== undefined && { createdAt }) });
+    return toPoolImage({ sourceImageId, assetId: id, filename, mimeType, width, height, ...(createdAt !== undefined && { createdAt }), ...(video && { video }) });
 }
 
 /** Pending photos of an import whose originals have not arrived. */

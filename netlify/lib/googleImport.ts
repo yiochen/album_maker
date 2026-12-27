@@ -1,18 +1,20 @@
 /**
  * The work of `google-import-background`: waits until the user has picked photos, gets them from Google,
- * stores them as assets, and adds them to the album.
+ * stores them as assets, and adds them to the album. Of videos, it stores the still, and leaves the video to
+ * `google-video-background`.
  */
 import { createHash } from 'node:crypto'
 import { MAX_ASSET_BYTES } from '../../src/types/server'
 import { parseDurationMs } from '../../src/utils/duration'
 import { addPhotosToAlbum } from './albumImport'
-import { noteAsset, storeDerivatives, sumDerivatives, touchAsset, type AssetContext } from './assets'
+import { noteAsset, startBackground, storeDerivatives, sumDerivatives, touchAsset, type AssetContext } from './assets'
 import { makeDerivatives, type Derivatives } from './derivatives'
-import { deletePickerSession, downloadPhoto, getGoogleToken, GoogleRefusedError, listPickedPhotos, NotConnectedError, readPickerSession } from './google'
+import { deletePickerSession, downloadPhoto, getGoogleToken, GoogleRefusedError, listPickedPhotos, NotConnectedError, readPickerSession, type PickedPhoto } from './google'
 import {
   addItems, deleteJob, failPendingItems, noteInAlbum, notePicked, readImportedPhotos, readPendingItems, updateItem, type ImportItem, type ImportJob,
 } from './importJobs'
 import { claimJob, type JobRun } from './jobRuns'
+import { findStill, hasVideosToCopy, noteVideo } from './videos'
 
 /** Netlify stops background functions after 15 minutes. No new photo is started after this time. */
 const RUN_MS = 10 * 60_000
@@ -23,7 +25,7 @@ const PICKING_CHECK_MS = 5000
 /** The photo can't be imported, however often it is tried. */
 class UnusablePhotoError extends Error {}
 
-interface StoredPhoto {
+export interface StoredPhoto {
   assetId: string
   mimeType: string
   width: number
@@ -65,16 +67,18 @@ async function storePhoto(context: AssetContext, sourceImageId: string, original
   return { assetId, mimeType, width, height }
 }
 
-async function importItem(context: AssetContext, job: ImportJob, item: ImportItem, baseUrl: string | undefined): Promise<void> {
+async function importItem(context: AssetContext, job: ImportJob, item: ImportItem, photo: PickedPhoto | undefined): Promise<void> {
   const attempts = item.attempts + 1
-  if (!baseUrl || attempts > MAX_ATTEMPTS) {
+  if (!photo || attempts > MAX_ATTEMPTS) {
     await updateItem(context, job.id, item.id, { status: 'failed' })
     return
   }
   await updateItem(context, job.id, item.id, { attempts })
   try {
     const token = await getGoogleToken(context.admin, context.user.id)
-    const { assetId, mimeType, width, height } = await storePhoto(context, item.id, await downloadPhoto(token, baseUrl, MAX_ASSET_BYTES))
+    const { assetId, mimeType, width, height } = (item.video && await findStill(context, item.id))
+      ?? await storePhoto(context, item.id, await downloadPhoto(token, photo, MAX_ASSET_BYTES))
+    if (item.video) await noteVideo(context, item.video.id, { sourceImageId: item.id, width, height })
     await updateItem(context, job.id, item.id, { status: 'done', asset_id: assetId, mime_type: mimeType, width, height })
   } catch (error) {
     if (error instanceof NotConnectedError) throw error
@@ -117,7 +121,7 @@ async function importPhotos(context: AssetContext, { job, isLost }: JobRun<Impor
   // Asked for in each run, because the addresses only work for an hour.
   const photos = await listPickedPhotos(await getGoogleToken(context.admin, context.user.id), job.session_id)
   await addItems(context, job.id, photos)
-  const baseUrls = new Map(photos.map(({ id, baseUrl }) => [id, baseUrl]))
+  const picked = new Map(photos.map((photo) => [photo.id, photo]))
 
   for (;;) {
     const queue = await readPendingItems(context, job.id)
@@ -125,7 +129,7 @@ async function importPhotos(context: AssetContext, { job, isLost }: JobRun<Impor
     const work = async () => {
       while (queue.length > 0 && Date.now() < deadline && !isLost()) {
         const item = queue.shift()!
-        await importItem(context, job, item, baseUrls.get(item.id))
+        await importItem(context, job, item, picked.get(item.id))
       }
     }
     const results = await Promise.allSettled(Array.from({ length: PARALLEL_PHOTOS }, work))
@@ -138,6 +142,13 @@ async function importPhotos(context: AssetContext, { job, isLost }: JobRun<Impor
 async function addToAlbum(context: AssetContext, job: ImportJob): Promise<void> {
   if (!job.album_id) return
   if (await addPhotosToAlbum(context, job.album_id, await readImportedPhotos(context, job))) await noteInAlbum(context, job.id)
+}
+
+export async function endPickerSession(context: AssetContext, sessionId: string): Promise<void> {
+  await getGoogleToken(context.admin, context.user.id)
+    .then((token) => deletePickerSession(token, sessionId))
+    // It runs out by itself.
+    .catch((error) => console.warn('The picker session was not deleted:', error))
 }
 
 /** Works on a job until it is done or time is up. Does nothing if another run is on it. */
@@ -157,10 +168,9 @@ export async function runImport(context: AssetContext, jobId: string): Promise<'
     if (run.isLost()) return 'over'
     if (isDone) {
       await addToAlbum(context, run.job)
-      await getGoogleToken(context.admin, context.user.id)
-        .then((token) => deletePickerSession(token, run.job.session_id))
-        // It runs out by itself.
-        .catch((error) => console.warn('The picker session was not deleted:', error))
+      // Copying videos takes long, and only choosing frames needs them. It ends the session as well.
+      if (await hasVideosToCopy(context, jobId)) await startBackground(context.request, 'google-video-background', { jobId })
+      else await endPickerSession(context, run.job.session_id)
     }
     await run.end(isDone ? 'done' : 'running')
     return isDone ? 'over' : 'unfinished'
