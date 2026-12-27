@@ -11,7 +11,8 @@ export interface PhotoTags {
     filter: TagFilter;
     /** The photos that the tags leave, in the order that the user chose. */
     visible: PoolImage[];
-    hiddenCount: number;
+    /** With the hidden ones. */
+    totalCount: number;
     toggle: (id: string) => void;
     /** Hides everything without this tag. Again: shows it again. */
     toggleOnly: (id: string) => void;
@@ -39,7 +40,7 @@ export function usePhotoTags(): PhotoTags {
         tags,
         filter,
         visible,
-        hiddenCount: pool.length - visible.length,
+        totalCount: pool.length,
         toggle: (id) => {
             if (id === onlyId) setFilter({ hiddenIds, onlyId: null });
             else setFilter({ onlyId, hiddenIds: hiddenIds.includes(id) ? without(id) : [...hiddenIds, id] });

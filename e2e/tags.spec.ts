@@ -20,11 +20,11 @@ test('switching off "Used" hides used photos', async ({ appPage: page }) => {
   await expect(page.getByTestId('tag-chip')).toHaveText(['Used']);
   await chip(page, 'Used').click();
   await expect(photos(page)).toHaveCount(count);
-  await expect(page.getByTestId('tag-hidden')).toHaveCount(0);
+  await expect(page.getByTestId('photo-count')).toHaveText(`Showing all ${count}`);
 
   await dragFirstPoolImageToCanvas(page);
   await expect(photos(page)).toHaveCount(count - 1);
-  await expect(page.getByTestId('tag-hidden')).toContainText('1 hidden');
+  await expect(page.getByTestId('photo-count')).toContainText(`Showing ${count - 1} of ${count}`);
   await page.keyboard.press('ControlOrMeta+z');
   await expect(photos(page)).toHaveCount(count);
   await page.keyboard.press('ControlOrMeta+Shift+z');
@@ -49,7 +49,7 @@ test('tags are made, put on photos, and filter them', async ({ appPage: page }) 
   await expect(photos(page)).toHaveCount(count - 2);
   await chip(page, 'Grandma').click();
   await expect(photos(page)).toHaveCount(count - 3);
-  await expect(page.getByTestId('tag-hidden')).toContainText('3 hidden');
+  await expect(page.getByTestId('photo-count')).toContainText(`Showing ${count - 3} of ${count}`);
 
   await page.getByTestId('tag-show-all').click();
   await chip(page, 'Grandma').dblclick();
