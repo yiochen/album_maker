@@ -122,7 +122,7 @@ test.describe('Mobile Google Photos', () => {
       await page.evaluate(({ base, order }) => {
         window.pickedItems = order.map((day) => ({
           id: `id-${day}`,
-          createTime: `2026-07-0${day}T12:00:00Z`,
+          createTime: `2026-07-0${day}T12:00:00.123Z`,
           mediaFile: {
             baseUrl: `${base}/photo-${day}`, filename: `day-${day}.png`, mimeType: 'image/png', mediaFileMetadata: { width: '40', height: '30' },
           },
