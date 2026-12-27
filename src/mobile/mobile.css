@@ -991,12 +991,14 @@ html.mobile-layout body {
   font-size: 14px;
 }
 
-.m-app .tag-hidden {
+.m-app .photo-count {
   font-size: 13px;
 }
 
-.m-app .tag-filter .tag-hidden button {
+.m-app .tag-filter .photo-count button {
   min-height: 44px;
+  /* Easy to tap without making the line higher, so the photos stay in place. */
+  margin: -8px 0;
 }
 
 .m-error {

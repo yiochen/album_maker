@@ -1788,13 +1788,16 @@ body {
   cursor: pointer;
 }
 
-.tag-hidden {
-  margin: 6px 0 0;
+.photo-count {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  margin: 4px 0 0;
   font-size: 12px;
   color: var(--color-text-secondary);
 }
 
-.tag-filter .tag-hidden button {
+.tag-filter .photo-count button {
   min-height: 28px;
   padding: 0 8px;
   border: none;

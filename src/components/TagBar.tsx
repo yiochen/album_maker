@@ -49,7 +49,8 @@ interface TagBarProps {
 
 /** Switches tags on and off above a list of photos and chooses their order, on desktop and phones. */
 export const TagBar: React.FC<TagBarProps> = ({ photoTags, selectedCount, onEdit, action }) => {
-    const { tags, filter: { hiddenIds, onlyId }, hiddenCount, toggle, toggleOnly, showAll } = photoTags;
+    const { tags, filter: { hiddenIds, onlyId }, visible, totalCount, toggle, toggleOnly, showAll } = photoTags;
+    const isFiltered = visible.length < totalCount;
     const { order, setOrder } = usePhotoOrderStore();
     return (
         <div className="tag-filter">
@@ -82,12 +83,10 @@ export const TagBar: React.FC<TagBarProps> = ({ photoTags, selectedCount, onEdit
                 </select>
                 {action}
             </div>
-            {hiddenCount > 0 && (
-                <p className="tag-hidden" role="status" data-testid="tag-hidden">
-                    {hiddenCount} hidden
-                    <button type="button" onClick={showAll} data-testid="tag-show-all">Show all</button>
-                </p>
-            )}
+            <p className="photo-count" role="status" data-testid="photo-count">
+                {isFiltered ? `Showing ${visible.length} of ${totalCount}` : `Showing all ${totalCount}`}
+                {isFiltered && <button type="button" onClick={showAll} data-testid="tag-show-all">Show all</button>}
+            </p>
         </div>
     );
 };
