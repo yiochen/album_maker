@@ -243,6 +243,7 @@ test('on a phone, one page shows several moments of a video', async ({ user, ope
   await page.reload();
   await createAlbum(page, 'Phone');
   await page.getByTestId('mobile-start-from-photos').tap();
+  await page.getByTestId('mobile-choose-source').tap();
   await page.getByTestId('mobile-import-google-photos').tap();
   const sessionId = await openPicker(page, () => page.getByTestId('mobile-choose-photos').tap());
   await pick(sessionId, [await createClip(), item('photo.png', await createPng(600, 400))]);

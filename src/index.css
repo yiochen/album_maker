@@ -1769,6 +1769,25 @@ body {
   color: var(--color-text-primary);
 }
 
+.photo-order-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.photo-order {
+  min-height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .tag-hidden {
   margin: 6px 0 0;
   font-size: 12px;
@@ -3693,6 +3712,19 @@ body {
 }
 
 /* Uploading albums from before signing in */
+/* Asks before photos are added without an account */
+.sign-in-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.sign-in-prompt .btn {
+  min-height: 44px;
+}
+
 .local-upload {
   display: flex;
   flex-direction: column;

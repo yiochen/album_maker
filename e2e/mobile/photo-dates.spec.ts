@@ -12,6 +12,7 @@ test('dates on photos can be turned on, and stay on', async ({ mobilePage: page 
   const buffer = await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#3a6ea5' } })
     .withExif({ IFD2: { DateTimeOriginal: '2026:07:04 23:30:00' } }).jpeg().toBuffer();
   await page.getByTestId('mobile-start-from-photos').tap();
+  await page.getByTestId('mobile-choose-source').tap();
   await page.getByTestId('mobile-file-input').setInputFiles([{ name: 'lake.jpg', mimeType: 'image/jpeg', buffer }]);
   await page.getByTestId('mobile-photo').first().tap();
   await page.getByTestId('mobile-make-page').tap();

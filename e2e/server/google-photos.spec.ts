@@ -406,6 +406,7 @@ test('a phone imports on the server', async ({ user, openDevice }) => {
   await page.reload();
   await createAlbum(page, 'Phone');
   await page.getByTestId('mobile-start-from-photos').tap();
+  await page.getByTestId('mobile-choose-source').tap();
   await page.getByTestId('mobile-import-google-photos').tap();
   const sessionId = await openPicker(page, () => page.getByTestId('mobile-choose-photos').tap());
   await pick(sessionId, [item('a.png', await createPng(600, 400), { delayMs: 3000 })]);
@@ -596,3 +597,51 @@ test('this device does not export small versions as if they were originals', asy
   });
   expect(message).toContain('still arriving from Google Photos');
 });
+
+for (const isPhone of [false, true]) {
+  test(`without an account, adding photos first offers to sign in ${isPhone ? 'on a phone' : 'on a computer'}`, async ({ openDevice }) => {
+    const { page } = await openDevice(null, isPhone ? phone : {});
+    await page.route('**/auth/v1/authorize**', (route) => route.fulfill({ body: 'Google' }));
+    await createAlbum(page, 'Trip');
+    const openSources = async () => {
+      if (!isPhone) return openImagePool(page);
+      await page.getByTestId('mobile-start-from-photos').tap();
+      await page.getByTestId('mobile-choose-source').tap();
+    };
+    const upload = async () => {
+      if (isPhone) return page.getByTestId('mobile-upload').tap();
+      await page.getByTestId('source-selector').selectOption('uploaded');
+      return importButton(page).click();
+    };
+    const prompt = page.getByTestId('sign-in-prompt');
+    await openSources();
+    await upload();
+    await expect(prompt).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('sign-in-prompt.png'), animations: 'disabled' });
+
+    // Closing it decides nothing.
+    await page.getByTestId('modal-close').click();
+    await expect(prompt).toHaveCount(0);
+    await upload();
+    await page.getByTestId('sign-in-prompt-sign-in').click();
+    await page.waitForURL('**/auth/v1/authorize**');
+
+    await page.goto('/');
+    await expect(page.getByTestId('album-name-input')).toHaveValue('Trip');
+    await openSources();
+    await upload();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByTestId('sign-in-prompt-continue').click();
+    await chooser;
+    await expect(prompt).toHaveCount(0);
+
+    // It is not asked again on this device.
+    await page.goto('/');
+    await expect(page.getByTestId('album-name-input')).toHaveValue('Trip');
+    await openSources();
+    const nextChooser = page.waitForEvent('filechooser');
+    await upload();
+    await nextChooser;
+    await expect(prompt).toHaveCount(0);
+  });
+}

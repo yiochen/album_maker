@@ -20,7 +20,8 @@ export const PHOTO_DATE_FACE = resolveFontFace(DATE_STYLE);
 const IMPORT_TIMES_FROM = Date.UTC(2026, 0, 28);
 const isImportTime = (time: number) => time % 1000 !== 0 && time >= IMPORT_TIMES_FROM;
 
-function getTakenAt({ sourceId, sourceImageId, createdAt }: PoolImage): number | undefined {
+/** When a photo was taken, or undefined if that is not known. */
+export function getTakenAt({ sourceId, sourceImageId, createdAt }: PoolImage): number | undefined {
     if (sourceId === GOOGLE_PHOTOS_SOURCE_ID) return createdAt === undefined || isImportTime(createdAt) ? undefined : createdAt;
     // `createdAt` of uploads can be the time of the upload. Only the camera's date is in the ID.
     const cameraTime = sourceId === 'uploaded' ? /^(-?\d+)\//.exec(sourceImageId)?.[1] : undefined;

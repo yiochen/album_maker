@@ -34,6 +34,9 @@ const fetchBlob = async (
 /** Google makes stills as large as they are asked for, but not larger than the video. */
 const MAX_STILL_DIMENSION = 4096;
 
+/** Each one downloads an original, which is held in memory. */
+const PARALLEL_PHOTOS = 5;
+
 const importItem = async (
     item: GooglePhotosImportItem,
     request: GooglePhotosImportWorkerRequest,
@@ -96,11 +99,16 @@ const importItem = async (
 self.onmessage = async (event: MessageEvent<GooglePhotosImportWorkerRequest>) => {
     try {
         const imported: GooglePhotosImportedAsset[] = [];
-        for (const item of event.data.items) {
-            const asset = await importItem(item, event.data);
-            imported.push(asset);
-            self.postMessage({ event: 'progress', asset } satisfies GooglePhotosImportWorkerResponse);
-        }
+        // Oldest first, like the list they appear in.
+        const queue = [...event.data.items].sort((a, b) => (a.createdAt ?? Number.MAX_VALUE) - (b.createdAt ?? Number.MAX_VALUE));
+        const work = async () => {
+            for (let item = queue.shift(); item; item = queue.shift()) {
+                const asset = await importItem(item, event.data);
+                imported.push(asset);
+                self.postMessage({ event: 'progress', asset } satisfies GooglePhotosImportWorkerResponse);
+            }
+        };
+        await Promise.all(Array.from({ length: PARALLEL_PHOTOS }, work));
 
         self.postMessage({
             event: 'complete',

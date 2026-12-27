@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { useLongPress } from '../hooks/useLongPress';
 import type { PhotoTags } from '../hooks/usePhotoTags';
+import { usePhotoOrderStore, type PhotoOrder } from '../states/photoOrderStore';
 import type { PhotoTag } from '../types';
 
 interface TagChipProps {
@@ -42,11 +43,14 @@ interface TagBarProps {
     selectedCount: number;
     /** Opens the tags of the selected photos. Without it, tags can only be switched on and off. */
     onEdit?: () => void;
+    /** A button next to the order of the photos. */
+    action?: React.ReactNode;
 }
 
-/** Switches tags on and off above a list of photos, on desktop and phones. */
-export const TagBar: React.FC<TagBarProps> = ({ photoTags, selectedCount, onEdit }) => {
+/** Switches tags on and off above a list of photos and chooses their order, on desktop and phones. */
+export const TagBar: React.FC<TagBarProps> = ({ photoTags, selectedCount, onEdit, action }) => {
     const { tags, filter: { hiddenIds, onlyId }, hiddenCount, toggle, toggleOnly, showAll } = photoTags;
+    const { order, setOrder } = usePhotoOrderStore();
     return (
         <div className="tag-filter">
             <div className="tag-bar" role="group" aria-label="Show photos by tag" data-testid="tag-bar">
@@ -64,6 +68,19 @@ export const TagBar: React.FC<TagBarProps> = ({ photoTags, selectedCount, onEdit
                         {selectedCount > 0 ? `＋ Tag (${selectedCount})` : 'Edit tags'}
                     </button>
                 )}
+            </div>
+            <div className="photo-order-row">
+                <select
+                    className="photo-order"
+                    aria-label="Order of photos"
+                    value={order}
+                    onChange={(e) => setOrder(e.target.value as PhotoOrder)}
+                    data-testid="photo-order"
+                >
+                    <option value="oldest">Oldest first</option>
+                    <option value="imported">Latest import first</option>
+                </select>
+                {action}
             </div>
             {hiddenCount > 0 && (
                 <p className="tag-hidden" role="status" data-testid="tag-hidden">
