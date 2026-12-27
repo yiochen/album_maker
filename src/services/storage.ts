@@ -17,15 +17,48 @@ try {
     validateAlbum = (() => true) as unknown as ValidateFunction<unknown>; // Fallback to allow loading if schema fails
 }
 
+/** The album is fine, but this version of the app does not know everything in it. */
+export class NewerAlbumError extends Error {
+    readonly albumName: string;
+
+    constructor(albumName: string) {
+        super(`Album "${albumName}" was saved by a newer version of the app`);
+        this.name = 'NewerAlbumError';
+        this.albumName = albumName;
+    }
+}
+
+/** The same schema, but with any extra properties and any values where only some are known. */
+const allowUnknown = (schema: unknown): unknown => {
+    if (Array.isArray(schema)) return schema.map(allowUnknown);
+    if (typeof schema !== 'object' || schema === null) return schema;
+    return Object.fromEntries(Object.entries(schema)
+        .filter(([key, value]) => !(key === 'additionalProperties' && value === false)
+            // An array or a plain value is the keyword. An object is a property with that name.
+            && !((key === 'enum' || key === 'const') && (Array.isArray(value) || typeof value !== 'object')))
+        .map(([key, value]) => [key, allowUnknown(value)]));
+};
+
+let validateNewerAlbum: ValidateFunction<unknown> | undefined;
+
+/** Tells an album from a newer version, which only has things added, from a damaged one. */
+const isNewerAlbum = (album: unknown): boolean => {
+    validateNewerAlbum ??= new Ajv().compile(allowUnknown(albumSchema) as object);
+    return validateNewerAlbum(album);
+};
+
 /**
  * Turn parsed JSON from any version of the app into a valid Album.
  * Migrates image URLs to Asset IDs and system fonts to bundled ones first, then validates against the generated schema.
+ * Unknown parts are never dropped: the next save would lose them. Throws `NewerAlbumError` for those.
  */
 export const parseAlbumDocument = async (data: unknown): Promise<Album> => {
     const { album: linked } = await migrateAlbumDocument(data);
     const { album } = await migrateAlbumFonts(linked);
     if (!validateAlbum(album)) {
-        console.error('Schema validation failed:', validateAlbum.errors);
+        const { errors } = validateAlbum;
+        if (isNewerAlbum(album)) throw new NewerAlbumError((album as Album).name);
+        console.error('Schema validation failed:', errors);
         throw new Error('Schema validation failed');
     }
     return album as Album;

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AlbumMetadata } from '../types';
-import { albumStorage } from '../services/storage';
+import { albumStorage, NewerAlbumError } from '../services/storage';
 import { ChevronDownIcon } from './icons/ChevronDownIcon';
 import { PlusIcon } from './icons/PlusIcon';
 import { TrashIcon } from './icons/TrashIcon';
@@ -109,7 +109,9 @@ export const AlbumSelector: React.FC<AlbumSelectorProps> = ({
             await loadAlbums();
         } catch (error) {
             console.error('Failed to import album:', error);
-            setTransferMessage('Import failed. Choose an album file exported from this app and retry.');
+            setTransferMessage(error instanceof NewerAlbumError
+                ? 'This file is from a newer version of the app. Reload the page to get the latest version and retry.'
+                : 'Import failed. Choose an album file exported from this app and retry.');
         } finally {
             setTransfer(null);
         }

@@ -10,7 +10,7 @@ import { albumSyncDB, hasUnsyncedChanges } from '../../db';
 import type { AlbumSyncRecord } from '../../db';
 import type { Album, PoolImage } from '../../types';
 import { addImportedPhotos } from '../../utils/importedPhotos';
-import { parseAlbumDocument, toConflictCopy } from '../storage';
+import { NewerAlbumError, parseAlbumDocument, toConflictCopy } from '../storage';
 import { isImportFollowed } from './followedImports';
 import * as api from './serverApi';
 import type { RemoteAlbum } from './serverApi';
@@ -23,6 +23,8 @@ export interface SyncResult {
     conflictCopies: string[];
     /** IDs of albums that failed for a reason that waiting does not fix. The others are synced. */
     failedAlbumIds: string[];
+    /** Names of those that failed because this version of the app is too old for them. */
+    newerAlbumNames: string[];
 }
 
 async function toStoredDocument(remote: RemoteAlbum): Promise<{ name: string; data: string }> {
@@ -136,7 +138,7 @@ async function pushDeletion(albumId: string): Promise<void> {
 
 /** Sends local changes, then gets those of other devices. */
 export async function syncAlbums(ownerId: string): Promise<SyncResult> {
-    const result: SyncResult = { conflictCopies: [], failedAlbumIds: [] };
+    const result: SyncResult = { conflictCopies: [], failedAlbumIds: [], newerAlbumNames: [] };
 
     /** One album that can't be synced must not hold up the others. */
     const attempt = async (albumId: string, run: () => Promise<void>) => {
@@ -146,6 +148,7 @@ export async function syncAlbums(ownerId: string): Promise<SyncResult> {
             if (error instanceof api.ServerUnavailableError) throw error;
             console.error(`Failed to sync album ${albumId}:`, error);
             result.failedAlbumIds.push(albumId);
+            if (error instanceof NewerAlbumError) result.newerAlbumNames.push(error.albumName);
         }
     };
 

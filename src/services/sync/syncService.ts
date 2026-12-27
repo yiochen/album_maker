@@ -6,6 +6,7 @@ import { albumSyncDB, hasUnsyncedChanges } from '../../db';
 import { useAlbumStore } from '../../states/albumStore';
 import { addNotice, useSyncStore } from '../../states/syncStore';
 import type { Account } from '../../states/syncStore';
+import { reportNewerAlbum } from '../../states/updateStore';
 import { onAlbumsChanged, setSyncOwner } from '../storage';
 import { deleteAlbumThumbnails } from '../thumbnailCache';
 import { syncAlbums } from './albumSync';
@@ -145,10 +146,11 @@ async function runSync(accountId: string): Promise<void> {
     if (account.isEnabled !== isEnabled) setAccount({ ...account, isEnabled });
     if (!isEnabled) return;
 
-    const { conflictCopies, failedAlbumIds } = await syncAlbums(accountId);
+    const { conflictCopies, failedAlbumIds, newerAlbumNames } = await syncAlbums(accountId);
     await countPendingPhotos(accountId);
     setState({ failedAlbumIds });
     showConflict(conflictCopies);
+    newerAlbumNames.forEach((name) => reportNewerAlbum(name, false));
 }
 
 /** Syncs now, or joins a sync that is already running. Never rejects: the store has the outcome. */

@@ -1,6 +1,6 @@
 import { devices } from 'playwright/test';
 import {
-  addFrame, countFrames, createAlbum, createUser, expect, expectStatus, focusWindow, getServerAlbums, listAlbumNames,
+  addFrame, admin, countFrames, createAlbum, createUser, expect, expectStatus, focusWindow, getServerAlbums, listAlbumNames,
   openAlbum, renewSession, signInOn, test,
 } from './fixtures';
 
@@ -366,4 +366,35 @@ test('a phone continues an album, and typing is not interrupted by a new version
 
   await expect(page.getByTestId('sync-notice')).toContainText('Phone (conflict copy)');
   await expect.poll(async () => (await getServerAlbums(user)).map(({ name }) => name)).toEqual(['Phone', 'Phone (conflict copy)']);
+});
+
+test('an album that a newer version of the app has changed asks to reload, and nothing is lost', async ({ user, openDevice }) => {
+  const { page } = await openDevice(user);
+  await createAlbum(page, 'Trip');
+  await addFrame(page);
+  await createAlbum(page, 'Other');
+  await expectStatus(page, 'synced');
+  await openAlbum(page, 'Trip');
+
+  const [, { id, rev }] = await getServerAlbums(user);
+  const row = () => admin.from('albums').select('rev, data').eq('owner_id', user.id).eq('id', id).single().throwOnError();
+  const { data } = (await row()).data;
+  const newer = { ...data, settings: { ...data.settings, fromTheFuture: true } };
+  await admin.from('albums').update({ data: newer, rev: rev + 1, save_id: null }).eq('owner_id', user.id).eq('id', id).throwOnError();
+
+  await focusWindow(page);
+  await expect(page.getByTestId('update-notice')).toContainText('“Trip” was saved by a newer version of the app');
+  await expectStatus(page, 'failed');
+
+  // Later changes stay on this device, and other albums still sync.
+  await page.getByTestId('update-dismiss').click();
+  await addFrame(page);
+  await focusWindow(page);
+  await page.waitForTimeout(2500);
+  await expect(page.getByTestId('update-notice')).toHaveCount(0);
+  expect(await countFrames(page)).toBe(2);
+  expect((await row()).data).toEqual({ rev: rev + 1, data: newer });
+  await openAlbum(page, 'Other');
+  await addFrame(page);
+  await expect.poll(async () => (await getServerAlbums(user))[0].frames).toBe(1);
 });

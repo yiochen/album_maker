@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { LoadingScreen } from './components/LoadingScreen';
 import { LocalUploadDialog } from './components/LocalUploadDialog';
 import { SyncNotice } from './components/SyncNotice';
+import { UpdateNotice } from './components/UpdateNotice';
 import { AlbumEditor } from './components/AlbumEditor';
 import { ExportPage } from './components/ExportPage';
 import { MobileApp } from './mobile/MobileApp';
@@ -36,6 +37,7 @@ const App: React.FC = () => {
       </Routes>
       <LocalUploadDialog />
       <SyncNotice />
+      <UpdateNotice />
     </BrowserRouter>
   );
 };
