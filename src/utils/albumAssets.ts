@@ -3,8 +3,9 @@ import { isImageElement } from '../types';
 import { isPendingAssetId, PENDING_PREFIX } from './assets';
 
 /**
- * Every Asset ID an album refers to, from its image pool and its spreads.
- * The database function `album_asset_ids` must find the same ones.
+ * Every photo an album refers to, from its image pool and its spreads.
+ * The database function `album_asset_ids` must find the same ones, and also the videos they come from,
+ * which are only on the server.
  */
 export function collectAssetIds(album: Album): Set<string> {
     const ids = new Set(album.imagePool.map((image) => image.assetId));

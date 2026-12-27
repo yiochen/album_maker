@@ -7,98 +7,12 @@ import googleImport from '../../netlify/functions/google-import';
 import { decryptToken, encryptToken } from '../../netlify/lib/tokenCrypto';
 import { dragFirstPoolImageToCanvas, openImagePool } from '../fixtures';
 import { addFrame, admin, createAlbum, createUser, expect, expectStatus, focusWindow, openAlbum, signInOn, test, type TestUser } from './fixtures';
+import {
+  choosePhotos, connect, getGoogleState, GOOGLE_URL, importAgain, importButton, item, mockSignIn, openConnected, openPicker, pick, poolImages, readPlaced, status, type Item,
+} from './google';
 import { createPng, expectLoaded, getServerAssets, idOf, readLocalAssets, watchUploads } from './photos';
 
-const GOOGLE_URL = process.env.TEST_GOOGLE_URL!;
 const phone = devices['Pixel 7'];
-
-interface Item {
-  id: string;
-  filename: string;
-  mimeType: string;
-  data?: string;
-  /** Answers every download with this instead. */
-  status?: number;
-  /** The same for the small version that the browser asks for. */
-  smallStatus?: number;
-  /** Answers this many downloads as if it were busy. */
-  busyCount?: number;
-  delayMs?: number;
-}
-
-const item = (filename: string, data: Buffer, options: Partial<Item> = {}): Item => ({
-  id: randomUUID(), filename, mimeType: 'image/png', data: data.toString('base64'), ...options,
-});
-
-const getGoogleState = async () => (await fetch(`${GOOGLE_URL}/test/state`)).json() as Promise<{
-  grants: { code: string; redirectUri: string; refreshCount: number }[];
-  sessions: string[];
-  downloads: Record<string, number>;
-  smallDownloads: Record<string, number>;
-}>;
-
-const pick = async (sessionId: string, items: Item[]) => {
-  const response = await fetch(`${GOOGLE_URL}/test/pick`, { method: 'POST', body: JSON.stringify({ sessionId, items }) });
-  expect(response.ok).toBe(true);
-};
-
-/** Google's sign-in window, which gives the code at once. */
-const mockSignIn = (page: Page, code: string) => page.addInitScript((given) => {
-  Object.assign(window, {
-    google: {
-      accounts: {
-        oauth2: {
-          initCodeClient: () => {
-            const client: { callback?: (response: { code: string }) => void; requestCode: () => void } = { requestCode: () => client.callback?.({ code: given }) };
-            return client;
-          },
-        },
-      },
-    },
-  });
-}, code);
-
-const importButton = (page: Page) => page.getByTestId('import-button');
-const poolImages = (page: Page) => page.getByTestId('pool-image');
-const status = (page: Page) => page.getByTestId('google-import-status');
-
-/** Taps, and returns the picker session of the window that opens. */
-async function openPicker(page: Page, tap: () => Promise<void>): Promise<string> {
-  const popup = page.waitForEvent('popup');
-  await tap();
-  const picker = await popup;
-  await picker.waitForURL('**/picker/*/autoclose');
-  const sessionId = new URL(picker.url()).pathname.split('/')[2];
-  await picker.close();
-  return sessionId;
-}
-
-/** Signs in to Google Photos in the image pool. */
-async function connect(page: Page): Promise<void> {
-  await openImagePool(page);
-  await importButton(page).click();
-  await expect(page.getByTestId('choose-photos-button')).toBeVisible();
-}
-
-async function openConnected(openDevice: (user: TestUser) => Promise<{ page: Page }>, user: TestUser, code = `code-${randomUUID()}`) {
-  const { page } = await openDevice(user);
-  await mockSignIn(page, code);
-  await page.reload();
-  await createAlbum(page, 'Trip');
-  await connect(page);
-  return { page, code };
-}
-
-const choosePhotos = (page: Page) => openPicker(page, () => page.getByTestId('choose-photos-button').click());
-const importAgain = (page: Page) => openPicker(page, () => importButton(page).click());
-
-/** The elements on the pages of the open album. */
-const readPlaced = (page: Page) => page.evaluate(async () => {
-  const storePath = '/src/states/albumStore.ts';
-  const { useAlbumStore } = await import(/* @vite-ignore */ storePath);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return useAlbumStore.getState().album.spreads.flatMap((spread: any) => spread.elements);
-});
 
 /** Photo IDs on the pages and in the image pool of the user's albums on the server, by album name. */
 async function readServerPhotos(user: TestUser): Promise<Record<string, { placed: string[]; pool: string[] }>> {
@@ -185,7 +99,6 @@ test('imports on the server, without the photos passing through the device', asy
   await pick(sessionId, [
     ...photos.map((photo, index) => item(`${index}.png`, photo)),
     item('phone.heic', heic, { mimeType: 'image/heic' }),
-    item('film.mp4', Buffer.from('film'), { mimeType: 'video/mp4' }),
   ]);
   await expect(status(page)).toBeVisible();
   await expect(poolImages(page)).toHaveCount(4, { timeout: 30_000 });

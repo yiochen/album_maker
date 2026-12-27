@@ -151,6 +151,9 @@ export const useCanvasKeyboardEvents = ({ fabricCanvas }: UseCanvasKeyboardEvent
                 return;
             }
 
+            // The keys are not meant for what is behind a dialog.
+            if (document.querySelector('[aria-modal="true"]')) return;
+
             const isMod = e.ctrlKey || e.metaKey;
 
             // ---- COPY (Ctrl/Cmd+C) ----

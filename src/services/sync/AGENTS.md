@@ -54,6 +54,13 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 5. Meanwhile, `google-picked` gives the device the addresses of the picked photos and a short-lived token. With these it gets 1024 px versions straight from Google, which takes a second or two instead of minutes, and adds them under `pending-` Asset IDs. Photos that the album has already are left to the import. If any of this fails, the photos come with the import.
 6. When the server has an original, `noteOriginals` records its ID and `settlePendingPhotos` puts it in the place of the pending one: in the open album (not an undo step), in the other stored albums, and in the trash. If an original can't be imported, the small version becomes a photo of its own, and the user is told.
 
+## How a video from Google Photos travels
+1. The import treats it like a photo, with Google's still as the original. `video` in the answers has its ID and frame rate.
+2. Once the album has all stills, `google-video-background` copies the videos: first the small versions, then the full ones. The app can be closed. `netlify/lib/videos.ts` has the details. The small version is not documented by Google, so everything has to work without it.
+3. `VideoFramePicker` asks `video-urls` for the video, and plays the small version once to collect pictures for dragging (`src/services/videoFrames.ts`). The device takes the chosen frame from the full version and stores it as a photo of its own, which is uploaded like any other.
+4. Every picture has its own frame (`content.video.time`), so one video can show several moments. Importing the video again leaves chosen frames alone, and keeps the still it had.
+5. The cleanup deletes a video like a photo, a week after no album refers to it. If a copy fails, its record is deleted, and picking the video again tries again.
+
 ## Rules of Engagement
 - **Never** send an album with `pending-` Asset IDs to the server. Only this device knows them. `startSave` refuses to, and exports wait or tell the user.
 - **Never** store or log the token from `google-picked`, and only send it to the addresses that came with it. It is the only one that the browser gets.

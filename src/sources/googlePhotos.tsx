@@ -427,7 +427,8 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
             if (!item.id || !mediaFile || !baseUrl || !mediaFile.filename || !mediaFile.mimeType) {
                 return [];
             }
-            if (!mediaFile.mimeType.startsWith('image/')) {
+            const isVideo = mediaFile.mimeType.startsWith('video/');
+            if (!isVideo && !mediaFile.mimeType.startsWith('image/')) {
                 return [];
             }
 
@@ -436,6 +437,7 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
                 filename: mediaFile.filename,
                 mimeType: mediaFile.mimeType,
                 baseUrl,
+                isVideo,
                 width: mediaFile.mediaFileMetadata?.width
                     ? Number.parseInt(mediaFile.mediaFileMetadata.width, 10)
                     : undefined,

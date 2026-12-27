@@ -202,6 +202,7 @@ function templateContentToElement(
         takenOn: boundImage && getTakenOn(boundImage),
         sourceId: boundImage?.sourceId ?? 'placeholder',
         sourceImageId: boundImage?.sourceImageId ?? `placeholder-${Date.now()}-${crypto.randomUUID()}`,
+        video: boundImage?.video,
         contentTransform: {
           zoom: 1,
           panX: 0.5,
@@ -429,6 +430,7 @@ export function createImageContent(image: PoolImage): ImageContent {
     takenOn: getTakenOn(image),
     sourceId: image.sourceId,
     sourceImageId: image.sourceImageId,
+    video: image.video,
     contentTransform: { zoom: 1, panX: 0.5, panY: 0.5 },
     originalAspectRatio: (image.width || 1) / (image.height || 1),
     lockAspectRatio: true,

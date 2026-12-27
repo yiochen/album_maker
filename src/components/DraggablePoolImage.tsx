@@ -103,6 +103,7 @@ export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
                     {selectionOrder}
                 </div>
             )}
+            {image.video && <div className="pool-image-video-badge" role="img" aria-label="Video" data-testid="pool-image-video">▶</div>}
             {isUsed && (
                 <div className="pool-image-used-badge" aria-hidden="true">
                     Used

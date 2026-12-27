@@ -60,6 +60,19 @@ export interface Spread {
  * Contains all image-related fields: Asset ID, source identification,
  * inner positioning (SmartFrame), and aspect ratio settings.
  */
+/** A video on the server, which other frames can be taken from. */
+export interface VideoRef {
+  /** `video-<hash>`. The server keeps the video as long as an album refers to it. */
+  id: string;
+  /** Frames per second, if known. */
+  fps?: number;
+}
+
+export interface VideoFrame extends VideoRef {
+  /** Where the chosen frame is, in seconds. Not set as long as it is the still from Google Photos. */
+  time?: number;
+}
+
 export interface ImageContent {
   /** Asset ID of the image bytes, or null for a placeholder. URLs are derived with `assetUrl` and never stored. */
   assetId: string | null;
@@ -79,6 +92,8 @@ export interface ImageContent {
   sourceId: string;
   /** The unique ID of this image within its source (e.g., Google Photos media item ID) */
   sourceImageId: string;
+  /** Set if this is a frame of a video. Every image has its own, so one video can show several moments. */
+  video?: VideoFrame;
   /**
    * Inner image positioning and orientation within the frame (SmartFrame).
    *
@@ -280,6 +295,8 @@ export interface PoolImage {
   /** Actual height of the thumbnail image in pixels */
   thumbnailHeight?: number;
   createdAt?: number;
+  /** Set if this is the still of a video. */
+  video?: VideoRef;
 }
 
 // App state types

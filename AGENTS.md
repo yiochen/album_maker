@@ -67,6 +67,7 @@ Pages have permanent IDs too, which they keep when spreads are paired anew. Read
 ### Assets
 - Albums reference images by **Asset ID** (`ImageContent.assetId`, `PoolImage.assetId`), never by URL. See `CONTEXT.md` for the term.
 - Stored IDs are `sha256-<hash of the original bytes>`, so they are the same on every device.
+- A video from Google Photos is an ordinary photo to everything that shows or exports pages: a still, or the frame that was chosen for that one picture. `ImageContent.video` and `PoolImage.video` only say which video it comes from.
 - `src/utils/assets.ts` owns the ID formats, and `assetUrl(id, size)` is the only way to turn an ID into a URL.
 
 ### Server and Sync

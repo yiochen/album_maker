@@ -55,6 +55,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
         signedInSourceId,
     } = useImageImport(addToPool);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    /** In order. A video can be there several times, to show several of its moments. */
     const [pickedIds, setPickedIds] = useState<string[]>([]);
     const [showUnusedOnly, setShowUnusedOnly] = useState(false);
     const [isChoosingLayout, setIsChoosingLayout] = useState(false);
@@ -216,25 +217,41 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
                     {pool.length === 0 ? 'No photos yet. Upload some to start.' : 'Every photo is already in the album.'}
                 </p>
             )}
+            {picked.some(({ video }) => video) && !targetFrame && (
+                <p className="m-hint">Tap ＋1 to use a video more than once. Each picture can show another frame.</p>
+            )}
             <div className="m-photo-grid">
                 {visible.map((image) => {
-                    const order = pickedIds.indexOf(image.id);
-                    const isPicked = order >= 0;
+                    const orders = pickedIds.flatMap((id, index) => (id === image.id ? [index + 1] : []));
+                    const isPicked = orders.length > 0;
                     return (
-                        <button
-                            key={image.id}
-                            type="button"
-                            className={isPicked ? 'picked' : ''}
-                            aria-label={image.filename}
-                            aria-pressed={targetFrame ? undefined : isPicked}
-                            onClick={() => handleTap(image)}
-                            data-testid="mobile-photo"
-                        >
-                            <img key={imageVersion} src={assetUrl(image.assetId, 'thumb')} alt="" loading="lazy" draggable={false} />
-                            {isPicked && <span className="m-photo-order" data-testid="mobile-photo-order">{order + 1}</span>}
-                            {isUsed(image) && <span className="m-photo-used">✓ Used</span>}
-                            {isLowRes(image) && <span className="m-photo-low-res">Low res</span>}
-                        </button>
+                        <div key={image.id}>
+                            <button
+                                type="button"
+                                className={isPicked ? 'picked' : ''}
+                                aria-label={image.filename}
+                                aria-pressed={targetFrame ? undefined : isPicked}
+                                onClick={() => handleTap(image)}
+                                data-testid="mobile-photo"
+                            >
+                                <img key={imageVersion} src={assetUrl(image.assetId, 'thumb')} alt="" loading="lazy" draggable={false} />
+                                {isPicked && <span className="m-photo-order" data-testid="mobile-photo-order">{orders.join(', ')}</span>}
+                                {image.video && <span className="m-photo-video" role="img" aria-label="Video" data-testid="mobile-photo-video">▶</span>}
+                                {isUsed(image) && <span className="m-photo-used">✓ Used</span>}
+                                {isLowRes(image) && <span className="m-photo-low-res">Low res</span>}
+                            </button>
+                            {isPicked && image.video && (
+                                <button
+                                    type="button"
+                                    className="m-photo-again"
+                                    onClick={() => setPickedIds((ids) => [...ids, image.id])}
+                                    aria-label={`Use ${image.filename} once more`}
+                                    data-testid="mobile-photo-again"
+                                >
+                                    ＋1
+                                </button>
+                            )}
+                        </div>
                     );
                 })}
             </div>

@@ -1,6 +1,7 @@
 /** Image storage: a private bucket on Cloudflare R2, or anything else that speaks the S3 protocol. */
 import { AwsClient } from 'aws4fetch'
 
+/** A video only has two: the full version is its `original`, and a small one its `preview`. */
 export type AssetVariant =
   /** The file as the user picked it. */
   | 'original'
@@ -25,6 +26,8 @@ export interface Storage {
   getSize: (ownerId: string, assetId: string, variant: AssetVariant) => Promise<number | null>
   read: (ownerId: string, assetId: string, variant: AssetVariant) => Promise<Buffer>
   write: (ownerId: string, assetId: string, variant: AssetVariant, body: Buffer, mimeType: string) => Promise<void>
+  /** Stores a file of any size without having all of it in memory. */
+  writeLarge: (ownerId: string, assetId: string, variant: AssetVariant, mimeType: string, chunks: AsyncIterable<Buffer>) => Promise<void>
   remove: (ownerId: string, assetId: string, variant: AssetVariant) => Promise<void>
   exports: ExportStorage
 }
@@ -100,13 +103,13 @@ export function getStorage(): Storage {
     await send(url, { method: 'DELETE' })
   }
 
-  const writeLarge: ExportStorage['writeLarge'] = async (ownerId, name, mimeType, chunks) => {
+  const writeLarge = async (target: URL, chunks: AsyncIterable<Buffer>, headers: Record<string, string>): Promise<void> => {
     const withQuery = (query: Record<string, string>) => {
-      const url = exportUrlOf(ownerId, name)
+      const url = new URL(target)
       Object.entries(query).forEach(([key, value]) => url.searchParams.set(key, value))
       return url
     }
-    const started = await write(withQuery({ uploads: '' }), '', { 'Content-Type': mimeType }, 'POST')
+    const started = await write(withQuery({ uploads: '' }), '', headers, 'POST')
     const uploadId = /<UploadId>([^<]+)</.exec(await started.text())?.[1]
     if (!uploadId) throw new Error('The storage did not start the upload')
     try {
@@ -137,6 +140,9 @@ export function getStorage(): Storage {
     write: async (ownerId, assetId, variant, body, mimeType) => {
       await write(urlOf(ownerId, assetId, variant), body, { 'Content-Type': mimeType, 'Cache-Control': CACHE_CONTROL })
     },
+    writeLarge: (ownerId, assetId, variant, mimeType, chunks) => (
+      writeLarge(urlOf(ownerId, assetId, variant), chunks, { 'Content-Type': mimeType, 'Cache-Control': CACHE_CONTROL })
+    ),
     remove: (...object) => remove(urlOf(...object)),
     exports: {
       signDownload: (ownerId, name, seconds, filename) => {
@@ -149,7 +155,7 @@ export function getStorage(): Storage {
       write: async (ownerId, name, body) => {
         await write(exportUrlOf(ownerId, name), body)
       },
-      writeLarge,
+      writeLarge: (ownerId, name, mimeType, chunks) => writeLarge(exportUrlOf(ownerId, name), chunks, { 'Content-Type': mimeType }),
       remove: (ownerId, name) => remove(exportUrlOf(ownerId, name)),
     },
   }

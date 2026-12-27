@@ -2,7 +2,7 @@ import { PoolImage } from '../types';
 import { assetDB } from '../db';
 import type { AssetRecord } from '../db';
 import { computeAssetId } from '../utils/assets';
-import { calculateThumbnailSize, PREVIEW_MAX_DIMENSION, PREVIEW_QUALITY, THUMBNAIL_QUALITY } from '../utils/assetSizes';
+import { calculateThumbnailSize, PREVIEW_MAX_DIMENSION, PREVIEW_QUALITY, THUMBNAIL_MAX_DIMENSION, THUMBNAIL_QUALITY } from '../utils/assetSizes';
 import { calculateCanvasMaxDimensions } from '../utils/imageUtils';
 import { isServerConfigured } from './sync/supabaseClient';
 import exifr from 'exifr';
@@ -83,7 +83,7 @@ function originalBlobs(sourceFile: File, pickedFile: File): Pick<AssetRecord, 'o
 async function createAsset(
     assetId: string,
     sourceFile: File,
-    options: { pickedFile: File; sourceImageId: string; createdAt: number; thumbnailMaxWidth: number; thumbnailMaxHeight: number }
+    options: { pickedFile: File; sourceId?: string; sourceImageId: string; createdAt: number; thumbnailMaxWidth: number; thumbnailMaxHeight: number }
 ): Promise<AssetRecord> {
     const { width, height } = await loadImageDimensions(sourceFile);
     const previewSize = calculateThumbnailSize(width, height, PREVIEW_MAX_DIMENSION, PREVIEW_MAX_DIMENSION);
@@ -101,7 +101,7 @@ async function createAsset(
         mimeType: sourceFile.type,
         width,
         height,
-        sourceId: 'uploaded',
+        sourceId: options.sourceId ?? 'uploaded',
         sourceImageId: options.sourceImageId,
         createdAt: options.createdAt,
     };
@@ -197,4 +197,22 @@ export async function processAndSaveUpload(
         thumbnailHeight: thumbSize.height,
         createdAt,
     };
+}
+
+/** Stores a frame of a video as a photo, so that nothing else has to know about videos. */
+export async function saveVideoFrame(frame: Blob, sourceImageId: string): Promise<{ assetId: string; width: number; height: number }> {
+    const assetId = await computeAssetId(frame);
+    const file = new File([frame], 'Video frame.jpg', { type: frame.type });
+    const stored = await assetDB.get(assetId);
+    if (stored && !stored.original) await assetDB.restoreOriginal(assetId, originalBlobs(file, file));
+    const { width, height } = stored ?? await createAsset(assetId, file, {
+        pickedFile: file,
+        // Not `google-photos`, where the server looks for the still.
+        sourceId: 'video-frame',
+        sourceImageId,
+        createdAt: Date.now(),
+        thumbnailMaxWidth: THUMBNAIL_MAX_DIMENSION,
+        thumbnailMaxHeight: THUMBNAIL_MAX_DIMENSION,
+    });
+    return { assetId, width: width!, height: height! };
 }

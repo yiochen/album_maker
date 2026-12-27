@@ -5,7 +5,7 @@ const SHARE_CODE = /^[\w-]{24}$/
 
 export const isShareCode = (value: unknown): value is string => typeof value === 'string' && SHARE_CODE.test(value)
 
-/** Leaves out empty frames, and what the pages don't show: where photos come from, and hidden dates. */
+/** Leaves out empty frames, and what the pages don't show: where photos and frames of videos come from, and hidden dates. */
 export const toSharedSpreads = (spreads: Spread[], { showPhotoDates }: AlbumSettings): Spread[] => (
   spreads.map((spread) => ({
     ...spread,
@@ -15,7 +15,7 @@ export const toSharedSpreads = (spreads: Spread[], { showPhotoDates }: AlbumSett
       const { takenOn, ...content } = element.content
       return [{
         ...element,
-        content: { ...content, sourceId: '', sourceImageId: '', ...(showPhotoDates && takenOn && { takenOn }) },
+        content: { ...content, sourceId: '', sourceImageId: '', video: undefined, ...(showPhotoDates && takenOn && { takenOn }) },
       }]
     }),
   }))

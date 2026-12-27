@@ -162,7 +162,8 @@ async function showPicked(ownerId: string, { sessionId, albumId, pickingCheckMs 
         const work = async () => {
             for (let photo = queue.shift(); photo && isCurrent(); photo = queue.shift()) {
                 try {
-                    const response = await fetch(`${photo.baseUrl}=w${PREVIEW_MAX_DIMENSION}-h${PREVIEW_MAX_DIMENSION}`, {
+                    // `no` leaves out the play button.
+                    const response = await fetch(`${photo.baseUrl}=w${PREVIEW_MAX_DIMENSION}-h${PREVIEW_MAX_DIMENSION}${photo.video ? '-no' : ''}`, {
                         headers: { Authorization: `Bearer ${token}` }, signal,
                     });
                     if (!response.ok) throw new Error(`Google answered ${response.status}`);
