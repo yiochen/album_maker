@@ -46,6 +46,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useElementActions } from '../hooks/useElementActions';
 import { useAlbumLifecycle } from '../hooks/useAlbumLifecycle';
 import { AccountPanel } from './AccountPanel';
+import { useShuffleLayout } from '../hooks/useShuffleLayout';
 import { AlbumSettingsPanel } from './AlbumSettingsPanel';
 import { PageNavigator } from './PageNavigator';
 import { Canvas } from './Canvas';
@@ -70,6 +71,7 @@ import {
   applyTemplateToSpreadSideWithImages,
   getPhotosOnSide,
   isElementOnSide,
+  type LayoutPhoto,
   layoutPageWithPhotos,
 } from '../services/templateLayout';
 import { fitLayoutTexts } from '../services/textFit';
@@ -139,6 +141,8 @@ export const AlbumEditor: React.FC = () => {
     }
   }, [activeSidePanelTab, clearPoolImageSelection]);
 
+  const getShuffled = useShuffleLayout();
+
   // Element actions (drop, update, delete)
   const { handleImageDrop, handleAddImage, handleAddText, handleAddShape, handleElementUpdate, handleElementDelete } = useElementActions();
 
@@ -199,9 +203,13 @@ export const AlbumEditor: React.FC = () => {
       });
       return;
     }
-    const layout = layoutPageWithPhotos(
-      elements, template, album.settings, selectedPageSide, images ?? getPhotosOnSide(elements, selectedPageSide),
-    );
+    await applyPageLayout(template, images ?? getPhotosOnSide(elements, selectedPageSide));
+  };
+
+  /** Keeps the page's text. */
+  const applyPageLayout = async (template: TemplateDefinition, photos: LayoutPhoto[]) => {
+    const { id, elements } = currentSpread;
+    const layout = layoutPageWithPhotos(elements, template, album.settings, selectedPageSide, photos);
     if (layout.restyledTextIds.length === 0) {
       updateSpread(id, { elements: layout.elements });
       return;
@@ -211,6 +219,14 @@ export const AlbumEditor: React.FC = () => {
     const current = useAlbumStore.getState().album?.spreads.find((spread) => spread.id === id);
     if (current === currentSpread) updateSpread(id, { elements: fitted });
   };
+
+  const shuffleLayout = () => {
+    const next = getShuffled(currentSpread, album.settings, selectedPageSide);
+    if (!next) return;
+    setSelectedElementId(null);
+    void applyPageLayout(next.template, next.photos);
+  };
+  const hasFrames = currentSpread.elements.some((element) => element.type === 'image' && isElementOnSide(element, selectedPageSide));
 
   const renderSidePanelContent = () => {
     switch (activeSidePanelTab) {
@@ -265,6 +281,7 @@ export const AlbumEditor: React.FC = () => {
             selectedPageElementCount={selectedPageElementCount}
             selectedPageLabel={selectedPageLabel}
             selectedPageNumber={selectedPageNumber}
+            onShuffle={hasFrames ? shuffleLayout : undefined}
             onApply={(template) => {
               void applyLayout(template);
               setSelectedPageId(currentSpread.id);

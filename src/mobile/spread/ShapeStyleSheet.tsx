@@ -1,6 +1,7 @@
 import React from 'react';
-import { useUpdateElement } from '../../states/albumStore';
+import { useAlbumSettings, useUpdateElement } from '../../states/albumStore';
 import type { ShapePageElement } from '../../types';
+import { getColorTheme } from '../../utils/colorThemes';
 import { getShapeBorder } from '../../utils/shapeUtils';
 import { BottomSheet } from '../components/BottomSheet';
 import { Swatches } from '../components/Swatches';
@@ -18,6 +19,9 @@ interface ShapeStyleSheetProps {
 export const ShapeStyleSheet: React.FC<ShapeStyleSheetProps> = ({ spreadId, element, onClose }) => {
     const updateElement = useUpdateElement();
     const { content } = element;
+    const theme = getColorTheme(useAlbumSettings()?.colorTheme);
+    const { paper, tint, accent2, accent, panel, panelDetail } = theme?.colors ?? {};
+    const themeColors = [paper, tint, accent2, accent, panelDetail, panel].filter((color) => color !== undefined);
     const setColor = (color: string) => {
         const update = content.fill === null ? { border: { ...getShapeBorder(content), color } } : { fill: color };
         updateElement(spreadId, element.id, { content: { ...content, ...update } });
@@ -26,7 +30,7 @@ export const ShapeStyleSheet: React.FC<ShapeStyleSheetProps> = ({ spreadId, elem
         <BottomSheet title="Shape color" onClose={onClose} isDocked testId="mobile-shape-style-sheet">
             <Swatches
                 label="Shape color"
-                colors={COLORS}
+                colors={[...new Set([...themeColors, ...COLORS])]}
                 selected={content.fill ?? getShapeBorder(content).color}
                 onSelect={setColor}
                 testId="mobile-shape-color"

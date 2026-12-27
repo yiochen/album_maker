@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { useAlbumSettings } from '../states/albumStore';
 import { createDesignElements } from '../services/templateLayout';
 import { isDesignedTemplate } from '../types';
 import { PageDrawing } from './PageDrawing';
@@ -199,9 +200,10 @@ const DesignPreview: React.FC<Pick<TemplatePreviewProps, 'pageWidth' | 'pageHeig
   width: number;
   height: number;
 }> = ({ template, pageWidth, pageHeight, width, height }) => {
+  const colorTheme = useAlbumSettings()?.colorTheme;
   const elements = useMemo(
-    () => createDesignElements(template, { pageWidth, pageHeight }, 'left'),
-    [template, pageWidth, pageHeight],
+    () => createDesignElements(template, { pageWidth, pageHeight, colorTheme }, 'left'),
+    [template, pageWidth, pageHeight, colorTheme],
   );
   return (
     <div data-testid={`template-preview-${template.id}`}>

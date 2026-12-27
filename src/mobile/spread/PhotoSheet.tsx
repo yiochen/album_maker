@@ -19,7 +19,7 @@ import { TagBar } from '../../components/TagBar';
 import { TagEditor } from '../../components/TagEditor';
 import { PhotoUploadStatus } from '../../components/PhotoUploadStatus';
 import { BottomSheet } from '../components/BottomSheet';
-import { getCovers, getLayouts, MAX_PHOTOS_PER_PAGE } from './layoutChoices';
+import { getCovers, getLayouts, MAX_PHOTOS_PER_PAGE } from '../../services/layoutChoices';
 import { LayoutSuggestions } from './LayoutSuggestions';
 import type { PageEditing } from './usePageEditing';
 

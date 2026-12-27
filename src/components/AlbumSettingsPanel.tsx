@@ -2,6 +2,7 @@ import React from 'react';
 import type { AlbumSettings, Unit } from '../types';
 import { usePhotoDates } from '../hooks/usePhotoDates';
 import { NumberInput } from './common/NumberInput';
+import { ThemePicker } from './ThemePicker';
 
 /**
  * Props for the AlbumSettingsPanel component.
@@ -148,6 +149,11 @@ export const AlbumSettingsPanel: React.FC<AlbumSettingsPanelProps> = ({
                 {photoDates.isOn && photoDates.undatedHint && (
                     <span className="text-muted settings-hint" data-testid="photo-dates-hint">{photoDates.undatedHint}</span>
                 )}
+            </div>
+
+            <div className="settings-group">
+                <span className="settings-label">Color theme</span>
+                <ThemePicker />
             </div>
 
             <div className="settings-group">

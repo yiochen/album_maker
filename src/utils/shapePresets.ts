@@ -1,4 +1,4 @@
-import type { ShapeCommand, ShapeContent, ShapeLayer } from '../types';
+import type { ShapeBorder, ShapeCommand, ShapeContent, ShapeLayer } from '../types';
 import { DEFAULT_SHAPE_FILL } from './shapeUtils';
 
 export interface ShapePreset {
@@ -91,7 +91,11 @@ function getArchCommands(width: number, height: number): ShapeCommand[] {
 }
 
 /** A shape of a designed layout. */
-export function createDesignShape({ shape, width, height, fill, border }: ShapeLayer): ShapeContent {
+export function createDesignShape(
+    { shape, width, height }: Pick<ShapeLayer, 'shape' | 'width' | 'height'>,
+    fill: string | null,
+    border?: ShapeBorder,
+): ShapeContent {
     const subpaths = shape === 'arch'
         ? [{ closed: true, commands: getArchCommands(width, height) }]
         : getShapePresetById(shape)!.content.subpaths;

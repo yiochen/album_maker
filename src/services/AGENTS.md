@@ -29,6 +29,7 @@ Contains pure business logic and external integrations, such as export generatio
   - Converts template definitions to normalized `PageElement.box` values for selected spread side.
   - Text that moves into or out of a designed layout gets another style and has to go through `fitLayoutTexts` (`textFit.ts`) before it is saved. That breaks its lines, and makes long titles smaller.
   - Turned elements of a design belong to the page with their centre (`isOnPageByCentre`). Always use `isElementOnSide`.
+  - `layoutShuffle.ts` picks another layout and puts photos in frames of their shape. `layoutChoices.ts` lists the layouts for a page.
   - `layoutPageWithPhotos` crops photos to fill the template's frames and keeps text and shapes. The desktop `applyTemplate...` functions size frames to the photo and replace the page. They are only for box layouts.
 - **Text Editing Services**:
   - `textEditorExtensions.ts`: Tiptap extension setup.

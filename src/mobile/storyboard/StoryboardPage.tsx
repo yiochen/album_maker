@@ -17,6 +17,7 @@ import type { SpreadPageState } from '../spread/SpreadPage';
 import { AlbumMenuSheet } from './AlbumMenuSheet';
 import { PageSizeSheet } from './PageSizeSheet';
 import { SpreadActionSheet } from './SpreadActionSheet';
+import { ThemeSheet } from './ThemeSheet';
 import { SpreadCard } from './SpreadCard';
 import { showToast } from '../toastStore';
 
@@ -58,6 +59,8 @@ export const StoryboardPage: React.FC = () => {
         if (added) open(added.id, 'left');
     };
     const [isSizeOpen, setIsSizeOpen] = useState(false);
+    const [isThemeOpen, setIsThemeOpen] = useState(false);
+    const closeTheme = useCallback(() => setIsThemeOpen(false), []);
     const [isShareOpen, setIsShareOpen] = useState(false);
     const closeShare = useCallback(() => setIsShareOpen(false), []);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -138,6 +141,7 @@ export const StoryboardPage: React.FC = () => {
                     onClose={() => setIsSizeOpen(false)}
                 />
             )}
+            {isThemeOpen && <ThemeSheet onClose={closeTheme} />}
             {isShareOpen && <ShareDialog albumId={album.id} albumName={album.name} onClose={closeShare} />}
             {isMenuOpen && (
                 <AlbumMenuSheet
@@ -146,6 +150,7 @@ export const StoryboardPage: React.FC = () => {
                     onShowComments={() => setAreCommentsOpen(true)}
                     onExport={() => navigate('/export')}
                     onChangeSize={() => setIsSizeOpen(true)}
+                    onChangeTheme={() => setIsThemeOpen(true)}
                     onShowAccount={() => setIsAccountOpen(true)}
                     onClose={closeMenu}
                 />

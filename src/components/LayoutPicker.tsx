@@ -13,6 +13,8 @@ interface LayoutPickerProps {
   selectedPageLabel: string;
   selectedPageNumber: number;
   onApply: (template: TemplateDefinition) => void;
+  /** Left out when the page has no photos or frames to lay out. */
+  onShuffle?: () => void;
 }
 
 export const LayoutPicker: React.FC<LayoutPickerProps> = ({
@@ -25,6 +27,7 @@ export const LayoutPicker: React.FC<LayoutPickerProps> = ({
   selectedPageLabel,
   selectedPageNumber,
   onApply,
+  onShuffle,
 }) => {
   const [imageCountFilter, setImageCountFilter] = useState<number | 'covers' | null>(null);
 
@@ -54,6 +57,12 @@ export const LayoutPicker: React.FC<LayoutPickerProps> = ({
           {selectedPageLabel} — Page {selectedPageNumber}
         </span>
       </div>
+
+      {onShuffle && (
+        <button type="button" className="layout-filter-chip layout-shuffle-button" onClick={onShuffle} data-testid="layout-shuffle">
+          ⤨ Shuffle: another layout for these photos
+        </button>
+      )}
 
       <div className="layout-picker-filter" data-testid="layout-picker-filter">
         <button
