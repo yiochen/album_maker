@@ -130,6 +130,7 @@ test('an album is not called synced before its photos are uploaded', async ({ us
     new MutationObserver(note).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-status'] });
   });
   const photo = await createPng(300, 200);
+  await page.getByTestId('mobile-choose-source').tap();
   await page.getByTestId('mobile-file-input').setInputFiles([{ name: 'a.png', mimeType: 'image/png', buffer: photo }]);
   await expect(page.getByTestId('photo-upload-status')).toContainText('Uploading. 1 photo left', { timeout: 15_000 });
   await page.waitForTimeout(2000);
@@ -160,6 +161,7 @@ test('a phone drops uploaded originals, and still shows and crops them and warns
   const { page } = await openDevice(user, phone);
   await createAlbum(page, 'Phone');
   await page.getByTestId('mobile-start-from-photos').tap();
+  await page.getByTestId('mobile-choose-source').tap();
   await page.getByTestId('mobile-file-input').setInputFiles([{ name: 'small.png', mimeType: 'image/png', buffer: small }]);
   await expect(page.getByTestId('mobile-photo')).toHaveCount(1);
   await expectUploaded(page, small);

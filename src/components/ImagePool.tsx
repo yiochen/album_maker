@@ -7,6 +7,7 @@ import { useCommentStore } from '../states/commentStore';
 import { sortSameOccasionFirst } from '../utils/poolOrder';
 import { useImageImport } from '../hooks/useImageImport';
 import { useImageUpload } from '../hooks/useImageUpload';
+import { useSignInPrompt } from '../hooks/useSignInPrompt';
 import { GoogleImportStatus } from './GoogleImportStatus';
 import { PhotoUploadStatus } from './PhotoUploadStatus';
 import { Modal } from './Modal';
@@ -67,6 +68,7 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
         errorMessage: uploadErrorMessage,
         clearError: clearUploadError,
     } = useImageUpload(onImport);
+    const { askFirst, prompt: signInPrompt } = useSignInPrompt();
     const errorMessage = uploadErrorMessage ?? importErrorMessage;
     const hasUploadError = !!uploadErrorMessage;
     const hasImportError = !!importErrorMessage;
@@ -94,7 +96,7 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
         setHasTagged(false);
     };
 
-    const handleImportClick = () => {
+    const handleImportClick = () => askFirst(() => {
         clearUploadError();
         clearError();
         if (activeSourceId === 'uploaded') {
@@ -102,7 +104,7 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
         } else {
             importImages(activeSourceId);
         }
-    };
+    });
 
     const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         clearError();
@@ -176,6 +178,7 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
             {images.length > 0 && (
                 <TagBar photoTags={photoTags} selectedCount={selectedImageIds.length} onEdit={() => setTaggedIds(selectedImageIds)} />
             )}
+            {signInPrompt}
             {taggedIds && createPortal(
                 <Modal title={taggedIds.length > 0 ? `Tag ${taggedIds.length} selected` : 'Edit tags'} onClose={closeTags}>
                     <TagEditor imageIds={taggedIds} onTagged={() => setHasTagged(true)} />

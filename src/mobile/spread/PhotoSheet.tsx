@@ -3,6 +3,7 @@ import { computeEffectivePrintPpi } from '../../hooks/canvasImage/quality';
 import { usePhotoTags } from '../../hooks/usePhotoTags';
 import { useImageImport } from '../../hooks/useImageImport';
 import { useImageUpload } from '../../hooks/useImageUpload';
+import { useSignInPrompt } from '../../hooks/useSignInPrompt';
 import { APP_CONFIG } from '../../config';
 import type { PageSide } from '../../services/templateLayout';
 import { getAllSources } from '../../sources';
@@ -58,6 +59,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
         errorMessage: importError,
         signedInSourceId,
     } = useImageImport(addToPool);
+    const { askFirst, prompt: signInPrompt } = useSignInPrompt();
     const fileInputRef = useRef<HTMLInputElement>(null);
     /** In order. A video can be there several times, to show several of its moments. */
     const [pickedIds, setPickedIds] = useState<string[]>([]);
@@ -66,6 +68,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     const [taggedIds, setTaggedIds] = useState<string[] | null>(null);
     const [hasTagged, setHasTagged] = useState(false);
     const [isChoosingLayout, setIsChoosingLayout] = useState(false);
+    const [isChoosingSource, setIsChoosingSource] = useState(false);
 
     const isUsed = (image: PoolImage) => usedImageKeys.has(photoKey(image));
     const visible = sortSameOccasionFirst(photoTags.visible, nearDay);
@@ -121,6 +124,45 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
         );
     }
 
+    if (isChoosingSource) {
+        return (
+            <BottomSheet title="Add photos" onClose={() => setIsChoosingSource(false)} closeLabel="Cancel" testId="mobile-source-sheet">
+                <div className="m-action-list">
+                    <button type="button" onClick={() => askFirst(() => fileInputRef.current?.click())} data-testid="mobile-upload">
+                        Upload from this device
+                    </button>
+                    {getAllSources().filter((source) => source.id !== uploadSource).map((source) => (
+                        <button
+                            key={source.id}
+                            type="button"
+                            onClick={() => askFirst(() => {
+                                // First, because it may open a window, which has to follow the tap directly.
+                                void importImages(source.id);
+                                setIsChoosingSource(false);
+                            })}
+                            data-testid={`mobile-import-${source.id}`}
+                        >
+                            {source.name}
+                        </button>
+                    ))}
+                </div>
+                <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    hidden
+                    onChange={(e) => {
+                        void uploadFiles(Array.from(e.currentTarget.files ?? []));
+                        setIsChoosingSource(false);
+                    }}
+                    data-testid="mobile-file-input"
+                />
+                {signInPrompt}
+            </BottomSheet>
+        );
+    }
+
     const handleTap = (image: PoolImage) => {
         if (targetFrame) {
             onPlace(image);
@@ -165,6 +207,18 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
         </>
     );
 
+    const addButton = (
+        <button
+            type="button"
+            className="m-chip"
+            disabled={isBusy}
+            onClick={() => setIsChoosingSource(true)}
+            data-testid="mobile-choose-source"
+        >
+            ＋ Add photos
+        </button>
+    );
+
     return (
         <BottomSheet
             title={targetFrame ? 'Choose a photo' : 'Photos'}
@@ -174,47 +228,12 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
             footer={footer}
             testId="mobile-photo-sheet"
         >
-            <div className="m-chips">
-                <button
-                    type="button"
-                    className="m-chip"
-                    disabled={isBusy}
-                    onClick={() => fileInputRef.current?.click()}
-                    data-testid="mobile-upload"
-                >
-                    ＋ Upload
-                </button>
-                {getAllSources().filter((source) => source.id !== uploadSource).map((source) => (
-                    <button
-                        key={source.id}
-                        type="button"
-                        className="m-chip"
-                        disabled={isBusy}
-                        onClick={() => void importImages(source.id)}
-                        data-testid={`mobile-import-${source.id}`}
-                    >
-                        ＋ {source.name}
-                    </button>
-                ))}
-                <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    hidden
-                    onChange={async (e) => {
-                        const input = e.currentTarget;
-                        await uploadFiles(Array.from(input.files ?? []));
-                        input.value = '';
-                    }}
-                    data-testid="mobile-file-input"
-                />
-            </div>
             {pool.length > 0 && (
                 <TagBar
                     photoTags={photoTags}
                     selectedCount={pickedPhotoIds.length}
                     onEdit={targetFrame ? undefined : () => setTaggedIds(pickedPhotoIds)}
+                    action={addButton}
                 />
             )}
             {signedInSourceId && (
@@ -234,11 +253,13 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
             <GoogleImportStatus />
             {isBusy && <p className="m-hint" role="status">Adding photos…</p>}
             {errorMessage && <p className="m-error" role="alert">{errorMessage}</p>}
-            {visible.length === 0 && !isBusy && (
-                <p className="m-empty">
-                    {pool.length === 0 ? 'No photos yet. Upload some to start.' : 'Your tags hide all photos.'}
-                </p>
+            {pool.length === 0 && (
+                <div className="m-empty">
+                    {!isBusy && <p>No photos yet.</p>}
+                    {addButton}
+                </div>
             )}
+            {pool.length > 0 && visible.length === 0 && <p className="m-empty">Your tags hide all photos.</p>}
             {picked.some(({ video }) => video) && !targetFrame && (
                 <p className="m-hint">Tap ＋1 to use a video more than once. Each picture can show another frame.</p>
             )}

@@ -2,6 +2,7 @@ import type { Page } from 'playwright/test';
 import sharp from 'sharp';
 import type { PoolImage } from '../src/types';
 import { getTakenOn } from '../src/utils/photoDate';
+import { sortByDateTaken } from '../src/utils/poolOrder';
 import {
   dragFirstPoolImageToCanvas, dragWithPointerSteps, expect, getCanvasObjectCount, importDummyImages, openAlbumSettings, openImagePool, test,
 } from './fixtures';
@@ -53,6 +54,19 @@ test.describe('Dates on photos', () => {
     expect(getTakenOn(poolImage(google))).toBeUndefined();
     // What imports on a device stored before: the time of the import.
     expect(getTakenOn(poolImage({ ...google, createdAt: july + 123 }))).toBeUndefined();
+  });
+
+  test('sort photos from old to new, with unknown dates last', () => {
+    const day = (date: number) => new Date(2026, 6, date).getTime();
+    const google = (id: string, createdAt?: number) => poolImage({ id, sourceId: 'google-photos', createdAt });
+    const images = [
+      poolImage({ id: 'no camera date', createdAt: day(1) }),
+      google('5th', day(5)),
+      google('unknown'),
+      poolImage({ id: '3rd', sourceImageId: `${day(3)}/photo.jpg` }),
+      google('4th', day(4)),
+    ];
+    expect(sortByDateTaken(images).map(({ id }) => id)).toEqual(['3rd', '4th', '5th', 'no camera date', 'unknown']);
   });
 
   test('can be turned on for an album, and undone', async ({ appPage: page }) => {

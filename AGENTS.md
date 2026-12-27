@@ -69,6 +69,8 @@ Pages have permanent IDs too, which they keep when spreads are paired anew. Read
 - Stored IDs are `sha256-<hash of the original bytes>`, so they are the same on every device.
 - A video from Google Photos is an ordinary photo to everything that shows or exports pages: a still, or the frame that was chosen for that one picture. `ImageContent.video` and `PoolImage.video` only say which video it comes from.
 - `src/utils/photoTags.ts` has the tags that the image pool is filtered by. Used, Photo and Video follow from the album and are never stored. The user's own are `Album.tags` and `PoolImage.tagIds`. Which ones are switched off belongs to the device (`src/states/tagFilterStore.ts`).
+- Adding photos without an account first explains what that means and offers to sign in (`src/hooks/useSignInPrompt.tsx`), until the user chooses to go on without. Use its `askFirst` for every new way to add photos.
+- `Album.imagePool` has the latest import first. Photo lists show it by the day photos were taken (`sortByDateTaken` in `src/utils/poolOrder.ts`) unless the user chose the order of the pool (`src/states/photoOrderStore.ts`).
 - `src/utils/assets.ts` owns the ID formats, and `assetUrl(id, size)` is the only way to turn an ID into a URL.
 
 ### Server and Sync

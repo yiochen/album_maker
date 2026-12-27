@@ -126,6 +126,7 @@ test.describe('Mobile photos and layouts', () => {
       return Array.from(new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer()));
     });
     await page.getByTestId('mobile-start-from-photos').tap();
+    await page.getByTestId('mobile-choose-source').tap();
     await page.getByTestId('mobile-file-input').setInputFiles([
       { name: 'beach.png', mimeType: 'image/png', buffer: Buffer.from(png) },
       { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not an image') },

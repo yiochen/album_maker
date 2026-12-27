@@ -158,7 +158,9 @@ async function showPicked(ownerId: string, { sessionId, albumId, pickingCheckMs 
         if (answer?.status !== 'picked') return;
 
         const { token, photos } = answer;
-        const queue = photos.filter(({ id }) => !isInPool(id));
+        // Oldest first, like the list they appear in.
+        const queue = photos.filter(({ id }) => !isInPool(id))
+            .sort((a, b) => (a.createdAt ?? Number.MAX_VALUE) - (b.createdAt ?? Number.MAX_VALUE));
         const work = async () => {
             for (let photo = queue.shift(); photo && isCurrent(); photo = queue.shift()) {
                 try {

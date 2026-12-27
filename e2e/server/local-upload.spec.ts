@@ -130,6 +130,7 @@ test('a phone keeps every original until the server has the album and all its ph
   const { page } = await openDevice(null, phone);
   await createAlbum(page, 'Phone');
   await page.getByTestId('mobile-start-from-photos').tap();
+  await page.getByTestId('mobile-choose-source').tap();
   await page.getByTestId('mobile-file-input').setInputFiles(photos.map((buffer, index) => ({ name: `${index}.png`, mimeType: 'image/png', buffer })));
   await expect(page.getByTestId('mobile-photo')).toHaveCount(2);
   await waitForSave(page, 'Phone', 2);

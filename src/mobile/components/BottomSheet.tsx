@@ -41,7 +41,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     const endDrag = (shouldDismiss: boolean) => {
         dragStartRef.current = null;
         if (shouldDismiss && dragOffset > DISMISS_DISTANCE_PX) onClose();
-        else setDragOffset(0);
+        // Also then, because the same sheet may go on with other content.
+        setDragOffset(0);
     };
 
     return (

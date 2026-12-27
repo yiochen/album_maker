@@ -96,6 +96,7 @@ export async function openSpread(page: Page, index: number): Promise<void> {
 
 /** Adds the generated test photos from an open photo sheet. */
 export async function importTestPhotos(page: Page): Promise<void> {
+  await page.getByTestId('mobile-choose-source').tap();
   await page.getByTestId('mobile-import-dummy-colors').tap();
   await expect(page.getByTestId('mobile-photo').first()).toBeVisible();
 }
