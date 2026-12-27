@@ -53,7 +53,8 @@ export interface AssetCommitRequest {
 
 /** Body of `POST /.netlify/functions/asset-urls`. */
 export interface AssetUrlsRequest {
-    items: { id: string; size: AssetSize }[];
+    /** `original` is the untouched file, which browsers may not be able to show. */
+    items: { id: string; size: AssetSize | 'original' }[];
 }
 
 export interface AssetUrlsAnswer {

@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { computeEffectivePrintPpi } from '../../hooks/canvasImage/quality';
 import { usePhotoTags } from '../../hooks/usePhotoTags';
+import { useLongPress } from '../../hooks/useLongPress';
 import { useImageImport } from '../../hooks/useImageImport';
 import { useImageUpload } from '../../hooks/useImageUpload';
 import { useSignInPrompt } from '../../hooks/useSignInPrompt';
@@ -15,6 +16,7 @@ import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
 import { photoKey } from '../../utils/importedPhotos';
 import { sortSameOccasionFirst } from '../../utils/poolOrder';
 import { GoogleImportStatus } from '../../components/GoogleImportStatus';
+import { PhotoDetails } from '../../components/PhotoDetails';
 import { TagBar } from '../../components/TagBar';
 import { TagEditor } from '../../components/TagEditor';
 import { PhotoUploadStatus } from '../../components/PhotoUploadStatus';
@@ -37,6 +39,28 @@ interface PhotoSheetProps {
 }
 
 const uploadSource = 'uploaded';
+
+interface PhotoButtonProps {
+    image: PoolImage;
+    /** Undefined if a tap does not pick photos. */
+    isPicked: boolean | undefined;
+    onTap: () => void;
+    onLongPress: () => void;
+    children: React.ReactNode;
+}
+
+const PhotoButton: React.FC<PhotoButtonProps> = ({ image, isPicked, onTap, onLongPress, children }) => (
+    <button
+        type="button"
+        className={isPicked ? 'picked' : ''}
+        aria-label={image.filename}
+        aria-pressed={isPicked}
+        {...useLongPress(onTap, onLongPress)}
+        data-testid="mobile-photo"
+    >
+        {children}
+    </button>
+);
 
 export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     editing,
@@ -67,6 +91,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     /** The photos whose tags are open. They stay the same if a tag hides them meanwhile. */
     const [taggedIds, setTaggedIds] = useState<string[] | null>(null);
     const [hasTagged, setHasTagged] = useState(false);
+    const [detailsImage, setDetailsImage] = useState<PoolImage | null>(null);
     const [isChoosingLayout, setIsChoosingLayout] = useState(false);
     const [isChoosingSource, setIsChoosingSource] = useState(false);
 
@@ -225,84 +250,90 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     );
 
     return (
-        <BottomSheet
-            title={targetFrame ? 'Choose a photo' : 'Photos'}
-            subtitle={targetFrame ? (nearDay ? 'Those from around the same day come first' : 'Tap a photo to put it in the frame') : `Select photos for page ${pageNumber}`}
-            onClose={onClose}
-            closeLabel="Cancel"
-            footer={footer}
-            testId="mobile-photo-sheet"
-        >
-            {pool.length > 0 && (
-                <TagBar
-                    photoTags={photoTags}
-                    selectedCount={pickedPhotoIds.length}
-                    onEdit={targetFrame ? undefined : () => setTaggedIds(pickedPhotoIds)}
-                    action={addButton}
-                />
-            )}
-            {signedInSourceId && (
-                <div className="m-next-step" role="status">
-                    <span>You're signed in to Google Photos.</span>
-                    <button
-                        type="button"
-                        className="m-button"
-                        onClick={() => void importImages(signedInSourceId)}
-                        data-testid="mobile-choose-photos"
-                    >
-                        Choose photos
-                    </button>
-                </div>
-            )}
-            <PhotoUploadStatus />
-            <GoogleImportStatus />
-            {isBusy && <p className="m-hint" role="status">Adding photos…</p>}
-            {errorMessage && <p className="m-error" role="alert">{errorMessage}</p>}
-            {pool.length === 0 && (
-                <div className="m-empty">
-                    {!isBusy && <p>No photos yet.</p>}
-                    {addButton}
-                </div>
-            )}
-            {pool.length > 0 && visible.length === 0 && <p className="m-empty">Your tags hide all photos.</p>}
-            {picked.some(({ video }) => video) && !targetFrame && (
-                <p className="m-hint">Tap ＋1 to use a video more than once. Each picture can show another frame.</p>
-            )}
-            <div className="m-photo-grid">
-                {visible.map((image) => {
-                    const orders = picked.flatMap(({ id }, index) => (id === image.id ? [index + 1] : []));
-                    const isPicked = orders.length > 0;
-                    return (
-                        <div key={image.id}>
-                            <button
-                                type="button"
-                                className={isPicked ? 'picked' : ''}
-                                aria-label={image.filename}
-                                aria-pressed={targetFrame ? undefined : isPicked}
-                                onClick={() => handleTap(image)}
-                                data-testid="mobile-photo"
-                            >
-                                <img key={imageVersion} src={assetUrl(image.assetId, 'thumb')} alt="" loading="lazy" draggable={false} />
-                                {isPicked && <span className="m-photo-order" data-testid="mobile-photo-order">{orders.join(', ')}</span>}
-                                {image.video && <span className="m-photo-video" role="img" aria-label="Video" data-testid="mobile-photo-video">▶</span>}
-                                {isUsed(image) && <span className="m-photo-used">✓ Used</span>}
-                                {isLowRes(image) && <span className="m-photo-low-res">Low res</span>}
-                            </button>
-                            {isPicked && image.video && (
-                                <button
-                                    type="button"
-                                    className="m-photo-again"
-                                    onClick={() => setPickedIds((ids) => [...ids, image.id])}
-                                    aria-label={`Use ${image.filename} once more`}
-                                    data-testid="mobile-photo-again"
+        <>
+            <BottomSheet
+                title={targetFrame ? 'Choose a photo' : 'Photos'}
+                subtitle={targetFrame ? (nearDay ? 'Those from around the same day come first' : 'Tap a photo to put it in the frame') : `Select photos for page ${pageNumber}. Hold one for details.`}
+                onClose={onClose}
+                closeLabel="Cancel"
+                footer={footer}
+                testId="mobile-photo-sheet"
+            >
+                {pool.length > 0 && (
+                    <TagBar
+                        photoTags={photoTags}
+                        selectedCount={pickedPhotoIds.length}
+                        onEdit={targetFrame ? undefined : () => setTaggedIds(pickedPhotoIds)}
+                        action={addButton}
+                    />
+                )}
+                {signedInSourceId && (
+                    <div className="m-next-step" role="status">
+                        <span>You're signed in to Google Photos.</span>
+                        <button
+                            type="button"
+                            className="m-button"
+                            onClick={() => void importImages(signedInSourceId)}
+                            data-testid="mobile-choose-photos"
+                        >
+                            Choose photos
+                        </button>
+                    </div>
+                )}
+                <PhotoUploadStatus />
+                <GoogleImportStatus />
+                {isBusy && <p className="m-hint" role="status">Adding photos…</p>}
+                {errorMessage && <p className="m-error" role="alert">{errorMessage}</p>}
+                {pool.length === 0 && (
+                    <div className="m-empty">
+                        {!isBusy && <p>No photos yet.</p>}
+                        {addButton}
+                    </div>
+                )}
+                {pool.length > 0 && visible.length === 0 && <p className="m-empty">Your tags hide all photos.</p>}
+                {picked.some(({ video }) => video) && !targetFrame && (
+                    <p className="m-hint">Tap ＋1 to use a video more than once. Each picture can show another frame.</p>
+                )}
+                <div className="m-photo-grid">
+                    {visible.map((image) => {
+                        const orders = picked.flatMap(({ id }, index) => (id === image.id ? [index + 1] : []));
+                        const isPicked = orders.length > 0;
+                        return (
+                            <div key={image.id}>
+                                <PhotoButton
+                                    image={image}
+                                    isPicked={targetFrame ? undefined : isPicked}
+                                    onTap={() => handleTap(image)}
+                                    onLongPress={() => setDetailsImage(image)}
                                 >
-                                    ＋1
-                                </button>
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
-        </BottomSheet>
+                                    <img key={imageVersion} src={assetUrl(image.assetId, 'thumb')} alt="" loading="lazy" draggable={false} />
+                                    {isPicked && <span className="m-photo-order" data-testid="mobile-photo-order">{orders.join(', ')}</span>}
+                                    {image.video && <span className="m-photo-video" role="img" aria-label="Video" data-testid="mobile-photo-video">▶</span>}
+                                    {isUsed(image) && <span className="m-photo-used">✓ Used</span>}
+                                    {isLowRes(image) && <span className="m-photo-low-res">Low res</span>}
+                                </PhotoButton>
+                                {isPicked && image.video && (
+                                    <button
+                                        type="button"
+                                        className="m-photo-again"
+                                        onClick={() => setPickedIds((ids) => [...ids, image.id])}
+                                        aria-label={`Use ${image.filename} once more`}
+                                        data-testid="mobile-photo-again"
+                                    >
+                                        ＋1
+                                    </button>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </BottomSheet>
+            {/* On top, so that the photos keep their place. */}
+            {detailsImage && (
+                <BottomSheet title="Photo details" onClose={() => setDetailsImage(null)} testId="mobile-photo-details">
+                    <PhotoDetails image={detailsImage} />
+                </BottomSheet>
+            )}
+        </>
     );
 };

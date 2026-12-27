@@ -5,7 +5,7 @@ import { json, refuse } from '../lib/auth'
 import { hasFullVersion } from '../lib/imageTypes'
 
 const URL_SECONDS = 15 * 60
-const SIZES = ['thumb', 'preview', 'full']
+const SIZES = ['thumb', 'preview', 'full', 'original']
 
 const isItem = (item: unknown): item is AssetUrlsRequest['items'][number] => {
   const { id, size } = (item ?? {}) as Record<string, unknown>

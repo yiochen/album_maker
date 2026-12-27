@@ -25,6 +25,8 @@ interface DraggablePoolImageProps {
     selectionOrder?: number;
     /** Click handler for pool selection. */
     onClick?: (event: React.MouseEvent<HTMLDivElement>, image: PoolImage) => void;
+    /** Fired on a right click. */
+    onShowDetails?: (image: PoolImage) => void;
 }
 
 export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
@@ -33,6 +35,7 @@ export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
     isSelected = false,
     selectionOrder,
     onClick,
+    onShowDetails,
 }) => {
     const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
         id: image.id,
@@ -66,9 +69,10 @@ export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
     };
 
     const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
-        if (event.ctrlKey || event.metaKey) {
-            event.preventDefault();
-        }
+        event.preventDefault();
+        // On a Mac, this is a click that selects several images.
+        if (event.ctrlKey || event.metaKey) return;
+        onShowDetails?.(image);
     };
 
     return (
@@ -93,7 +97,7 @@ export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
                 key={imageVersion}
                 src={assetUrl(image.assetId, 'thumb')}
                 alt={image.filename}
-                title={image.filename}
+                title={`${image.filename}\nRight-click for details`}
                 loading="lazy"
                 data-width-px={image.width}
                 data-height-px={image.height}
