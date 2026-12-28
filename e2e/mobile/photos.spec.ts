@@ -97,7 +97,7 @@ test.describe('Mobile photos and layouts', () => {
     await expect.poll(() => getAssetIds(page)).toEqual([undefined, 'dummy-EF4444-3840x2160']);
 
     // The pool holds this ID too, so look for the filled frame.
-    await reloadAfterSave(page, '"assetId":"dummy-EF4444-3840x2160","originalWidth"');
+    await reloadAfterSave(page, '"isPlaceholder":false');
     await expect.poll(() => getAssetIds(page)).toEqual([undefined, 'dummy-EF4444-3840x2160']);
   });
 

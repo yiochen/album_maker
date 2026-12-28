@@ -15,10 +15,11 @@ interface LayoutPickerProps {
   onApply: (template: TemplateDefinition) => void;
   /** Left out when the page has no photos or frames to lay out. */
   onShuffle?: () => void;
+  onMirror?: () => void;
 }
 
 export const LayoutPicker: React.FC<LayoutPickerProps> = ({
-  templates,
+  templates: allTemplates,
   pageAspectRatio,
   pageWidth,
   pageHeight,
@@ -28,8 +29,14 @@ export const LayoutPicker: React.FC<LayoutPickerProps> = ({
   selectedPageNumber,
   onApply,
   onShuffle,
+  onMirror,
 }) => {
   const [imageCountFilter, setImageCountFilter] = useState<number | 'covers' | null>(null);
+
+  const templates = useMemo(
+    () => allTemplates.filter((template) => isTemplateAspectRatioValid(template, pageAspectRatio)),
+    [allTemplates, pageAspectRatio],
+  );
 
   const templateImageCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -61,6 +68,11 @@ export const LayoutPicker: React.FC<LayoutPickerProps> = ({
       {onShuffle && (
         <button type="button" className="layout-filter-chip layout-shuffle-button" onClick={onShuffle} data-testid="layout-shuffle">
           ⤨ Shuffle: another layout for these photos
+        </button>
+      )}
+      {onMirror && (
+        <button type="button" className="layout-filter-chip layout-shuffle-button" onClick={onMirror} data-testid="layout-mirror">
+          ⇋ Mirror: swap left and right
         </button>
       )}
 
@@ -96,35 +108,23 @@ export const LayoutPicker: React.FC<LayoutPickerProps> = ({
 
       {selectedPageElementCount > 0 && (
         <p className="layout-warning-text" data-testid="layout-warning-text">
-          Warning: This page already has {selectedPageElementCount} element{selectedPageElementCount > 1 ? 's' : ''}. A designed layout keeps its photos and text. Others replace them.
+          This page already has {selectedPageElementCount} element{selectedPageElementCount > 1 ? 's' : ''}. A layout keeps its photos, in order, and its text.
         </p>
       )}
 
       <div className="template-grid" data-testid="layout-picker-grid">
-        {filteredTemplates.map((template) => {
-          const isCompatible = isTemplateAspectRatioValid(template, pageAspectRatio);
-          return (
-            <button
-              key={template.id}
-              type="button"
-              className="template-option"
-              data-testid={`layout-option-${template.id}`}
-              disabled={!isCompatible}
-              onClick={() => onApply(template)}
-            >
-              <TemplatePreview
-                template={template}
-                pageAspectRatio={pageAspectRatio}
-                pageWidth={pageWidth}
-                pageHeight={pageHeight}
-                pageUnit={pageUnit}
-                maxWidth={120}
-                maxHeight={80}
-              />
-              <span className="template-name">{template.name}</span>
-            </button>
-          );
-        })}
+        {filteredTemplates.map((template) => (
+          <button
+            key={template.id}
+            type="button"
+            className="template-option"
+            data-testid={`layout-option-${template.id}`}
+            onClick={() => onApply(template)}
+          >
+            <TemplatePreview template={template} pageWidth={pageWidth} pageHeight={pageHeight} pageUnit={pageUnit} />
+            <span className="template-name">{template.name}</span>
+          </button>
+        ))}
       </div>
     </div>
   );
