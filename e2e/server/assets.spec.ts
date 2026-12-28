@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import JSZip from 'jszip';
-import { devices } from 'playwright/test';
+import { devices, type Page } from 'playwright/test';
 import sharp from 'sharp';
 import { getStorage } from '../../netlify/lib/storage';
 import { dragFirstPoolImageToCanvas, openImagePool, openNonImagePanel } from '../fixtures';
@@ -255,6 +255,38 @@ test('a HEIC photo is uploaded as it was picked, and shown as a JPEG', async ({ 
   await expect.poll(() => listAlbumNames(other)).toContain('Trip');
   const type = await other.evaluate(async (id) => (await fetch(`/__local__/assets/${id}/full`)).headers.get('Content-Type'), idOf(heic));
   expect(type).toBe('image/jpeg');
+});
+
+test('camera information comes from the original, also on a device that only has small versions', async ({ user, openDevice }) => {
+  const jpeg = await (await createPhoto(1600, 1200)).withExif({ IFD0: { Make: 'SONY', Model: 'ILCE-7M4' }, IFD2: { FNumber: '28/10' } }).jpeg().toBuffer();
+  // The width in the EXIF data of this HEIC file becomes an ISO value of 1600.
+  const heic = await readFile(path.join(import.meta.dirname, '../data/rotated.heic'));
+  const [width, iso] = heic.includes(Buffer.from([0xa0, 0x02, 0x00])) ? [[0xa0, 0x02], [0x88, 0x27]] : [[0x02, 0xa0], [0x27, 0x88]];
+  Buffer.from(iso).copy(heic, heic.indexOf(Buffer.from(width)));
+
+  const { page } = await openDevice(user);
+  await createAlbum(page, 'Trip');
+  await pickPhoto(page, 'camera.jpg', jpeg, 'image/jpeg');
+  await pickPhoto(page, 'IMG_1.heic', heic, 'image/heic');
+  await expectUploaded(page, jpeg);
+  await expectUploaded(page, heic);
+  const showDetails = (on: Page, name: string) => (
+    on.locator('[data-testid="pool-image"]').filter({ has: on.locator(`img[alt^="${name}"]`) }).click({ button: 'right' })
+  );
+  // What this device has of it is a JPEG version.
+  await showDetails(page, 'IMG_1');
+  await expect(page.getByTestId('photo-details')).toContainText('ISO1600');
+
+  const other = (await openDevice(user)).page;
+  await expect.poll(() => listAlbumNames(other)).toContain('Trip');
+  await openAlbum(other, 'Trip');
+  await openImagePool(other);
+  await showDetails(other, 'camera');
+  await expect(other.getByTestId('photo-details')).toContainText('SONY ILCE-7M4');
+  await expect(other.getByTestId('photo-details')).toContainText('f/2.8');
+  await other.keyboard.press('Escape');
+  await showDetails(other, 'IMG_1');
+  await expect(other.getByTestId('photo-details')).toContainText('ISO1600');
 });
 
 for (const { name, mimeType, make } of [

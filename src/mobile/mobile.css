@@ -1452,6 +1452,15 @@ html.mobile-layout body {
   }
 }
 
+/* A sheet on top of another one */
+.m-sheet-layer ~ .m-sheet-layer > .m-sheet-backdrop {
+  z-index: 32;
+}
+
+.m-sheet-layer ~ .m-sheet-layer > .m-sheet {
+  z-index: 33;
+}
+
 /* The shared account panel uses the desktop buttons. */
 .m-app .account-panel {
   padding: 4px 0 12px;

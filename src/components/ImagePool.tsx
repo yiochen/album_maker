@@ -11,6 +11,7 @@ import { useSignInPrompt } from '../hooks/useSignInPrompt';
 import { GoogleImportStatus } from './GoogleImportStatus';
 import { PhotoUploadStatus } from './PhotoUploadStatus';
 import { Modal } from './Modal';
+import { PhotoDetails } from './PhotoDetails';
 import { TagBar } from './TagBar';
 import { TagEditor } from './TagEditor';
 import { DraggablePoolImage } from './DraggablePoolImage';
@@ -81,6 +82,7 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
     /** The images whose tags are open. They stay the same if a tag hides them meanwhile. */
     const [taggedIds, setTaggedIds] = useState<string[] | null>(null);
     const [hasTagged, setHasTagged] = useState(false);
+    const [detailsImage, setDetailsImage] = useState<PoolImage | null>(null);
 
     // Layouts are applied to the selected images, so none of them may be hidden.
     useEffect(() => {
@@ -186,6 +188,13 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
                 document.body,
             )}
 
+            {detailsImage && createPortal(
+                <Modal title="Photo details" onClose={() => setDetailsImage(null)}>
+                    <PhotoDetails image={detailsImage} />
+                </Modal>,
+                document.body,
+            )}
+
             <div className="image-pool-content">
                 <PhotoUploadStatus />
                 <GoogleImportStatus />
@@ -251,6 +260,7 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
                                 isSelected={selectedImageIdSet.has(image.id)}
                                 selectionOrder={selectedImageIds.indexOf(image.id) >= 0 ? selectedImageIds.indexOf(image.id) + 1 : undefined}
                                 onClick={(event, clickedImage) => onImageClick(clickedImage.id, event.metaKey || event.ctrlKey)}
+                                onShowDetails={setDetailsImage}
                             />
                         ))}
                     </div>

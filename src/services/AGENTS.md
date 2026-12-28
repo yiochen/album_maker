@@ -14,6 +14,8 @@ Contains pure business logic and external integrations, such as export generatio
   - Handles HEIC/HEIF conversion fallback.
   - Computes the Asset ID from the picked file's bytes and reuses the asset if it is already stored.
   - Extracts metadata (EXIF), generates preview/thumbnail blobs, and writes the asset into IndexedDB. Sizes and qualities are in `src/utils/assetSizes.ts`, shared with the server.
+- **Camera Info (`cameraInfo.ts`)**:
+  - Reads aperture, exposure and so on from the original file when the details of a photo are shown, here or at the server. It is not stored in albums, so it is there for all photos. `utils/cameraInfo.ts` makes it readable.
 - **Asset Migration (`assetMigration.ts`)**:
   - Runs at startup. Moves old uploads into the `assets` table and rewrites image URLs in albums to Asset IDs. Safe to run repeatedly.
   - A reference it cannot resolve becomes a `legacy-` ID and is retried on the next start. Its blob is never deleted.
