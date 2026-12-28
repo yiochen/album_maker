@@ -1046,6 +1046,11 @@ html.mobile-layout body {
   object-fit: cover;
 }
 
+.m-app .m-photo-grid button.located {
+  outline: 3px solid #f59e0b;
+  outline-offset: 1px;
+}
+
 .m-photo-grid .picked::after {
   content: '';
   position: absolute;

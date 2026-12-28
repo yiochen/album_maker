@@ -10,6 +10,7 @@ import { useDraggable } from '@dnd-kit/core';
 import { useImageVersion } from '../states/syncStore';
 import type { PoolImage } from '../types';
 import { assetUrl } from '../utils/assets';
+import { scrollToMiddle } from '../utils/scrollToMiddle';
 
 /**
  * Props for the DraggablePoolImage component.
@@ -21,6 +22,8 @@ interface DraggablePoolImageProps {
     isUsed?: boolean;
     /** Whether the image is selected in the pool. */
     isSelected?: boolean;
+    /** Whether the list was opened to find this image. */
+    isLocated?: boolean;
     /** 1-based selection order when selected. */
     selectionOrder?: number;
     /** Click handler for pool selection. */
@@ -33,6 +36,7 @@ export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
     image,
     isUsed = false,
     isSelected = false,
+    isLocated = false,
     selectionOrder,
     onClick,
     onShowDetails,
@@ -41,6 +45,11 @@ export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
         id: image.id,
         data: image,
     });
+
+    const setRef = React.useCallback((node: HTMLDivElement | null) => {
+        setNodeRef(node);
+        if (node && isLocated) scrollToMiddle(node);
+    }, [isLocated, setNodeRef]);
 
     const imageVersion = useImageVersion();
     const pointerDownRef = React.useRef<{ x: number; y: number; multi: boolean } | null>(null);
@@ -77,10 +86,11 @@ export const DraggablePoolImage: React.FC<DraggablePoolImageProps> = ({
 
     return (
         <div
-            ref={setNodeRef}
+            ref={setRef}
             {...listeners}
             {...attributes}
-            className={`pool-image${isUsed ? ' pool-image-used' : ''}${isSelected ? ' pool-image-selected' : ''}`}
+            className={`pool-image${isUsed ? ' pool-image-used' : ''}${isSelected ? ' pool-image-selected' : ''}${isLocated ? ' pool-image-located' : ''}`}
+            aria-current={isLocated || undefined}
             data-testid="pool-image"
             data-used={isUsed ? 'true' : 'false'}
             data-selected={isSelected ? 'true' : 'false'}

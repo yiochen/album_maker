@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 import { useLongPress } from '../hooks/useLongPress';
 import type { PhotoTags } from '../hooks/usePhotoTags';
-import { usePhotoOrderStore, type PhotoOrder } from '../states/photoOrderStore';
+import type { PhotoOrder } from '../states/photoOrderStore';
 import type { PhotoTag } from '../types';
 
 interface TagChipProps {
@@ -49,9 +49,8 @@ interface TagBarProps {
 
 /** Switches tags on and off above a list of photos and chooses their order, on desktop and phones. */
 export const TagBar: React.FC<TagBarProps> = ({ photoTags, selectedCount, onEdit, action }) => {
-    const { tags, filter: { hiddenIds, onlyId }, visible, totalCount, toggle, toggleOnly, showAll } = photoTags;
+    const { tags, filter: { hiddenIds, onlyId }, visible, totalCount, toggle, toggleOnly, showAll, order, setOrder, stopLocating } = photoTags;
     const isFiltered = visible.length < totalCount;
-    const { order, setOrder } = usePhotoOrderStore();
     return (
         <div className="tag-filter">
             <div className="tag-bar" role="group" aria-label="Show photos by tag" data-testid="tag-bar">
@@ -86,6 +85,7 @@ export const TagBar: React.FC<TagBarProps> = ({ photoTags, selectedCount, onEdit
             <p className="photo-count" role="status" data-testid="photo-count">
                 {isFiltered ? `Showing ${visible.length} of ${totalCount}` : `Showing all ${totalCount}`}
                 {isFiltered && <button type="button" onClick={showAll} data-testid="tag-show-all">Show all</button>}
+                {stopLocating && <button type="button" onClick={stopLocating} data-testid="stop-locating">Back to my view</button>}
             </p>
         </div>
     );
