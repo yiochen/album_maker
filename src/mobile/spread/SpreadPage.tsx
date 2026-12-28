@@ -8,7 +8,9 @@ import { isElementOnSide } from '../../services/templateLayout';
 import { isImageElement, isTextElement, type PageElement } from '../../types';
 import { useAddElement, useAlbumId, useAlbumStore, useAlbumSettings, useAlbumSpreads, useUpdateSpread } from '../../states/albumStore';
 import { useCurrentSpreadIndex, useSelectedPageSide, useSetCurrentSpreadIndex, useSetSelectedPageSide } from '../../states/uiStore';
+import { useLocatedPhotoStore } from '../../states/locatedPhotoStore';
 import { useCommentStore, usePlacedComments } from '../../states/commentStore';
+import { photoKey } from '../../utils/importedPhotos';
 import { findPhotoDay } from '../../utils/poolOrder';
 import { SyncStatus } from '../../components/SyncStatus';
 import { getNewTextFont } from '../../services/albumFont';
@@ -37,7 +39,7 @@ import { usePageEditing } from './usePageEditing';
 import { useTextDraft } from './useTextDraft';
 import type { PagePosition } from './viewLayout';
 
-type OpenSheet = { kind: 'photos'; targetFrameId?: string; nearDay?: string | null } | { kind: 'layout' } | { kind: 'frame' } | { kind: 'style' } | { kind: 'pages' } | { kind: 'comments'; threadKey: string | null };
+type OpenSheet = { kind: 'photos'; targetFrameId?: string; nearDay?: string | null; locatedId?: string } | { kind: 'layout' } | { kind: 'frame' } | { kind: 'style' } | { kind: 'pages' } | { kind: 'comments'; threadKey: string | null };
 
 /** Router state for opening a spread with its photo sheet already up. */
 export interface SpreadPageState {
@@ -117,6 +119,10 @@ export const SpreadPage: React.FC = () => {
     if (cropElementId && !cropElement) setCropElementId(null);
     const crop = useCrop(spread?.id, cropElement, settings);
     const closeSheet = useCallback(() => setSheet(null), []);
+    const isLocating = sheet?.kind === 'photos' && !!sheet.locatedId;
+    useEffect(() => {
+        if (!isLocating) useLocatedPhotoStore.getState().clear();
+    }, [isLocating]);
 
     const removeEmptiedText = useCallback((fromSpreadId: string, elementId: string) => {
         const from = spreads.find(({ id }) => id === fromSpreadId);
@@ -197,6 +203,17 @@ export const SpreadPage: React.FC = () => {
             case 'replace':
                 setSheet({ kind: 'photos', targetFrameId: selected.id });
                 break;
+            case 'find': {
+                if (!isPhoto(selected)) break;
+                const key = photoKey(selected.content);
+                if (!useAlbumStore.getState().album?.imagePool.some((image) => photoKey(image) === key)) {
+                    showToast('This photo is not in your photo list any more');
+                    break;
+                }
+                useLocatedPhotoStore.getState().locate(selected.content);
+                setSheet({ kind: 'photos', locatedId: selected.id });
+                break;
+            }
             case 'style':
                 setSheet({ kind: 'style' });
                 break;
@@ -275,6 +292,9 @@ export const SpreadPage: React.FC = () => {
     else if (isWholeSpread) subtitle = `Pages ${spreadIndex * 2 + 1}–${spreadIndex * 2 + 2}`;
     const targetFrame = sheet?.kind === 'photos'
         ? spread.elements.filter(isImageElement).find((element) => element.id === sheet.targetFrameId)
+        : undefined;
+    const locatedFrame = sheet?.kind === 'photos'
+        ? spread.elements.filter(isImageElement).find((element) => element.id === sheet.locatedId)
         : undefined;
 
     return (
@@ -361,11 +381,13 @@ export const SpreadPage: React.FC = () => {
                     side={side}
                     pageNumber={pageNumber}
                     targetFrame={targetFrame}
+                    canReplaceLocated={!!locatedFrame}
                     nearDay={sheet.nearDay}
                     onPlace={(image) => {
                         // The position only matters for photos placed outside a frame.
-                        if (targetFrame) {
-                            handleImageDrop(spread.id, image, { x: 0, y: 0 }, targetFrame.id);
+                        const frame = targetFrame ?? locatedFrame;
+                        if (frame) {
+                            handleImageDrop(spread.id, image, { x: 0, y: 0 }, frame.id);
                             showToast('Photo placed. Double-tap it to crop');
                         }
                         closeSheet();

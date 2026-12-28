@@ -40,6 +40,7 @@ import {
 import { isServerConfigured } from '../services/sync/supabaseClient';
 import { useAlbumComments } from '../hooks/useAlbumComments';
 import { useCommentStore, useHasComments, useOpenCommentCount } from '../states/commentStore';
+import { useLocatedPhotoStore } from '../states/locatedPhotoStore';
 import { useAutoSave } from '../hooks/useAutoSave';
 import { useHoldAlbum } from '../hooks/useHoldAlbum';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
@@ -138,6 +139,7 @@ export const AlbumEditor: React.FC = () => {
     if (activeSidePanelTab !== 'images') {
       clearPoolImageSelection();
       useCommentStore.getState().setOccasionDay(null);
+      useLocatedPhotoStore.getState().clear();
     }
   }, [activeSidePanelTab, clearPoolImageSelection]);
 

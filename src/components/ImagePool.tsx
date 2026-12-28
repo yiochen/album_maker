@@ -76,8 +76,8 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
     const photoTags = usePhotoTags();
     const occasionDay = useCommentStore((state) => state.occasionDay);
     const sortedImages = React.useMemo(() => (
-        sortSameOccasionFirst(photoTags.visible, occasionDay)
-    ), [occasionDay, photoTags.visible]);
+        sortSameOccasionFirst(photoTags.visible, photoTags.located ? null : occasionDay)
+    ), [occasionDay, photoTags.located, photoTags.visible]);
     const selectedImageIdSet = new Set(selectedImageIds);
     /** The images whose tags are open. They stay the same if a tag hides them meanwhile. */
     const [taggedIds, setTaggedIds] = useState<string[] | null>(null);
@@ -254,8 +254,10 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
                     <div className="image-masonry" data-testid="image-grid">
                         {sortedImages.map(image => (
                             <DraggablePoolImage
-                                key={image.id}
+                                // Another order scrolls to the located image again.
+                                key={image === photoTags.located ? `${image.id} ${photoTags.order}` : image.id}
                                 image={image}
+                                isLocated={image === photoTags.located}
                                 isUsed={usedImageKeys?.has(`${image.sourceId}/${image.sourceImageId}`) ?? false}
                                 isSelected={selectedImageIdSet.has(image.id)}
                                 selectionOrder={selectedImageIds.indexOf(image.id) >= 0 ? selectedImageIds.indexOf(image.id) + 1 : undefined}

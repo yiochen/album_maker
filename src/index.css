@@ -1494,6 +1494,11 @@ body {
   content: none;
 }
 
+.pool-image-located {
+  outline: 3px solid #f59e0b;
+  outline-offset: 1px;
+}
+
 .pool-image-selected .pool-image-used-badge {
   position: relative;
   z-index: 1;

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import type { PageElement, AlbumSettings } from '../../types';
 import { isImageElement } from '../../types';
 import { useAlbumImagePool } from '../../states/albumStore';
+import { useLocatedPhotoStore } from '../../states/locatedPhotoStore';
+import { useSetActiveSidePanelTab } from '../../states/uiStore';
 import { applyRotate90, applyFlipH, applyFlipV, CONTENT_TRANSFORM_DEFAULTS } from '../../utils/orientationMatrix';
 import {
     pxToUnit,
@@ -26,6 +28,7 @@ import { RotateCwIcon } from '../icons/RotateCwIcon';
 import { MoveForwardIcon } from '../icons/MoveForwardIcon';
 import { MoveBackwardIcon } from '../icons/MoveBackwardIcon';
 import { FilmIcon } from '../icons/FilmIcon';
+import { SearchIcon } from '../icons/SearchIcon';
 import { Modal } from '../Modal';
 import { VideoFramePicker } from '../VideoFramePicker';
 import { TrashIcon } from '../icons/TrashIcon';
@@ -56,6 +59,7 @@ export const ElementProperties: React.FC<ElementPropertiesProps> = ({
 }) => {
     // Hooks must be called unconditionally (React rules of hooks)
     const pool = useAlbumImagePool();
+    const setActiveSidePanelTab = useSetActiveSidePanelTab();
     /** The element whose frame is being chosen. Selecting another one closes the dialog. */
     const [framedId, setFramedId] = useState<string | null>(null);
 
@@ -289,6 +293,17 @@ export const ElementProperties: React.FC<ElementPropertiesProps> = ({
                             onClick={() => setFramedId(element.id)}
                             icon={<FilmIcon />}
                             label="Choose frame"
+                        />
+                    )}
+                    {sourceImage && (
+                        <PanelActionButton
+                            title="Show it among the photos taken before and after it"
+                            onClick={() => {
+                                useLocatedPhotoStore.getState().locate(sourceImage);
+                                setActiveSidePanelTab('images');
+                            }}
+                            icon={<SearchIcon />}
+                            label="Find in images"
                         />
                     )}
                     <PanelActionButton

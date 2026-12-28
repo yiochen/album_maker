@@ -15,6 +15,7 @@ import { assetUrl } from '../../utils/assets';
 import { calculateCanvasMaxDimensions } from '../../utils/imageUtils';
 import { photoKey } from '../../utils/importedPhotos';
 import { sortSameOccasionFirst } from '../../utils/poolOrder';
+import { scrollToMiddle } from '../../utils/scrollToMiddle';
 import { GoogleImportStatus } from '../../components/GoogleImportStatus';
 import { PhotoDetails } from '../../components/PhotoDetails';
 import { TagBar } from '../../components/TagBar';
@@ -34,6 +35,8 @@ interface PhotoSheetProps {
     targetFrame?: ImagePageElement;
     /** Photos from around this day come first. */
     nearDay?: string | null;
+    /** Whether `onPlace` can put a photo in the place of the one that the sheet was opened to find. */
+    canReplaceLocated?: boolean;
     onPlace: (image: PoolImage) => void;
     onClose: () => void;
 }
@@ -44,15 +47,23 @@ interface PhotoButtonProps {
     image: PoolImage;
     /** Undefined if a tap does not pick photos. */
     isPicked: boolean | undefined;
+    /** Whether the sheet was opened to find this photo. */
+    isLocated: boolean;
     onTap: () => void;
     onLongPress: () => void;
     children: React.ReactNode;
 }
 
-const PhotoButton: React.FC<PhotoButtonProps> = ({ image, isPicked, onTap, onLongPress, children }) => (
+const scrollToPhoto = (element: HTMLElement | null) => {
+    if (element) scrollToMiddle(element);
+};
+
+const PhotoButton: React.FC<PhotoButtonProps> = ({ image, isPicked, isLocated, onTap, onLongPress, children }) => (
     <button
         type="button"
-        className={isPicked ? 'picked' : ''}
+        ref={isLocated ? scrollToPhoto : undefined}
+        className={`${isPicked ? 'picked' : ''}${isLocated ? ' located' : ''}`}
+        aria-current={isLocated || undefined}
         aria-label={image.filename}
         aria-pressed={isPicked}
         {...useLongPress(onTap, onLongPress)}
@@ -69,6 +80,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     pageNumber,
     targetFrame,
     nearDay = null,
+    canReplaceLocated = false,
     onPlace,
     onClose,
 }) => {
@@ -210,6 +222,17 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
 
     const footer = !targetFrame && (
         <>
+            {canReplaceLocated && (
+                <button
+                    type="button"
+                    className="m-button secondary"
+                    disabled={picked.length !== 1 || picked[0] === photoTags.located}
+                    onClick={() => onPlace(picked[0])}
+                    data-testid="mobile-replace-located"
+                >
+                    Replace marked
+                </button>
+            )}
             {isOverLimit && <p className="m-hint">A page holds up to {MAX_PHOTOS_PER_PAGE} photos.</p>}
             {emptyFrameCount > 0 && (
                 <button
@@ -237,6 +260,10 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
         </>
     );
 
+    let subtitle = `Select photos for page ${pageNumber}. Hold one for details.`;
+    if (targetFrame) subtitle = nearDay ? 'Those from around the same day come first' : 'Tap a photo to put it in the frame';
+    else if (photoTags.located) subtitle = `The marked photo is the one on page ${pageNumber}`;
+
     const addButton = (
         <button
             type="button"
@@ -253,7 +280,7 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
         <>
             <BottomSheet
                 title={targetFrame ? 'Choose a photo' : 'Photos'}
-                subtitle={targetFrame ? (nearDay ? 'Those from around the same day come first' : 'Tap a photo to put it in the frame') : `Select photos for page ${pageNumber}. Hold one for details.`}
+                subtitle={subtitle}
                 onClose={onClose}
                 closeLabel="Cancel"
                 footer={footer}
@@ -299,10 +326,12 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
                         const orders = picked.flatMap(({ id }, index) => (id === image.id ? [index + 1] : []));
                         const isPicked = orders.length > 0;
                         return (
-                            <div key={image.id}>
+                            // Another order scrolls to the located photo again.
+                            <div key={image === photoTags.located ? `${image.id} ${photoTags.order}` : image.id}>
                                 <PhotoButton
                                     image={image}
                                     isPicked={targetFrame ? undefined : isPicked}
+                                    isLocated={image === photoTags.located}
                                     onTap={() => handleTap(image)}
                                     onLongPress={() => setDetailsImage(image)}
                                 >
