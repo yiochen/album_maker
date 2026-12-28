@@ -64,7 +64,7 @@ export const SpreadActionSheet: React.FC<SpreadActionSheetProps> = ({ spreadId, 
                     </button>
                 ))}
             </div>
-            {!hasRoom && <p className="m-hint">This album is at its page limit.</p>}
+            {!hasRoom && <p className="m-hint">This album is at its page limit. You can change it in the album&apos;s menu.</p>}
         </BottomSheet>
     );
 };

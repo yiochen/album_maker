@@ -2,6 +2,7 @@ import React from 'react';
 import type { AlbumSettings, Unit } from '../types';
 import { usePhotoDates } from '../hooks/usePhotoDates';
 import { NumberInput } from './common/NumberInput';
+import { HIGHEST_PAGE_LIMIT } from '../utils/pageLimit';
 import { ThemePicker } from './ThemePicker';
 
 /**
@@ -163,7 +164,7 @@ export const AlbumSettingsPanel: React.FC<AlbumSettingsPanelProps> = ({
                 <NumberInput
                     step={2}
                     min={currentPageCount}
-                    max={200}
+                    max={HIGHEST_PAGE_LIMIT}
                     value={settings.maxPages}
                     onChange={handleMaxPagesChange}
                     className="settings-input"

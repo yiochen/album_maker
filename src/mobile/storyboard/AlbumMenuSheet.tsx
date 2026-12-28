@@ -5,6 +5,7 @@ import { useHasComments, useOpenCommentCount } from '../../states/commentStore';
 import { useAccount } from '../../states/syncStore';
 import type { Album } from '../../types';
 import { getColorTheme } from '../../utils/colorThemes';
+import { getPageLimit } from '../../utils/pageLimit';
 import { BottomSheet } from '../components/BottomSheet';
 
 interface AlbumMenuSheetProps {
@@ -13,6 +14,7 @@ interface AlbumMenuSheetProps {
     onShowComments: () => void;
     onExport: () => void;
     onChangeSize: () => void;
+    onChangeLimit: () => void;
     onChangeTheme: () => void;
     onShowAccount: () => void;
     onClose: () => void;
@@ -25,6 +27,7 @@ export const AlbumMenuSheet: React.FC<AlbumMenuSheetProps> = ({
     onShowComments,
     onExport,
     onChangeSize,
+    onChangeLimit,
     onChangeTheme,
     onShowAccount,
     onClose,
@@ -63,6 +66,10 @@ export const AlbumMenuSheet: React.FC<AlbumMenuSheetProps> = ({
                 <button type="button" onClick={closeAnd(onChangeSize)} data-testid="mobile-album-info">
                     Page size
                     <span>{pageWidth} × {pageHeight} {unit}</span>
+                </button>
+                <button type="button" onClick={closeAnd(onChangeLimit)} data-testid="mobile-page-limit">
+                    Page limit
+                    <span>{getPageLimit(album.settings)} pages</span>
                 </button>
                 <button type="button" onClick={closeAnd(onChangeTheme)} data-testid="mobile-color-theme">
                     Color theme

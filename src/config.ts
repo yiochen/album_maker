@@ -1,4 +1,5 @@
 import type { AlbumSettings } from './types';
+import { HIGHEST_PAGE_LIMIT } from './utils/pageLimit';
 
 // App Configuration
 export const APP_CONFIG = {
@@ -35,7 +36,7 @@ export const APP_CONFIG = {
     pageHeight: 10,
     unit: 'inch',
     isSquare: false,
-    maxPages: 40,
+    maxPages: HIGHEST_PAGE_LIMIT,
   } as AlbumSettings,
 
   // Thumbnails

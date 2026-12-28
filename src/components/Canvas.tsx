@@ -33,6 +33,7 @@ import {
 import { useFabricCanvas, useTiptapEditor } from '../states/editorInfraStore';
 import { useDndDropContext } from '../contexts/DndDropContext';
 import { useTextEditorTransition } from '../hooks/useTextEditorTransition';
+import { getSpreadLimit } from '../utils/pageLimit';
 
 /**
  * Props for the Canvas component.
@@ -75,8 +76,7 @@ export const Canvas: React.FC<CanvasProps> = ({
         handleCommitDone,
     } = useTextEditorTransition();
     const currentSpread = useMemo(() => spreads[currentSpreadIndex], [spreads, currentSpreadIndex]);
-    const maxSpreads = settings ? settings.maxPages / 2 : 20;
-    const canInsertSpread = spreads.length < maxSpreads;
+    const canInsertSpread = spreads.length < getSpreadLimit(settings);
 
     const { registerCanvasDropTarget } = useDndDropContext();
 

@@ -117,3 +117,18 @@ test('copies of pages get IDs of their own', async ({ page }) => {
   expect(pasted).toHaveLength(8);
   expect(new Set(pasted).size).toBe(8);
 });
+
+test('pasting into a full album drops no pages', async ({ page }) => {
+  await page.goto('/');
+  const [tooMany, enough] = await page.evaluate(async (spreads) => {
+    const [commandsUrl, pagesUrl] = ['/src/commands/spreadCommands.ts', '/src/utils/albumPages.ts'];
+    const { InsertPagesCommand } = await import(commandsUrl);
+    const { extractPages: extract } = await import(pagesUrl);
+    const pages = extract(spreads);
+    const paste = (maxPages: number) => extract(new InsertPagesCommand(pages.slice(0, 2), 0).execute({ spreads, settings: { maxPages } }).spreads)
+      .map(({ id }: { id: string }) => id) as string[];
+    return [paste(pages.length), paste(pages.length + 2)];
+  }, album);
+  expect(tooMany).toEqual(extractPages(album).map(({ id }) => id));
+  expect(enough.slice(2)).toEqual(extractPages(album).map(({ id }) => id));
+});

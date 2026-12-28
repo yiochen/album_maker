@@ -73,9 +73,13 @@ test.describe('Mobile storyboard', () => {
   });
 
   test('stops adding spreads at the page limit', async ({ mobilePage: page }) => {
+    await page.getByTestId('mobile-menu').tap();
+    await page.getByTestId('mobile-page-limit').tap();
+    await page.getByTestId('mobile-page-limit-40').tap();
+    await expect(page.getByTestId('mobile-page-limit-sheet')).toHaveCount(0);
     const newSpread = page.getByTestId('mobile-new-spread');
     while (await cards(page).count() < 20) await newSpread.tap();
-    await expect(newSpread).toBeDisabled();
+    await expect(newSpread).toContainText('Page limit reached');
     await page.getByTestId('mobile-spread-actions').first().tap();
     await expect(page.getByTestId('mobile-spread-action-duplicate')).toBeDisabled();
     await expect(page.getByTestId('mobile-spread-action-insert')).toBeDisabled();
