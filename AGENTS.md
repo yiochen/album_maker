@@ -66,6 +66,7 @@ Pages have permanent IDs too, which they keep when spreads are paired anew. Read
 
 ### Layouts
 - `src/templates` has two kinds. A `BoxTemplate` splits the page into boxes. A `DesignedTemplate` (`designedTemplates.ts`) returns layers for the page's size: photos, shapes and styled text on top of each other. Covers are designs with a title and a subtitle.
+- Every layout with a caption below its photos has a twin without one (`pair`), with the same space above and below. Don't add layouts that look like others, mirrored ones (the pickers can mirror a page), or shapes that only suit some pages without a `validAspectRatio`. `e2e/mobile/layout-set.spec.ts` checks this.
 - Applying a layout copies it into ordinary elements. Those of a design have a `layoutSlot`, so that the next layout can take away its decoration and restyle its text and photos.
 - Colors in designs have a role (`ThemeColor`). `AlbumSettings.colorTheme` gives each role a color (`src/utils/colorThemes.ts`), and elements keep the role in `themeColor`, so that changing the theme can recolor them. Elements whose color was changed by hand are left alone. Text roles only go on the background roles named at `ThemeRole`.
 - `ImagePageElement.frameShape` rounds a photo's frame. Both renderers and the DOM previews get the outline from `src/utils/frameShape.ts`.

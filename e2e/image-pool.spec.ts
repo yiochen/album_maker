@@ -14,7 +14,12 @@ import {
   getCanvasObjectCount,
 } from './fixtures';
 import { templates } from '../src/templates';
-import { countTemplateImageElements } from '../src/services/templateLayout';
+import { countTemplateImageElements, isTemplateAspectRatioValid } from '../src/services/templateLayout';
+
+/** How many layouts there are for the pages of a new album, which are 8 by 10 inches. */
+const countLayouts = (photoCount: number) => templates.filter((template) => (
+  countTemplateImageElements(template) === photoCount && isTemplateAspectRatioValid(template, 0.8)
+)).length;
 
 const getModifier = (browserName: string): 'Meta' | 'Control' => (
   browserName === 'webkit' ? 'Meta' : 'Control'
@@ -241,7 +246,7 @@ test.describe('Image Pool', () => {
       await expect(appPage.getByTestId('image-pool-template-panel')).toHaveAttribute('aria-hidden', 'false');
       await expect(appPage.getByTestId('selected-image-template-panel')).toBeVisible();
       await expect(appPage.locator('[data-testid^="selected-image-layout-option-"]'))
-        .toHaveCount(templates.filter((template) => countTemplateImageElements(template) === 1).length);
+        .toHaveCount(countLayouts(1));
     });
 
     test('two selected images show 2-image templates', async ({ appPage, browserName }) => {
@@ -249,7 +254,7 @@ test.describe('Image Pool', () => {
 
       await expect(appPage.getByTestId('selected-image-template-panel')).toBeVisible();
       await expect(appPage.locator('[data-testid^="selected-image-layout-option-"]'))
-        .toHaveCount(templates.filter((template) => countTemplateImageElements(template) === 2).length);
+        .toHaveCount(countLayouts(2));
     });
 
     test('selected-layout panel collapses when no selection remains', async ({ appPage }) => {
@@ -288,7 +293,7 @@ test.describe('Image Pool', () => {
     test('applies a 2-image template from selected images', async ({ appPage, browserName }) => {
       await openSelectedLayoutsPanelViaSelection(appPage, [0, 1], getModifier(browserName));
 
-      await applySelectedImageTemplate(appPage, 'two-up-vertical');
+      await applySelectedImageTemplate(appPage, 'two-image-side-by-side');
 
       await expect(appPage.getByTestId('image-pool-template-panel')).toHaveAttribute('aria-hidden', 'true');
       await expect(appPage.getByText('Drag images here')).toHaveCount(0);

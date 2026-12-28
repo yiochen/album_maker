@@ -130,11 +130,16 @@ test.describe('Shuffle', () => {
     await makePage(page, [0, 6, 12], 'three-image-full-bleed-right-stack');
     const before = await getElements(page, 'image');
     const assets = (await getAssetIds(page)).sort();
+    /** The same photos in the same order may only have moved. */
+    const readPlaces = () => page.getByTestId('mobile-element').evaluateAll((nodes) => JSON.stringify(nodes.map((node) => {
+      const { left, top, width, height } = (node as HTMLElement).style;
+      return [(node as HTMLElement).dataset.elementId, left, top, width, height];
+    })));
     await page.getByTestId('mobile-tool-layout').tap();
     for (let round = 0; round < 3; round++) {
-      const last = JSON.stringify(await getElements(page));
+      const last = await readPlaces();
       await page.getByTestId('mobile-layout-shuffle').tap();
-      await expect.poll(async () => JSON.stringify(await getElements(page))).not.toBe(last);
+      await expect.poll(readPlaces).not.toBe(last);
       expect((await getAssetIds(page)).sort()).toEqual(assets);
     }
     for (let round = 0; round < 3; round++) await page.getByTestId('mobile-undo').tap();

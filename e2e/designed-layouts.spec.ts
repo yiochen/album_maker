@@ -1,5 +1,5 @@
 import type { Page } from 'playwright/test';
-import { expect, openAlbumSettings, test } from './fixtures';
+import { applySelectedImageTemplate, expect, openAlbumSettings, openSelectedLayoutsPanelViaSelection, test } from './fixtures';
 
 const getSlots = (page: Page): Promise<string[]> => page.evaluate(async () => {
   const { useAlbumStore } = await import('/src/states/albumStore.ts' as string);
@@ -32,4 +32,31 @@ test('shuffle changes the layout, and a theme its colors', async ({ appPage: pag
   await openAlbumSettings(page);
   await page.getByTestId('color-theme-berry').click();
   await expect(page.getByTestId('color-theme-berry')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a layout keeps photos and text of the page, and can be mirrored', async ({ appPage: page }) => {
+  const getImages = () => page.evaluate(async () => {
+    const { useAlbumStore } = await import('/src/states/albumStore.ts' as string);
+    return useAlbumStore.getState().album.spreads[0].elements
+      .filter(({ type }: { type: string }) => type === 'image')
+      .map(({ box, content }: { box: { x1: number }; content: { assetId: string | null } }) => ({ x: box.x1, assetId: content.assetId }));
+  });
+  await openSelectedLayoutsPanelViaSelection(page, [0, 1]);
+  await applySelectedImageTemplate(page, 'two-image-full-bleed-vertical');
+  await expect.poll(getImages).toHaveLength(2);
+  const before = await getImages();
+  expect(before[0].x).toBeLessThan(before[1].x);
+
+  await page.locator('.canvas-page-highlight-right').waitFor();
+  await page.evaluate(async () => {
+    const { useUIStore } = await import('/src/states/uiStore.ts' as string);
+    useUIStore.getState().setSelectedPageSide('left');
+  });
+  await page.getByTestId('nav-templates').click();
+  await page.getByTestId('layout-mirror').click();
+  await expect.poll(async () => { const [a, b] = await getImages(); return a.x > b.x; }).toBe(true);
+
+  await page.getByTestId('layout-option-three-image-right-stack').click();
+  await expect.poll(getImages).toHaveLength(3);
+  expect((await getImages()).map(({ assetId }) => assetId)).toEqual([...before.map(({ assetId }) => assetId), null]);
 });

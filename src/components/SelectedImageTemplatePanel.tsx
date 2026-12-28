@@ -51,7 +51,7 @@ export const SelectedImageTemplatePanel: React.FC<SelectedImageTemplatePanelProp
 
             {selectedPageElementCount > 0 && (
                 <p className="layout-warning-text" data-testid="selected-image-layout-warning-text">
-                    Warning: This page already has {selectedPageElementCount} element{selectedPageElementCount > 1 ? 's' : ''}. A designed layout keeps its text. Everything else is replaced.
+                    This page already has {selectedPageElementCount} element{selectedPageElementCount > 1 ? 's' : ''}. A layout keeps its text. Its photos are replaced.
                 </p>
             )}
 
@@ -69,15 +69,7 @@ export const SelectedImageTemplatePanel: React.FC<SelectedImageTemplatePanelProp
                             data-testid={`selected-image-layout-option-${template.id}`}
                             onClick={() => onApply(template)}
                         >
-                            <TemplatePreview
-                                template={template}
-                                pageAspectRatio={pageAspectRatio}
-                                pageWidth={pageWidth}
-                                pageHeight={pageHeight}
-                                pageUnit={pageUnit}
-                                maxWidth={120}
-                                maxHeight={80}
-                            />
+                            <TemplatePreview template={template} pageWidth={pageWidth} pageHeight={pageHeight} pageUnit={pageUnit} />
                             <span className="template-name">{template.name}</span>
                         </button>
                     ))}

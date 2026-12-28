@@ -1,12 +1,11 @@
 import {
-    createDesignElements,
+    createLayoutElements,
     getPhotosOnSide,
     isElementOnSide,
-    layoutPageWithPhotos,
     type PageSide,
 } from './templateLayout';
 import { getCovers, getLayouts } from './layoutChoices';
-import { isDesignedTemplate, isImageElement, type AlbumSettings, type ImagePageElement, type PageElement, type TemplateDefinition } from '../types';
+import { isImageElement, type AlbumSettings, type ImagePageElement, type PageElement, type TemplateDefinition } from '../types';
 import { getOrientedDimensions } from '../utils/orientationMatrix';
 
 /** Layouts that crop about the same come in random order, or the same few would always be first. */
@@ -89,9 +88,7 @@ export function getShuffledLayout(
     const signature = getSignature(elements, side);
     const ratios = photos.map(getPhotoRatio);
     const choices = (isCoverPage(elements) ? getCovers(settings) : getLayouts(count, settings)).flatMap((template) => {
-        const layout = isDesignedTemplate(template)
-            ? createDesignElements(template, settings, side)
-            : layoutPageWithPhotos([], template, settings, side, []).elements;
+        const layout = createLayoutElements(template, settings, side);
         if (getSignature(layout, side) === signature) return [];
         const frames = getFrames(layout, side).map(({ box }) => (
             ((box.x2 - box.x1) * 2 * settings.pageWidth) / ((box.y2 - box.y1) * settings.pageHeight)

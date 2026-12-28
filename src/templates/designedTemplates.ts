@@ -4,6 +4,9 @@
  * Sizes follow from the page, so every design works on portrait, square and landscape pages. Keep
  * layers on the page, since one that sticks out counts as being on both pages. Text boxes leave
  * room for a second line, and a title comes before its subtitle.
+ *
+ * A design with a caption below its photos comes in two versions (`pair`). Without the caption, the
+ * photos are placed again, so the space above and below them is the same.
  */
 import type { DesignColor, DesignedTemplate, DesignLayer, PhotoLayer, ShapeLayer, TextLayer, ThemeColor, ThemeRole } from '../types';
 
@@ -118,6 +121,10 @@ function design(id: string, name: string, isCover: boolean, getLayers: (page: Pa
 }
 const cover = (id: string, name: string, getLayers: (page: Page) => DesignLayer[]) => design(id, name, true, getLayers);
 const inside = (id: string, name: string, getLayers: (page: Page) => DesignLayer[]) => design(id, name, false, getLayers);
+const pair = (id: string, name: string, getLayers: (page: Page, hasCaption: boolean) => DesignLayer[]) => [
+  inside(id, name, (page) => getLayers(page, false)),
+  inside(`${id}-caption`, `${name} + Caption`, (page) => getLayers(page, true)),
+];
 
 const covers: DesignedTemplate[] = [
   cover('cover-full-photo', 'Full Photo', (page) => {
@@ -311,32 +318,34 @@ const covers: DesignedTemplate[] = [
 ];
 
 const onePhoto: DesignedTemplate[] = [
-  inside('art-arch', 'Arch', (page) => {
+  ...pair('art-arch', 'Arch', (page, hasCaption) => {
     const { w, h } = page;
-    const height = 0.76 * h;
-    const width = Math.min(0.72 * w, height * 0.85);
+    const height = (hasCaption ? 0.76 : 0.84) * h;
+    const width = Math.min(0.76 * w, height * 0.85);
     return [
       paper(page, BLUSH),
       photo([(w - width) / 2, 0.08 * h, width, height], { frameShape: 'arch' }),
-      caption(page, [0.12 * w, 0.865 * h, 0.76 * w, 0.075 * h], LORA, 0.026, color('detail', '#6b4436'), { isItalic: true }),
+      ...(hasCaption ? [caption(page, [0.12 * w, 0.865 * h, 0.76 * w, 0.075 * h], LORA, 0.026, color('detail', '#6b4436'), { isItalic: true })] : []),
     ];
   }),
-  inside('art-color-echo', 'Color Shadow', (page) => {
+  ...pair('art-color-echo', 'Color Shadow', (page, hasCaption) => {
     const { w, h, m } = page;
     const shift = 0.045 * m;
-    const place: Place = [0.12 * w, 0.1 * h, 0.72 * w, 0.68 * h];
+    const edge = 0.1 * m;
+    const width = w - edge * 2 - shift;
+    const height = hasCaption ? 0.84 * h - edge - shift : h - edge * 2 - shift;
     return [
-      block([place[0] + shift, place[1] + shift, place[2], place[3]], SAGE_ACCENT),
-      photo(place),
-      caption(page, [0.12 * w, 0.865 * h, 0.72 * w + shift, 0.06 * h], LORA, 0.024, INK, { horizontalAlign: 'right', isItalic: true }),
+      block([edge + shift, edge + shift, width, height], SAGE_ACCENT),
+      photo([edge, edge, width, height]),
+      ...(hasCaption ? [caption(page, [edge, 0.865 * h, w - edge * 2, 0.06 * h], LORA, 0.024, INK, { horizontalAlign: 'right', isItalic: true })] : []),
     ];
   }),
-  inside('art-taped', 'Taped Print', (page) => {
+  ...pair('art-taped', 'Taped Print', (page, hasCaption) => {
     const { w, h, m } = page;
     const width = 0.72 * w;
-    const height = 0.64 * h;
+    const height = (hasCaption ? 0.64 : 0.76) * h;
     const x = (w - width) / 2;
-    const y = 0.1 * h;
+    const y = hasCaption ? 0.1 * h : (h - height) / 2;
     const tape: [number, number] = [0.17 * m, 0.045 * m];
     return [
       paper(page, CREAM),
@@ -345,16 +354,19 @@ const onePhoto: DesignedTemplate[] = [
         block([x - tape[0] * 0.42, y - tape[1] * 0.1, ...tape], '#e3c98ecc', { rotation: -42 }),
         block([x + width - tape[0] * 0.58, y + height - tape[1] * 0.9, ...tape], '#e3c98ecc', { rotation: -42 }),
       ]),
-      caption(page, [0.12 * w, 0.83 * h, 0.76 * w, 0.1 * h], CAVEAT, 0.05, INK),
+      ...(hasCaption ? [caption(page, [0.12 * w, 0.83 * h, 0.76 * w, 0.1 * h], CAVEAT, 0.05, INK)] : []),
     ];
   }),
-  inside('art-round', 'Porthole', (page) => {
+  ...pair('art-round', 'Porthole', (page, hasCaption) => {
     const { w, h, m } = page;
-    const size = 0.74 * m;
+    const size = (hasCaption ? 0.74 : 0.8) * m;
+    const y = ((hasCaption ? 0.86 : 1) * h - size) / 2;
     return [
-      photo([(w - size) / 2, (0.86 * h - size) / 2, size, size], { frameShape: 'oval' }),
-      rule((w - 0.08 * m) / 2, 0.865 * h, 0.08 * m, GOLD),
-      caption(page, [0.12 * w, 0.88 * h, 0.76 * w, 0.065 * h], LORA, 0.024, INK),
+      photo([(w - size) / 2, y, size, size], { frameShape: 'oval' }),
+      ...(hasCaption ? [
+        rule((w - 0.08 * m) / 2, 0.865 * h, 0.08 * m, GOLD),
+        caption(page, [0.12 * w, 0.88 * h, 0.76 * w, 0.065 * h], LORA, 0.024, INK),
+      ] : []),
     ];
   }),
   inside('art-quote', 'Photo And Quote', (page) => {
@@ -366,19 +378,21 @@ const onePhoto: DesignedTemplate[] = [
       text('caption', 'A line you want to remember', page, [0.12 * w, 0.705 * h, 0.76 * w, 0.22 * h], LORA, 0.046, INK, { isItalic: true }),
     ];
   }),
-  inside('art-gallery-wall', 'Gallery Wall', (page) => {
+  ...pair('art-gallery-wall', 'Gallery Wall', (page, hasCaption) => {
     const { w, h, m } = page;
-    const width = 0.62 * w;
-    const height = 0.6 * h;
+    const width = (hasCaption ? 0.62 : 0.7) * w;
+    const height = (hasCaption ? 0.6 : 0.7) * h;
     const x = (w - width) / 2;
-    const y = 0.11 * h;
+    const y = hasCaption ? 0.11 * h : (h - height) / 2;
     const mat = 0.055 * m;
     return [
       paper(page, color('tint', '#e7e4dd')),
       block([x, y, width, height], WHITE, { border: { widthPt: 5, color: WALL_FRAME }, shadowPreset: 'dramatic' }),
       photo([x + mat, y + mat, width - mat * 2, height - mat * 2]),
-      block([(w - 0.36 * m) / 2, 0.81 * h, 0.36 * m, 0.09 * m], WHITE, { shadowPreset: 'soft' }),
-      caption(page, [(w - 0.33 * m) / 2, 0.81 * h + 0.008 * m, 0.33 * m, 0.074 * m], INTER, 0.017, INK),
+      ...(hasCaption ? [
+        block([(w - 0.36 * m) / 2, 0.81 * h, 0.36 * m, 0.09 * m], WHITE, { shadowPreset: 'soft' }),
+        caption(page, [(w - 0.33 * m) / 2, 0.81 * h + 0.008 * m, 0.33 * m, 0.074 * m], INTER, 0.017, INK),
+      ] : []),
     ];
   }),
   inside('art-tall-margin', 'Side Note', (page) => {
@@ -397,27 +411,29 @@ const onePhoto: DesignedTemplate[] = [
 ];
 
 const severalPhotos: DesignedTemplate[] = [
-  inside('art-two-prints', 'Two Prints', (page) => {
+  ...pair('art-two-prints', 'Two Prints', (page, hasCaption) => {
     const { w, h } = page;
     const width = 0.56 * w;
-    const height = 0.4 * h;
+    const height = (hasCaption ? 0.4 : 0.44) * h;
     const border = { widthPt: 8, color: WHITE };
     return [
       paper(page, color('tint', '#dfe6da')),
       photo([0.09 * w, 0.07 * h, width, height], { border, shadowPreset: 'soft', rotation: -4 }),
-      photo([0.35 * w, 0.43 * h, width, height], { border, shadowPreset: 'lifted', rotation: 3 }),
-      caption(page, [0.06 * w, 0.875 * h, 0.88 * w, 0.075 * h], CAVEAT, 0.046, INK),
+      photo([0.35 * w, (hasCaption ? 0.43 : 0.49) * h, width, height], { border, shadowPreset: 'lifted', rotation: 3 }),
+      ...(hasCaption ? [caption(page, [0.06 * w, 0.875 * h, 0.88 * w, 0.075 * h], CAVEAT, 0.046, INK)] : []),
     ];
   }),
-  inside('art-two-arches', 'Twin Arches', (page) => {
+  ...pair('art-two-arches', 'Twin Arches', (page, hasCaption) => {
     const { w, h } = page;
     const width = 0.38 * w;
-    const height = 0.64 * h;
+    const height = (hasCaption ? 0.64 : 0.74) * h;
+    const top = 0.08 * h;
+    const frame = { frameShape: 'arch' } as const;
     return [
       paper(page, CREAM),
-      photo([0.1 * w, 0.08 * h, width, height], { frameShape: 'arch' }),
-      photo([0.52 * w, 0.17 * h, width, height], { frameShape: 'arch' }),
-      caption(page, [0.1 * w, 0.86 * h, 0.8 * w, 0.07 * h], LORA, 0.026, INK, { isItalic: true }),
+      photo([0.1 * w, top, width, height], frame),
+      photo([0.52 * w, hasCaption ? 0.17 * h : h - top - height, width, height], frame),
+      ...(hasCaption ? [caption(page, [0.1 * w, 0.86 * h, 0.8 * w, 0.07 * h], LORA, 0.026, INK, { isItalic: true })] : []),
     ];
   }),
   inside('art-three-insets', 'Photo With Insets', (page) => {
@@ -431,27 +447,31 @@ const severalPhotos: DesignedTemplate[] = [
       photo([w - edge - size, h - edge - size, size, size], inset),
     ];
   }),
-  inside('art-three-prints', 'Scattered Prints', (page) => {
+  ...pair('art-three-prints', 'Scattered Prints', (page, hasCaption) => {
     const { w, h } = page;
     const border = { widthPt: 8, color: WHITE };
+    const [second, third, lastHeight] = hasCaption ? [0.28, 0.52, 0.34] : [0.32, 0.57, 0.36];
     return [
       paper(page, KRAFT),
       photo([0.08 * w, 0.07 * h, 0.5 * w, 0.36 * h], { border, shadowPreset: 'soft', rotation: -5 }),
-      photo([0.44 * w, 0.28 * h, 0.48 * w, 0.36 * h], { border, shadowPreset: 'lifted', rotation: 4 }),
-      photo([0.1 * w, 0.52 * h, 0.5 * w, 0.34 * h], { border, shadowPreset: 'lifted', rotation: -2 }),
-      caption(page, [0.4 * w, 0.88 * h, 0.52 * w, 0.075 * h], CAVEAT, 0.046, ON_KRAFT, { horizontalAlign: 'right' }),
+      photo([0.44 * w, second * h, 0.48 * w, 0.36 * h], { border, shadowPreset: 'lifted', rotation: 4 }),
+      photo([0.1 * w, third * h, 0.5 * w, lastHeight * h], { border, shadowPreset: 'lifted', rotation: -2 }),
+      ...(hasCaption ? [caption(page, [0.4 * w, 0.88 * h, 0.52 * w, 0.075 * h], CAVEAT, 0.046, ON_KRAFT, { horizontalAlign: 'right' })] : []),
     ];
   }),
-  inside('art-three-bubbles', 'Bubbles', (page) => {
+  ...pair('art-three-bubbles', 'Bubbles', (page, hasCaption) => {
     const { w, h, m } = page;
+    const small = (hasCaption ? 0.27 : 0.31) * m;
     return [
       paper(page, BLUSH),
       shape('ellipse', [0.72 * w, 0.06 * h, 0.12 * m, 0.12 * m], MUSTARD_ACCENT),
       shape('ellipse', [0.07 * w, 0.62 * h, 0.07 * m, 0.07 * m], TERRACOTTA_ACCENT),
       photo([0.06 * w, 0.06 * h, 0.56 * m, 0.56 * m], { frameShape: 'oval' }),
-      photo([w - 0.44 * m, h * 0.58 - 0.19 * m, 0.38 * m, 0.38 * m], { frameShape: 'oval' }),
-      photo([0.18 * w, 0.66 * h, 0.27 * m, 0.27 * m], { frameShape: 'oval' }),
-      caption(page, [0.5 * w, 0.85 * h, 0.44 * w, 0.08 * h], LORA, 0.026, color('detail', '#6b4436'), { isItalic: true, horizontalAlign: 'right' }),
+      photo([w - 0.44 * m, h * (hasCaption ? 0.58 : 0.62) - 0.19 * m, 0.38 * m, 0.38 * m], { frameShape: 'oval' }),
+      photo([0.18 * w, hasCaption ? 0.66 * h : 0.94 * h - small, small, small], { frameShape: 'oval' }),
+      ...(hasCaption ? [
+        caption(page, [0.5 * w, 0.85 * h, 0.44 * w, 0.08 * h], LORA, 0.026, color('detail', '#6b4436'), { isItalic: true, horizontalAlign: 'right' }),
+      ] : []),
     ];
   }),
   inside('art-four-booth', 'Photo Booth', (page) => {

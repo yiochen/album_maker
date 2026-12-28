@@ -68,16 +68,15 @@ import { SelectedImageTemplatePanel } from './SelectedImageTemplatePanel';
 import { ShapePanel } from './ShapePanel';
 import { templates } from '../templates';
 import {
-  applyTemplateToSpreadSide,
-  applyTemplateToSpreadSideWithImages,
   getPhotosOnSide,
   isElementOnSide,
   type LayoutPhoto,
   layoutPageWithPhotos,
+  mirrorPageLayout,
 } from '../services/templateLayout';
 import { fitLayoutTexts } from '../services/textFit';
 import { useAlbumStore } from '../states/albumStore';
-import { isDesignedTemplate, type PoolImage, type TemplateDefinition } from '../types';
+import type { PoolImage, TemplateDefinition } from '../types';
 
 export const AlbumEditor: React.FC = () => {
   // Global State (Album)
@@ -194,19 +193,9 @@ export const AlbumEditor: React.FC = () => {
     isElementOnSide(element, selectedPageSide)
   )).length;
 
-  /** Boxes replace what is on the page. A design keeps its text, and its photos if no others are given. */
-  const applyLayout = async (template: TemplateDefinition, images?: PoolImage[]) => {
-    const { id, elements } = currentSpread;
-    if (!isDesignedTemplate(template)) {
-      updateSpread(id, {
-        elements: images
-          ? applyTemplateToSpreadSideWithImages(elements, template, album.settings, selectedPageSide, images)
-          : applyTemplateToSpreadSide(elements, template, album.settings, selectedPageSide),
-      });
-      return;
-    }
-    await applyPageLayout(template, images ?? getPhotosOnSide(elements, selectedPageSide));
-  };
+  const applyLayout = (template: TemplateDefinition, images?: PoolImage[]) => (
+    applyPageLayout(template, images ?? getPhotosOnSide(currentSpread.elements, selectedPageSide))
+  );
 
   /** Keeps the page's text. */
   const applyPageLayout = async (template: TemplateDefinition, photos: LayoutPhoto[]) => {
@@ -227,6 +216,9 @@ export const AlbumEditor: React.FC = () => {
     if (!next) return;
     setSelectedElementId(null);
     void applyPageLayout(next.template, next.photos);
+  };
+  const mirrorLayout = () => {
+    updateSpread(currentSpread.id, { elements: mirrorPageLayout(currentSpread.elements, selectedPageSide) });
   };
   const hasFrames = currentSpread.elements.some((element) => element.type === 'image' && isElementOnSide(element, selectedPageSide));
 
@@ -284,6 +276,7 @@ export const AlbumEditor: React.FC = () => {
             selectedPageLabel={selectedPageLabel}
             selectedPageNumber={selectedPageNumber}
             onShuffle={hasFrames ? shuffleLayout : undefined}
+            onMirror={hasFrames ? mirrorLayout : undefined}
             onApply={(template) => {
               void applyLayout(template);
               setSelectedPageId(currentSpread.id);
