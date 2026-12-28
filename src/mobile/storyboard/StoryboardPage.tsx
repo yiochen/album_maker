@@ -15,11 +15,13 @@ import { HistoryButtons } from '../components/HistoryButtons';
 import { MoreIcon } from '../components/icons';
 import type { SpreadPageState } from '../spread/SpreadPage';
 import { AlbumMenuSheet } from './AlbumMenuSheet';
+import { PageLimitSheet } from './PageLimitSheet';
 import { PageSizeSheet } from './PageSizeSheet';
 import { SpreadActionSheet } from './SpreadActionSheet';
 import { ThemeSheet } from './ThemeSheet';
 import { SpreadCard } from './SpreadCard';
 import { showToast } from '../toastStore';
+import { getPageLimit } from '../../utils/pageLimit';
 
 /** Home screen on phones: every spread at a glance. */
 export const StoryboardPage: React.FC = () => {
@@ -36,6 +38,8 @@ export const StoryboardPage: React.FC = () => {
         setSelectedPageSide('left');
         navigate(`/m/spread/${spreadId}`);
     }, [navigate, setSelectedPageSide]);
+    const [isLimitOpen, setIsLimitOpen] = useState(false);
+    const closeLimit = useCallback(() => setIsLimitOpen(false), []);
     /** Opens the first page without photos, adding a spread if every page has some. */
     const startFromPhotos = () => {
         const open = (spreadId: string, side: PageSide) => {
@@ -51,7 +55,7 @@ export const StoryboardPage: React.FC = () => {
             }
         }
         if (!hasRoom) {
-            showToast('Every page has photos and the album is at its page limit');
+            showToast('Every page has photos and the album is at its page limit', { label: 'Change', run: () => setIsLimitOpen(true) });
             return;
         }
         addSpreads(1);
@@ -124,12 +128,12 @@ export const StoryboardPage: React.FC = () => {
                             type="button"
                             className="m-new-spread"
                             style={{ aspectRatio: (pageWidth * 2) / pageHeight }}
-                            disabled={!hasRoom}
-                            onClick={() => addSpreads(1)}
+                            onClick={() => (hasRoom ? addSpreads(1) : setIsLimitOpen(true))}
                             data-testid="mobile-new-spread"
                         >
-                            <PlusIcon width="20" height="20" />
-                            New spread
+                            {hasRoom && <PlusIcon width="20" height="20" />}
+                            {hasRoom ? 'New spread' : `Page limit reached (${getPageLimit(album.settings)})`}
+                            {!hasRoom && <strong>Change limit</strong>}
                         </button>
                     </li>
                 </ul>
@@ -141,6 +145,7 @@ export const StoryboardPage: React.FC = () => {
                     onClose={() => setIsSizeOpen(false)}
                 />
             )}
+            {isLimitOpen && <PageLimitSheet album={album} onClose={closeLimit} />}
             {isThemeOpen && <ThemeSheet onClose={closeTheme} />}
             {isShareOpen && <ShareDialog albumId={album.id} albumName={album.name} onClose={closeShare} />}
             {isMenuOpen && (
@@ -150,6 +155,7 @@ export const StoryboardPage: React.FC = () => {
                     onShowComments={() => setAreCommentsOpen(true)}
                     onExport={() => navigate('/export')}
                     onChangeSize={() => setIsSizeOpen(true)}
+                    onChangeLimit={() => setIsLimitOpen(true)}
                     onChangeTheme={() => setIsThemeOpen(true)}
                     onShowAccount={() => setIsAccountOpen(true)}
                     onClose={closeMenu}

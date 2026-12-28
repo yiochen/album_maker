@@ -1,6 +1,7 @@
 import { Command } from './Command';
 import { Album, Spread } from '../types';
 import { createNewSpread } from '../services/storage';
+import { getPageLimit, getSpreadLimit } from '../utils/pageLimit';
 import { extractPages, insertBlankPage, pairPagesIntoSpreads, removePages, type LogicalPage } from '../utils/albumPages';
 
 export class AddSpreadCommand implements Command<Album> {
@@ -53,10 +54,7 @@ export class AddSpreadsCommand implements Command<Album> {
 
     execute(state: Album): Album {
         if (this.newSpreads.length === 0) {
-            // Calculate available slots based on maxPages setting (approx. 2 pages per spread)
-            const maxPages = state.settings?.maxPages ?? 40;
-            const maxSpreads = Math.ceil(maxPages / 2);
-            const availableSlots = maxSpreads - state.spreads.length;
+            const availableSlots = getSpreadLimit(state.settings) - state.spreads.length;
 
             // Default to 1 spread if count not specified in a spread-centric way
             const spreadsToAdd = Math.min(this.count, availableSlots);
@@ -370,14 +368,9 @@ export class InsertPagesCommand implements Command<Album> {
             ? this.atPageIndex
             : allPages.length;
 
-        const copied = deepCopyPages(this.pages);
-        allPages.splice(insertIdx, 0, ...copied);
-
-        // Enforce maxPages limit
-        const maxPages = state.settings?.maxPages ?? 40;
-        if (allPages.length > maxPages) {
-            allPages.length = maxPages;
-        }
+        // Never make room by dropping pages that are there already.
+        if (allPages.length + this.pages.length > getPageLimit(state.settings)) return state;
+        allPages.splice(insertIdx, 0, ...deepCopyPages(this.pages));
 
         const newSpreads = pairPagesIntoSpreads(allPages);
 

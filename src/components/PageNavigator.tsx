@@ -7,6 +7,7 @@ import {
     useInsertionPoint, useSetInsertionPoint, useClipboardType,
 } from '../states/uiStore';
 import { extractPages } from '../utils/albumPages';
+import { getPageLimit, getSpreadLimit } from '../utils/pageLimit';
 import { SpreadThumbnail } from './SpreadThumbnail';
 import { Spread } from '../types';
 import { PlusIcon } from './icons/PlusIcon';
@@ -66,7 +67,7 @@ export const PageNavigator: React.FC = () => {
         });
     }, []);
 
-    const maxSpreads = settings ? settings.maxPages / 2 : 20;
+    const maxSpreads = getSpreadLimit(settings);
     const canAddMore = spreads.length < maxSpreads;
     const pageAspectRatio = settings ? settings.pageWidth / settings.pageHeight : 1;
     const selectedSpreadIndexSafe = Math.max(0, Math.min(currentSpreadIndex, spreads.length - 1));
@@ -255,6 +256,8 @@ export const PageNavigator: React.FC = () => {
             if (isMod && e.key === 'v' && clipboardType === 'pages' && clipboardPages.length > 0) {
                 e.preventDefault();
                 const allPages = extractPages(spreads);
+                // The pages stay on the clipboard until the limit is raised.
+                if (allPages.length + clipboardPages.length > getPageLimit(settings)) return;
                 const atIndex = insertionPoint != null ? insertionPoint - 1 : allPages.length;
                 preserveScroll(() => insertPages(clipboardPages, atIndex));
                 if (clipboardMode === 'cut') {
@@ -292,7 +295,7 @@ export const PageNavigator: React.FC = () => {
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [selectedSpreadIndexSafe, spreads, deleteSpread, deletePages, selectedPages, clearPageSelection, currentSpreadIndex, setCurrentSpreadIndex,
-        setClipboard, clipboardPages, clipboardMode, clipboardType, clearClipboard, insertPages, insertionPoint, setInsertionPoint, preserveScroll]);
+        setClipboard, clipboardPages, clipboardMode, clipboardType, clearClipboard, insertPages, insertionPoint, setInsertionPoint, preserveScroll, settings]);
 
     if (!settings) return null;
 

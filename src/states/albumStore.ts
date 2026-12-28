@@ -32,6 +32,7 @@ import { CommandManager } from '../commands/commandManager';
 import { mergeIntoPool, replaceAssets, updatePlaced } from '../utils/importedPhotos';
 import type { AssetReplacement, PhotoVersion } from '../utils/importedPhotos';
 import { setVal } from '../utils/typeUtil';
+import { getSpreadLimit } from '../utils/pageLimit';
 
 
 // Command Manager Instance (shared singleton for the store)
@@ -40,14 +41,12 @@ const commandManager = new CommandManager<Album>();
 /** Pending photos whose originals have arrived since the app was opened. */
 const replacedAssets = new Map<string, AssetReplacement>();
 
-const getMaxSpreads = (album: Album): number => Math.ceil((album.settings?.maxPages ?? 40) / 2);
-
 /** Whether one more spread fits within the album's page limit. */
-export const hasRoomForSpread = (album: Album): boolean => album.spreads.length < getMaxSpreads(album);
+export const hasRoomForSpread = (album: Album): boolean => album.spreads.length < getSpreadLimit(album.settings);
 
 /** Whether a blank page fits at this 0-based index. A blank last page makes room for it. */
 export const hasRoomForPage = (album: Album, atPageIndex: number): boolean => (
-    hasRoomForSpread(album) || insertBlankPage(album.spreads, atPageIndex).length <= getMaxSpreads(album)
+    hasRoomForSpread(album) || insertBlankPage(album.spreads, atPageIndex).length <= getSpreadLimit(album.settings)
 );
 
 interface AlbumState {

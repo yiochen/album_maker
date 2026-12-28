@@ -935,6 +935,13 @@ html.mobile-layout body {
   scrollbar-width: none;
 }
 
+.m-page-limits {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .m-app .m-chip {
   flex: none;
   min-width: 44px;
