@@ -8,6 +8,7 @@ import {
   THUMBNAIL_MAX_DIMENSION,
   THUMBNAIL_QUALITY,
 } from '../../src/utils/assetSizes'
+import { isHeic } from '../../src/utils/heic'
 import { HEIC } from './imageTypes'
 
 export interface EncodedImage {
@@ -27,16 +28,9 @@ export interface Derivatives {
   thumb: EncodedImage
 }
 
-const HEIC_BRANDS = ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1']
 const FULL_QUALITY = 0.92
 /** 100 megapixels, twice the size of the largest phone photos. Larger ones would not fit in memory. */
 const MAX_PIXELS = 100_000_000
-
-function isHeic(original: Buffer): boolean {
-  if (original.toString('latin1', 4, 8) !== 'ftyp') return false
-  const brands = original.toString('latin1', 8, Math.min(original.readUInt32BE(0), 128))
-  return !brands.includes('avif') && HEIC_BRANDS.some((brand) => brands.includes(brand))
-}
 
 /** Canvas on the client writes the format of the original too, and PNG for all that it can't write. */
 function encode(image: Sharp, format: string | undefined, quality: number): Promise<EncodedImage> {

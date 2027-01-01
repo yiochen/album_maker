@@ -1,26 +1,13 @@
 import { useCallback, useState } from 'react';
 import type { PoolImage } from '../types';
-import { HeifUnsupportedError, processAndSaveUpload } from '../services/imageUploadService';
+import { HeicConversionError, processAndSaveUpload } from '../services/imageUploadService';
 import { usePageHeight, usePageWidth } from '../states/albumStore';
 
 function describeFailures(failed: { name: string; error: unknown }[]): string | null {
-    const heifUnsupported = failed.filter(f => f.error instanceof HeifUnsupportedError);
-    const others = failed.filter(f => !(f.error instanceof HeifUnsupportedError));
-
-    if (others.length > 0) {
-        const errorMessages = others.map(f => {
-            const message = f.error instanceof Error ? f.error.message : 'Unknown error';
-            return `${f.name}: ${message}`;
-        });
-        return `Failed to upload some files:\n\n${errorMessages.join('\n')}\n\n` +
-            `This can happen with very large or corrupted files. Retry after reducing file size.`;
-    }
-    if (heifUnsupported.length > 0) {
-        return `The following HEIC files are not supported by your browser (e.g. HDR or iOS 18 profiles):\n\n` +
-            `${heifUnsupported.map(f => f.name).join('\n')}\n\n` +
-            `Workarounds: Export as JPEG in Preview, use iPhone "Most Compatible", or convert then retry.`;
-    }
-    return null;
+    if (failed.length === 0) return null;
+    const hasHeic = failed.some(({ error }) => error instanceof HeicConversionError);
+    return `These photos could not be added:\n\n${failed.map(({ name }) => name).join('\n')}\n\n` +
+        `They may be damaged or too large. Try adding fewer at a time${hasHeic ? ', or save the HEIC photos as JPEG first' : ''}.`;
 }
 
 /** Stores picked files as assets and hands the resulting pool images to `onImport`. */

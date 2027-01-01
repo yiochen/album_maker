@@ -1,9 +1,9 @@
 /** What the camera wrote into a photo's file. It is read when it is shown, and never stored in the album. */
-import exifr from 'exifr';
 import { assetDB } from '../db';
 import { useSyncStore } from '../states/syncStore';
 import type { PoolImage } from '../types';
 import { isPendingAssetId } from '../utils/assets';
+import { readExif } from '../utils/exif';
 import { toCameraInfo, type CameraInfo } from '../utils/cameraInfo';
 import { canStoreAssets, getAssetUrls } from './sync/assetApi';
 
@@ -23,7 +23,7 @@ const FIELDS = [
 
 async function parse(file: Blob): Promise<CameraInfo | null> {
     try {
-        const tags = await exifr.parse(file, { pick: FIELDS, translateValues: false }) as Record<string, unknown> | undefined;
+        const tags = await readExif(file, { pick: FIELDS, translateValues: false });
         return tags ? toCameraInfo(tags) : null;
     } catch {
         // Some formats, such as WebP, are not supported.
