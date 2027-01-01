@@ -56,6 +56,8 @@ export default defineConfig(({ command }) => ({
   css: {
     devSourcemap: true,
   },
+  // Only a worker uses this. Found while the app is open, it would make the page reload.
+  optimizeDeps: { include: ['libheif-js/libheif-wasm/libheif-bundle.mjs'] },
   build: {
     sourcemap: true,
   },

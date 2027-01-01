@@ -11,7 +11,7 @@ Contains pure business logic and external integrations, such as export generatio
   - Remembers what this tab loaded of each album. Changes to a version that another device has replaced go to a conflict copy.
 - **Sync (`sync/`)**: See [sync/AGENTS.md](sync/AGENTS.md).
 - **Image Upload (`imageUploadService.ts`)**:
-  - Handles HEIC/HEIF conversion fallback.
+  - Converts HEIC photos to JPEG in a worker (`heicConverter.ts`), with the same decoder as the server. iPhones since iOS 18 save HDR photos that older decoders refuse, so keep `libheif-js` up to date. `e2e/data/hdr.heic` is one, with the long header of an iPhone 18 Pro. Read EXIF data with `readExif` (`utils/exif.ts`), which `exifr` can't do for those by itself.
   - Computes the Asset ID from the picked file's bytes and reuses the asset if it is already stored.
   - Extracts metadata (EXIF), generates preview/thumbnail blobs, and writes the asset into IndexedDB. Sizes and qualities are in `src/utils/assetSizes.ts`, shared with the server.
 - **Camera Info (`cameraInfo.ts`)**:

@@ -5,16 +5,15 @@ import { computeAssetId } from '../utils/assets';
 import { calculateThumbnailSize, PREVIEW_MAX_DIMENSION, PREVIEW_QUALITY, THUMBNAIL_MAX_DIMENSION, THUMBNAIL_QUALITY } from '../utils/assetSizes';
 import { calculateCanvasMaxDimensions } from '../utils/imageUtils';
 import { isServerConfigured } from './sync/supabaseClient';
-import exifr from 'exifr';
-import heic2any from 'heic2any';
+import { readExif } from '../utils/exif';
+import { isHeic } from '../utils/heic';
+import { convertHeicToJpeg } from './heicConverter';
 
-/**
- * Custom error for unsupported HEIF formats (e.g., HDR or new iOS profiles).
- */
-export class HeifUnsupportedError extends Error {
-    constructor(filename: string) {
-        super(`HEIF format not supported for: ${filename}`);
-        this.name = 'HeifUnsupportedError';
+/** A HEIC photo that could not be converted. */
+export class HeicConversionError extends Error {
+    constructor(filename: string, options?: ErrorOptions) {
+        super(`Could not convert HEIC photo: ${filename}`, options);
+        this.name = 'HeicConversionError';
     }
 }
 
@@ -111,35 +110,14 @@ async function createAsset(
 
 /** Browsers other than Safari cannot decode HEIC/HEIF, so store a JPEG conversion instead. */
 async function convertHeicIfNeeded(file: File): Promise<File> {
-    let sourceFile: File = file;
-
-    // Handle HEIC/HEIF conversion
-    if (file.type === 'image/heic' || file.type === 'image/heif' || file.name.toLowerCase().endsWith('.heic')) {
-        try {
-            console.log(`Converting HEIC file: ${file.name}`);
-            const result = await heic2any({
-                blob: file,
-                toType: 'image/jpeg',
-                quality: 0.8,
-                multiple: true // Try enabling multiple to handle containers better
-            });
-
-            // heic2any can return a single blob or an array of blobs
-            const blob = Array.isArray(result) ? result[0] : result;
-            sourceFile = new File([blob], file.name.replace(/\.[^/.]+$/, "") + ".jpg", {
-                type: 'image/jpeg',
-                lastModified: file.lastModified
-            });
-        } catch (e) {
-            console.error(`Failed to convert HEIC file: ${file.name}`, e);
-            if (e instanceof Error && e.message.includes('ERR_LIBHEIF')) {
-                throw new HeifUnsupportedError(file.name);
-            }
-            // For other errors, we'll continue and let it fail at the Image load stage
-        }
+    if (!isHeic(new Uint8Array(await file.slice(0, 128).arrayBuffer()))) return file;
+    try {
+        const jpeg = await convertHeicToJpeg(file);
+        return new File([jpeg], `${file.name.replace(/\.[^/.]+$/, '')}.jpg`, { type: 'image/jpeg', lastModified: file.lastModified });
+    } catch (error) {
+        console.error(`Failed to convert HEIC file: ${file.name}`, error);
+        throw new HeicConversionError(file.name, { cause: error });
     }
-
-    return sourceFile;
 }
 
 /**
@@ -158,9 +136,9 @@ export async function processAndSaveUpload(
     let sourceImageId = file.name;
 
     try {
-        const metadata = await exifr.parse(file);
+        const metadata = await readExif(file);
         if (metadata && metadata.DateTimeOriginal) {
-            const date = new Date(metadata.DateTimeOriginal);
+            const date = new Date(metadata.DateTimeOriginal as Date);
             creationDate = date.getTime();
             sourceImageId = `${creationDate}/${file.name}`;
         }
