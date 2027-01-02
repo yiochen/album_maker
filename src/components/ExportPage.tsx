@@ -323,24 +323,24 @@ export const ExportPage: React.FC = () => {
 
     return (
         <div className="export-page-container" data-testid="export-page">
-            <header className="export-header">
-                <button
-                    className="btn btn-ghost btn-icon"
-                    onClick={handleBack}
-                    disabled={isGenerating || isStartingOnServer}
-                    title={step === 'selection' ? 'Back to Settings' : 'Back to Editor'}
-                    data-testid="export-back-button"
-                >
-                    <ArrowLeftIcon width="20" height="20" />
-                </button>
-                <h1>{step === 'selection' ? 'Select Pages to Export' : 'Export Album'}</h1>
-            </header>
-
-            <main className="export-main">
+            {/* Stays in view, because the button that fails is below a long list of pages. */}
+            <div className="export-top">
+                <header className="export-header">
+                    <button
+                        className="btn btn-ghost btn-icon"
+                        onClick={handleBack}
+                        disabled={isGenerating || isStartingOnServer}
+                        title={step === 'selection' ? 'Back to Settings' : 'Back to Editor'}
+                        data-testid="export-back-button"
+                    >
+                        <ArrowLeftIcon width="20" height="20" />
+                    </button>
+                    <h1>{step === 'selection' ? 'Select Pages to Export' : 'Export Album'}</h1>
+                </header>
                 {errorMessage && (
-                    <div className="inline-error-banner" role="alert" data-testid="export-error-banner">
+                    <div className="inline-error-banner export-error" role="alert" data-testid="export-error-banner">
                         <span className="inline-error-banner-text">{errorMessage}</span>
-                        <div style={{ display: 'flex', gap: '0.5rem' }}>
+                        <div className="export-error-actions">
                             {hasServerFailed && (
                                 <button
                                     type="button"
@@ -377,6 +377,9 @@ export const ExportPage: React.FC = () => {
                         </div>
                     </div>
                 )}
+            </div>
+
+            <main className="export-main">
                 {step === 'settings' ? (
                     <div className="export-card">
                         <div ref={exportListRef}>

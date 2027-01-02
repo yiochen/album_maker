@@ -101,11 +101,17 @@ export async function removePages(storage: Storage, ownerId: string, jobId: stri
 /** Deletes files first: if that fails, the job is still there for the next attempt. */
 async function removeExport({ admin, storage }: Pick<AssetContext, 'admin' | 'storage'>, ownerId: string, job: Pick<ExportJob, 'id' | 'format'>): Promise<void> {
   // Ends a run before its files are deleted, so that it does not write new ones.
-  await admin.from('export_jobs').update({ status: 'failed', run_id: null }).eq('id', job.id).eq('status', 'running').throwOnError()
+  const { data: stopped } = await admin.from('export_jobs').update({ status: 'failed', run_id: null })
+    .eq('id', job.id).eq('status', 'running').select('id').throwOnError()
   const { data } = await admin.from('export_items').select('position').eq('job_id', job.id).throwOnError()
-  await removePages(storage, ownerId, job.id, data.map(({ position }) => position))
-  await storage.exports.remove(ownerId, outputName(job))
+  const removeFiles = async () => {
+    await removePages(storage, ownerId, job.id, data.map(({ position }) => position))
+    await storage.exports.remove(ownerId, outputName(job))
+  }
+  await removeFiles()
   await admin.from('export_jobs').delete().eq('id', job.id).throwOnError()
+  // The run may have been writing a file just then. It only cleans up after itself once the job is gone.
+  if (stopped.length > 0) await removeFiles()
 }
 
 export async function deleteExport(context: AssetContext, jobId: string): Promise<void> {

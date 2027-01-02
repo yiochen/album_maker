@@ -446,3 +446,21 @@ for (const { name, problem, addedCount, status } of [
     expect(result.download).toBeUndefined();
   });
 }
+
+test('on a phone, an error stays in view below a long list of pages', async ({ user, openDevice }) => {
+  const title = `Long ${randomUUID()}`;
+  await saveAlbum(user, Array.from({ length: 12 }, () => [textElement('🎂🍓玩水的和果一起去')]), [], title);
+  const { page } = await openDevice(user, devices['Pixel 7']);
+  await page.goto('/m');
+  await openAlbum(page, title);
+  await openExport(page);
+  await generate(page);
+  const error = page.getByTestId('export-error-banner');
+  await expect(error).toBeInViewport({ ratio: 1, timeout: 20_000 });
+  // The button that was tapped is at the very bottom.
+  await expect(page.getByRole('button', { name: /Generate Export/ })).toBeInViewport();
+  for (const name of ['Retry', 'Dismiss', 'Export on this device']) await expect(error.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/error.png` });
+  await error.getByRole('button', { name: 'Dismiss' }).tap();
+  await expect(error).toHaveCount(0);
+});
