@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
@@ -9,9 +9,11 @@ import { ExportSelectionGrid } from './ExportSelectionGrid';
 import { APP_CONFIG } from '../config';
 import { useIsMobileLayout } from '../hooks/useLayoutMode';
 import { useServerExports } from '../hooks/useServerExports';
-import { loadServerAbilities, startServerExport, useCanExportOnServer } from '../services/sync/serverExport';
+import { connectGoogleAlbums, loadServerAbilities, startServerExport, useCanExportOnServer } from '../services/sync/serverExport';
 import { ORIGINALS_MISSING } from '../services/sync/pendingPhotos';
 import { SourceUserError } from '../sources/types';
+import { loadGoogleSignIn } from '../services/googleSignIn';
+import { useSyncStore } from '../states/syncStore';
 import { ServerExportList } from './ServerExportList';
 import type { ExportFormat } from '../types/server';
 import { findPendingAssetIds } from '../utils/albumAssets';
@@ -70,16 +72,35 @@ export const ExportPage: React.FC = () => {
 
     // Where to export
     const canUseServer = useCanExportOnServer(album?.id);
+    const googleAlbums = useSyncStore((state) => state.googleAlbums);
+    const canUseGoogle = !!canUseServer && (googleAlbums === 'connected' || googleAlbums === 'disconnected');
+    const [isGoogleChosen, setIsGoogleChosen] = useState(false);
+    const isForGoogle = canUseGoogle && isGoogleChosen;
+    const [googleTitle, setGoogleTitle] = useState(album?.name ?? '');
     const [isDeviceChosen, setIsDeviceChosen] = useState(false);
-    const isOnServer = !!canUseServer && !isDeviceChosen;
+    const isOnServer = isForGoogle || (!!canUseServer && !isDeviceChosen);
     const [isStartingOnServer, setIsStartingOnServer] = useState(false);
     /** The server refused, so the same export can be made on this device instead. */
     const [hasServerFailed, setHasServerFailed] = useState(false);
     const serverExports = useServerExports(album?.id, !!canUseServer);
+    const exportListRef = useRef<HTMLDivElement>(null);
+    const [startedId, setStartedId] = useState<string | null>(null);
+
+    // The button was at the bottom, and the progress is at the top.
+    useEffect(() => {
+        if (startedId) exportListRef.current?.scrollIntoView({ block: 'center' });
+    }, [startedId]);
 
     useEffect(() => {
         if (canUseServer === null) void loadServerAbilities();
     }, [canUseServer]);
+
+    // Has to be there before the tap that opens the sign-in window, or the browser blocks it.
+    useEffect(() => {
+        if (isForGoogle && googleAlbums === 'disconnected') {
+            loadGoogleSignIn().catch((error) => console.warn('The sign-in of Google is not ready:', error));
+        }
+    }, [googleAlbums, isForGoogle]);
 
     // Sync template default when unit or format changes, unless user edited it
     useEffect(() => {
@@ -116,7 +137,7 @@ export const ExportPage: React.FC = () => {
 
     /** For a PDF, only the numbers of the pages. */
     const getFilename = (id: string, index: number) => {
-        let name = isPdf ? '{page}' : template;
+        let name = isPdf ? '{page}' : isForGoogle ? `{${exportUnit}}.${format}` : template;
         if (exportUnit === 'page') {
             const side = id.split(':')[1];
             const pageNum = index * 2 + (side === 'left' ? 1 : 2);
@@ -150,20 +171,28 @@ export const ExportPage: React.FC = () => {
         setHasServerFailed(false);
         setIsStartingOnServer(true);
         try {
+            if (isForGoogle && googleAlbums === 'disconnected') {
+                await loadGoogleSignIn();
+                await connectGoogleAlbums();
+            }
             const files = getSelectedFiles();
             const names = makeUnique(files.map(({ filename }) => toPlainName(filename)));
-            serverExports.add(await startServerExport(album.id, {
-                name: toPlainName(outputName) || 'album',
+            const created = await startServerExport(album.id, {
+                name: toPlainName(isForGoogle ? googleTitle : outputName) || 'album',
                 format,
-                quality: quality / 100,
+                quality: isForGoogle ? 1 : quality / 100,
+                isForGoogle,
                 files: files.map(({ spread, side }, index) => ({ spreadId: spread.id, side, filename: names[index] })),
-            }));
+            });
+            serverExports.add(created);
+            setStartedId(created.id);
             // The list with the progress is there.
             setStep('settings');
         } catch (error) {
             console.error('The export on the server did not start:', error);
             setErrorMessage(error instanceof SourceUserError ? error.message : 'The server could not start the export.');
-            setHasServerFailed(true);
+            // A file is not what the user wanted then.
+            setHasServerFailed(!isForGoogle);
         } finally {
             setIsStartingOnServer(false);
         }
@@ -350,7 +379,58 @@ export const ExportPage: React.FC = () => {
                 )}
                 {step === 'settings' ? (
                     <div className="export-card">
-                        <ServerExportList exports={serverExports.exports} onDelete={serverExports.remove} />
+                        <div ref={exportListRef}>
+                            <ServerExportList exports={serverExports.exports} onDelete={serverExports.remove} />
+                        </div>
+                        {canUseGoogle && (
+                            <section className="export-section" data-testid="export-target">
+                                <h2>Save To</h2>
+                                <div className="radio-group">
+                                    {[
+                                        { isGoogle: false, title: 'A file', description: 'To download as ZIP or PDF' },
+                                        { isGoogle: true, title: 'Google Photos', description: 'As a new album, for printing services' },
+                                    ].map(({ isGoogle, title, description }) => (
+                                        <label key={title} className={`radio-card ${isGoogleChosen === isGoogle ? 'active' : ''}`}>
+                                            <input
+                                                type="radio"
+                                                name="exportTarget"
+                                                checked={isGoogleChosen === isGoogle}
+                                                onChange={() => {
+                                                    setIsGoogleChosen(isGoogle);
+                                                    // An album has single pictures.
+                                                    if (isGoogle && isPdf) setFormat('jpeg');
+                                                }}
+                                            />
+                                            <div className="radio-content">
+                                                <span className="radio-title">{title}</span>
+                                                <br />
+                                                <span className="radio-desc">{description}</span>
+                                            </div>
+                                        </label>
+                                    ))}
+                                </div>
+                            </section>
+                        )}
+                        {isForGoogle ? (
+                        <section className="export-section">
+                            <h2>Album in Google Photos</h2>
+                            <div className="form-group">
+                                <label htmlFor="googleTitle">Album Name</label>
+                                <input
+                                    id="googleTitle"
+                                    type="text"
+                                    value={googleTitle}
+                                    maxLength={200}
+                                    onChange={(e) => setGoogleTitle(e.target.value)}
+                                    placeholder="Enter a name"
+                                />
+                                <p className="form-help">
+                                    Saved in print quality ({APP_CONFIG.PPI} dots per inch). The server does it, so you can close the app.
+                                    It uses some of your storage at Google.
+                                </p>
+                            </div>
+                        </section>
+                        ) : (
                         <section className="export-section">
                             <h2>Download Package</h2>
                             <div className="form-group">
@@ -367,8 +447,9 @@ export const ExportPage: React.FC = () => {
                                 </div>
                             </div>
                         </section>
+                        )}
 
-                        {canUseServer && (
+                        {canUseServer && !isForGoogle && (
                             <section className="export-section" data-testid="export-place">
                                 <h2>Where to Export</h2>
                                 <div className="radio-group">
@@ -413,7 +494,7 @@ export const ExportPage: React.FC = () => {
                                         <div className="radio-content">
                                             <span className="radio-title">Each Page</span>
                                             <br />
-                                            <span className="radio-desc">{isPdf ? 'Each page is a page of the PDF' : 'Split spreads into two separate files'}</span>
+                                            <span className="radio-desc">{isPdf ? 'Each page is a page of the PDF' : (isForGoogle ? 'Each page is a picture. Most printing services need this.' : 'Split spreads into two separate files')}</span>
                                         </div>
                                     </label>
                                     <label className={`radio-card ${exportUnit === 'spread' ? 'active' : ''}`}>
@@ -448,17 +529,26 @@ export const ExportPage: React.FC = () => {
                                     >
                                         PNG
                                     </button>
-                                    <button
-                                        className={`segment ${isPdf ? 'active' : ''}`}
-                                        onClick={() => setFormat('pdf')}
-                                    >
-                                        PDF
-                                    </button>
+                                    {!isForGoogle && (
+                                        <button
+                                            className={`segment ${isPdf ? 'active' : ''}`}
+                                            onClick={() => setFormat('pdf')}
+                                        >
+                                            PDF
+                                        </button>
+                                    )}
                                 </div>
+                                {isForGoogle && (
+                                    <p className="form-help">
+                                        {format === 'png'
+                                            ? 'Nothing is lost at all, but files are much larger, and some printing services don’t take them.'
+                                            : 'At the highest quality, and the usual format for printing.'}
+                                    </p>
+                                )}
                                 {isPdf && <p className="form-help">One file with all pages at their printed size, for reading, sharing or a print shop.</p>}
                             </div>
 
-                            {format !== 'png' && (
+                            {format !== 'png' && !isForGoogle && (
                                 <div className="form-group slide-fade-in" style={{ marginTop: '1.5rem', padding: '1.25rem', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)' }}>
                                     <label htmlFor="quality" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
                                         <span>{isPdf ? 'Image Quality' : 'JPEG Quality'}</span>
@@ -480,7 +570,7 @@ export const ExportPage: React.FC = () => {
                                 </div>
                             )}
 
-                            {!isPdf && (
+                            {!isPdf && !isForGoogle && (
                                 <div className="form-group">
                                     <label htmlFor="filenameTemplate">Individual Filename Template</label>
                                     <TokenHighlightInput
@@ -537,10 +627,10 @@ export const ExportPage: React.FC = () => {
                                 disabled={selectedIds.size === 0 || isGenerating || isStartingOnServer}
                                 onClick={isOnServer ? handleGenerateOnServer : handleGenerate}
                             >
-                                {isStartingOnServer ? 'Starting on the server…' : isGenerating ? (
+                                {isStartingOnServer ? (isForGoogle ? 'Starting…' : 'Starting on the server…') : isGenerating ? (
                                     progress >= 100 ? 'Export Complete!' : `Generating... ${progress}%`
                                 ) : (
-                                    `Generate Export (${selectedIds.size})`
+                                    isForGoogle ? `Save to Google Photos (${selectedIds.size})` : `Generate Export (${selectedIds.size})`
                                 )}
                             </button>
                             {isGenerating && (

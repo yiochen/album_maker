@@ -117,8 +117,9 @@ Do this on a deploy preview or `npm run dev` before you set the production varia
 5. Sign in on a device that has albums from before. It should offer to upload them, and say "All uploaded" at the end.
 6. Import from Google Photos. The image panel should show "Importing from Google Photos", and the settings a button to disconnect it. Google only accepts addresses that are listed as **Authorized JavaScript origins** and **Authorized redirect URIs** of the Google Photos client, so add the address of the deploy preview there first.
 7. Export the album. The export page should offer "On the server", and show a download when it is done. If the choice is missing, the tables from `supabase db push` are missing. If the export fails, look at the log of `export-run-background`.
-8. Delete the album, open **Trash** at the bottom of the album list on another device, and restore it. The settings should show how much storage is used.
-9. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
+8. Export the album to Google Photos. Google asks for access once, and the export page then links to the new album. This needs the Photos Library API and its scope, see README.md. If the choice is missing, the tables from `supabase db push` are missing. If Google does not take the pages, look at the log of `export-run-background`.
+9. Delete the album, open **Trash** at the bottom of the album list on another device, and restore it. The settings should show how much storage is used.
+10. Sign in with an account that is not on the list. It should say that syncing is not enabled for it.
 
 ## 6. Cleanup
 

@@ -41,6 +41,8 @@ interface SyncState {
     arePhotosSynced: boolean | null;
     /** Whether the server can import from Google Photos. Null until it has said so. */
     googlePhotos: GooglePhotosAccess | null;
+    /** Whether the server can save exports to Google Photos. Null until it has said so. */
+    googleAlbums: GooglePhotosAccess | null;
     /** Whether the server can export albums. Null until it has said so. */
     canExport: boolean | null;
     /** Photos that the server is importing from Google Photos. Null if there are none. */
@@ -66,6 +68,7 @@ export const useSyncStore = create<SyncState>((set) => ({
     isLocalUploadOpen: false,
     arePhotosSynced: null,
     googlePhotos: null,
+    googleAlbums: null,
     canExport: null,
     googleImport: null,
     imageVersion: 0,

@@ -6,6 +6,7 @@ import { GooglePhotosIcon } from '../components/icons/GooglePhotosIcon';
 import {
     connectServer, createServerSession, getImportPlace, importOnServer, isServerConnected, loadImportPlace,
 } from '../services/sync/googleImport';
+import { loadGoogleSignIn, PICK_SCOPE, requestGoogleCode, revokeGoogleToken } from '../services/googleSignIn';
 import type { PickerSession } from '../types/server';
 import { THUMBNAIL_MAX_DIMENSION } from '../utils/assetSizes';
 import { parseDurationMs } from '../utils/duration';
@@ -16,10 +17,6 @@ import type {
     GooglePhotosImportWorkerResponse,
 } from '../workers/googlePhotosImportTypes';
 
-const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? '';
-const SCOPES = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly';
-const GSI_SCRIPT_ID = 'google-gsi-script';
-const GSI_INIT_TIMEOUT_MS = 5000;
 const PICKER_API_BASE = 'https://photospicker.googleapis.com/v1';
 const PICKER_POLL_TIMEOUT_MS = 2 * 60 * 1000;
 const DEFAULT_POLL_INTERVAL_MS = 2000;
@@ -27,36 +24,6 @@ const MAX_MEDIA_ITEMS = 50;
 const DEFAULT_TOKEN_LIFETIME_S = 3600;
 /** Sign in again this long before the token runs out, so it lasts while photos are picked. */
 const TOKEN_EXPIRY_MARGIN_MS = 5 * 60 * 1000;
-
-declare const google: {
-    accounts: {
-        oauth2: {
-            initCodeClient: (config: {
-                client_id: string;
-                scope: string;
-                ux_mode: 'popup';
-                callback: (response: CodeResponse) => void;
-                error_callback: (error: PopupError) => void;
-            }) => CodeClient;
-            revoke: (token: string, callback: () => void) => void;
-        };
-    };
-};
-
-interface CodeResponse {
-    code?: string;
-    error?: string;
-}
-
-/** The sign-in window did not open, or was closed before finishing. */
-interface PopupError {
-    type: string;
-}
-
-interface CodeClient {
-    callback: (response: CodeResponse) => void;
-    requestCode: () => void;
-}
 
 interface TokenExchangeResponse {
     access_token?: string;
@@ -83,8 +50,6 @@ interface PickedMediaItem {
 
 let accessToken: string | null = null;
 let accessTokenExpiresAt = 0;
-let onSignInPopupError: ((error: PopupError) => void) | null = null;
-let codeClient: CodeClient | null = null;
 /** `isOnServer`: the server imports what is picked. Otherwise this device does. */
 let pendingPickerSession: { session: PickerSession; isOnServer: boolean } | null = null;
 
@@ -95,8 +60,6 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
     readonly name = 'Google Photos';
     readonly icon = <GooglePhotosIcon width="20" height="20" />;
     readonly requiresAuth = true;
-
-    private initialized = false;
 
     private buildSourceImage(asset: GooglePhotosImportedAsset): SourceImage {
         return {
@@ -135,78 +98,18 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
     }
 
     async initialize(): Promise<void> {
-        if (this.initialized) return;
-        if (!CLIENT_ID) {
-            throw new Error('Missing VITE_GOOGLE_CLIENT_ID for Google Photos source');
-        }
-
-        return new Promise((resolve, reject) => {
-            const timeoutIdRef: { current: number | undefined } = { current: undefined };
-
-            const cleanup = (script: HTMLScriptElement, onLoad: () => void, onError: () => void): void => {
-                script.removeEventListener('load', onLoad);
-                script.removeEventListener('error', onError);
-                if (timeoutIdRef.current !== undefined) {
-                    window.clearTimeout(timeoutIdRef.current);
-                }
-            };
-
-            const finishInitialization = (): void => {
-                codeClient = google.accounts.oauth2.initCodeClient({
-                    client_id: CLIENT_ID,
-                    scope: SCOPES,
-                    ux_mode: 'popup',
-                    callback: () => { },
-                    error_callback: (error) => onSignInPopupError?.(error),
-                });
-                this.initialized = true;
-                resolve();
-            };
-
-            if (typeof google !== 'undefined' && google.accounts?.oauth2) {
-                finishInitialization();
-                return;
-            }
-
-            let script = document.getElementById(GSI_SCRIPT_ID) as HTMLScriptElement | null;
-            if (!script) {
-                script = document.createElement('script');
-                script.id = GSI_SCRIPT_ID;
-                script.src = 'https://accounts.google.com/gsi/client';
-                script.async = true;
-                script.defer = true;
-                document.head.appendChild(script);
-            }
-
-            const onLoad = (): void => {
-                cleanup(script!, onLoad, onError);
-                finishInitialization();
-            };
-
-            const onError = (): void => {
-                cleanup(script!, onLoad, onError);
-                reject(new Error('Failed to load Google Identity Services'));
-            };
-
-            script.addEventListener('load', onLoad);
-            script.addEventListener('error', onError);
-
-            timeoutIdRef.current = window.setTimeout(() => {
-                cleanup(script!, onLoad, onError);
-                reject(new Error(`Google Identity Services load timed out after ${GSI_INIT_TIMEOUT_MS}ms`));
-            }, GSI_INIT_TIMEOUT_MS);
-        });
+        await loadGoogleSignIn();
     }
 
     async connect(): Promise<void> {
-        if (!this.initialized) {
-            await this.initialize();
-        }
+        await this.initialize();
 
         // Waiting comes only right after the app was opened. The browser may block the window then.
         const place = getImportPlace() === 'unknown' ? await loadImportPlace() : getImportPlace();
         if (place === 'server' && isServerConnected()) return;
-        await this.authorize(place === 'server' ? connectServer : (code) => this.exchangeCode(code));
+        const code = await requestGoogleCode([PICK_SCOPE]);
+        if (place === 'server') await connectServer(code, 'import');
+        else await this.exchangeCode(code);
     }
 
     async openPicker(): Promise<void> {
@@ -233,11 +136,7 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
     }
 
     disconnect(): void {
-        if (accessToken) {
-            google.accounts.oauth2.revoke(accessToken, () => {
-                accessToken = null;
-            });
-        }
+        if (accessToken) revokeGoogleToken(accessToken);
         accessToken = null;
         pendingPickerSession = null;
     }
@@ -270,46 +169,6 @@ class GooglePhotosSource implements InitializableSource, PickerSource {
         } finally {
             await this.deletePickerSession(session.id);
         }
-    }
-
-    /** @param exchange Turns the code from Google's sign-in window into access. */
-    private async authorize(exchange: (code: string) => Promise<void>): Promise<void> {
-        if (!codeClient) {
-            throw new Error('Code client not initialized');
-        }
-
-        await new Promise<void>((resolve, reject) => {
-            onSignInPopupError = ({ type }) => {
-                if (type === 'popup_failed_to_open') {
-                    reject(new SourceUserError('Your browser blocked the Google sign-in window. Allow pop-ups for this site and retry.'));
-                } else if (type === 'popup_closed') {
-                    reject(new SourceUserError('Google sign-in was closed before it finished.'));
-                } else {
-                    reject(new Error(`Google sign-in failed: ${type}`));
-                }
-            };
-            codeClient!.callback = async (response: CodeResponse) => {
-                if (response.error) {
-                    reject(new Error(response.error));
-                    return;
-                }
-
-                const code = response.code?.trim();
-                if (!code) {
-                    reject(new Error('Missing authorization code'));
-                    return;
-                }
-
-                try {
-                    await exchange(code);
-                    resolve();
-                } catch (error) {
-                    reject(error instanceof Error ? error : new Error('Token exchange failed'));
-                }
-            };
-
-            codeClient!.requestCode();
-        });
     }
 
     private async exchangeCode(code: string): Promise<void> {

@@ -8,6 +8,8 @@ export interface AccountInfo {
     /** Whether the image storage is set up on the server. Without it, photos stay on the device. */
     isStorageConfigured: boolean;
     googlePhotos: GooglePhotosAccess;
+    /** The same for saving exports to the user's Google Photos, which needs more access. */
+    googleAlbums: GooglePhotosAccess;
     /** Whether the server can export albums. */
     canExport: boolean;
 }
@@ -77,7 +79,12 @@ export const MAX_ASSET_BYTES = 200 * 1024 * 1024;
 export interface GoogleConnectRequest {
     /** From the sign-in window of Google. */
     code: string;
+    /** What the access is needed for. */
+    purpose: 'import' | 'export';
 }
+
+/** Answer of `POST /.netlify/functions/google-connect`: what the access is good for. */
+export type GoogleConnectAnswer = Pick<AccountInfo, 'googlePhotos' | 'googleAlbums'>;
 
 /** Answer of `POST /.netlify/functions/google-disconnect`. The server has forgotten the access in any case. */
 export interface GoogleDisconnectAnswer {
@@ -201,8 +208,10 @@ export interface ExportCreateRequest {
     albumId: string;
     /** Revision of the album to export. It must still be the current one. */
     rev: number;
-    /** Name of the ZIP or PDF file, without extension. */
+    /** Name of the ZIP or PDF file without extension, or of the album in Google Photos. */
     name: string;
+    /** Makes a new album in the user's Google Photos, instead of a file. Not for PDF. */
+    isForGoogle?: boolean;
     format: ExportFormat;
     /** 0 to 1. Not for PNG. */
     quality: number;
@@ -225,6 +234,9 @@ export interface ExportDeleteRequest {
     id: string;
 }
 
+/** `not-connected`: the access has run out. `storage-full`: the user's storage at Google. */
+export type GoogleExportProblem = 'not-connected' | 'storage-full' | 'refused';
+
 export interface ServerExport {
     id: string;
     name: string;
@@ -237,7 +249,16 @@ export interface ServerExport {
     failedFilenames: string[];
     /** In ms since 1970. */
     createdAt: number;
-    /** Only when it is done. The URL works for an hour, and the file is deleted at `expiresAt`. */
+    /** Only if it goes to Google Photos. */
+    google?: {
+        /** Null until the album was created. */
+        albumUrl: string | null;
+        /** Pages or spreads in the album so far. */
+        addedCount: number;
+        /** Why Google did not take all of them. */
+        problem: GoogleExportProblem | null;
+    };
+    /** Only when it is done, and not for Google Photos. The URL works for an hour, and the file is deleted at `expiresAt`. */
     download?: { url: string; bytes: number; expiresAt: number };
 }
 

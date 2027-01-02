@@ -5,7 +5,8 @@ import type { GooglePhotosAccess, PickerSession } from '../../src/types/server'
 import { toVideoId } from './videoId'
 import { decryptToken, encryptToken, isTokenKeyValid } from './tokenCrypto'
 
-const SCOPE = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly'
+const PICK_SCOPE = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly'
+const ADD_SCOPE = 'https://www.googleapis.com/auth/photoslibrary.appendonly'
 /** A token has to last for a while after it was handed out. */
 const EXPIRY_MARGIN_MS = 5 * 60_000
 const MAX_RETRY_DELAY_MS = 60_000
@@ -15,6 +16,7 @@ const MAX_PICKED_PHOTOS = 300
 /** A server on this machine that stands in for Google. Only the tests set it. */
 const testUrl = () => process.env.TEST_GOOGLE_URL
 const oauthUrl = (path: string) => `${testUrl() ?? 'https://oauth2.googleapis.com'}/${path}`
+const libraryUrl = (path: string) => `${testUrl() ?? 'https://photoslibrary.googleapis.com'}/v1/${path}`
 const pickerUrl = (path: string) => `${testUrl() ?? 'https://photospicker.googleapis.com'}/v1/${path}`
 
 /** There is no access to the user's Google account, or not any more. */
@@ -85,12 +87,17 @@ async function saveTokens(admin: SupabaseClient, ownerId: string, answer: TokenA
     updated_at: new Date().toISOString(),
   })
   if (error) throw error
+  if (!answer.scope) return
+  const { error: scopeError } = await admin.from('google_connections').update({ scopes: answer.scope }).eq('owner_id', ownerId)
+  // The migration may be missing. Importing works without it.
+  if (scopeError) console.warn('What the user has allowed was not noted:', scopeError)
 }
 
 /** @param redirectUri For a sign-in window, Google expects the origin of the page that opened it. */
-export async function connectGoogle(admin: SupabaseClient, ownerId: string, code: string, redirectUri: string): Promise<void> {
+export async function connectGoogle(admin: SupabaseClient, ownerId: string, code: string, redirectUri: string, purpose: 'import' | 'export'): Promise<void> {
   const answer = await requestToken({ grant_type: 'authorization_code', code, redirect_uri: redirectUri })
-  if (!answer.scope?.split(' ').includes(SCOPE)) throw new GoogleRefusedError('Access to Google Photos was not given', 403)
+  // For an export, the app tells the user what is missing.
+  if (purpose === 'import' && !answer.scope?.split(' ').includes(PICK_SCOPE)) throw new GoogleRefusedError('Access to Google Photos was not given', 403)
   await saveTokens(admin, ownerId, answer)
 }
 
@@ -106,21 +113,36 @@ export async function forgetGoogle(admin: SupabaseClient, ownerId: string): Prom
   if (error) throw error
 }
 
-export async function getGoogleAccess(admin: SupabaseClient, ownerId: string): Promise<GooglePhotosAccess> {
+export type GoogleAccess = Record<'googlePhotos' | 'googleAlbums', GooglePhotosAccess>
+
+/** What the user has allowed. Null if the database can't say, because the migration is missing. */
+async function readScopes(admin: SupabaseClient, ownerId: string): Promise<string[] | null> {
+  const { data, error } = await admin.from('google_connections').select('scopes').eq('owner_id', ownerId).maybeSingle()
+  if (error) {
+    console.error('Exports can not go to Google Photos:', error)
+    return null
+  }
+  // Older connections are for picking photos.
+  return (data?.scopes ?? PICK_SCOPE).split(' ')
+}
+
+export async function getGoogleAccess(admin: SupabaseClient, ownerId: string): Promise<GoogleAccess> {
   if (!isGoogleConfigured()) {
     const missing = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'].filter((name) => !process.env[name])
     if (!isTokenKeyValid()) missing.push('GOOGLE_TOKEN_KEY (32 bytes in base64)')
     console.warn(`Google Photos are imported on the device, because these variables are not set correctly: ${missing.join(', ')}`)
-    return 'unavailable'
+    return { googlePhotos: 'unavailable', googleAlbums: 'unavailable' }
   }
   try {
     const connection = await readConnection(admin, ownerId)
     const isUsable = connection && (connection.refresh_token || Date.parse(connection.expires_at) > Date.now() + EXPIRY_MARGIN_MS)
-    return isUsable ? 'connected' : 'disconnected'
+    const scopes = await readScopes(admin, ownerId)
+    const check = (scope: string) => (isUsable && (scopes ?? [PICK_SCOPE]).includes(scope) ? 'connected' : 'disconnected')
+    return { googlePhotos: check(PICK_SCOPE), googleAlbums: scopes ? check(ADD_SCOPE) : 'unavailable' }
   } catch (error) {
     // The migration may be missing. Photos are then imported on the device.
     console.error('The Google connection could not be read:', error)
-    return 'unavailable'
+    return { googlePhotos: 'unavailable', googleAlbums: 'unavailable' }
   }
 }
 
@@ -285,4 +307,61 @@ export async function openVideo(token: string, baseUrl: string, version: 'dv' | 
     throw new GoogleRefusedError(`Google answered ${response.status} with ${mimeType || 'nothing'} instead of a video`, response.status)
   }
   return { mimeType, bytes: Number(response.headers.get('Content-Length')), body: response.body as unknown as AsyncIterable<Uint8Array> }
+}
+
+// ─── Photos Library API ──────────────────────────────────────────────
+
+/** Google takes longer titles, but not by much. */
+const MAX_TITLE_LENGTH = 500
+/** About half a minute, which Google asks for when there were too many requests. */
+const LIBRARY_RETRIES = 5
+
+interface GoogleStatus {
+  code?: number
+  message?: string
+}
+
+const isStorageFull = ({ code, message }: GoogleStatus) => code === 8 || /storage/i.test(message ?? '')
+
+async function callLibrary(token: string, path: string, body: string | Buffer, headers: Record<string, string>): Promise<Response> {
+  const response = await fetchFromGoogle(libraryUrl(path), {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, ...headers }, body: body as BodyInit,
+  }, LIBRARY_RETRIES)
+  if (response.ok) return response
+  if (response.status === 401) throw new NotConnectedError('Google does not accept the token')
+  const text = await response.text()
+  throw new GoogleRefusedError(`Google Photos answered ${response.status}: ${text.slice(0, 500)}`, response.status)
+}
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' }
+
+export async function createGoogleAlbum(token: string, title: string): Promise<{ id: string; url: string }> {
+  const response = await callLibrary(token, 'albums', JSON.stringify({ album: { title: title.slice(0, MAX_TITLE_LENGTH) } }), JSON_HEADERS)
+  const { id, productUrl } = await response.json() as { id: string; productUrl: string }
+  return { id, url: productUrl }
+}
+
+/** Sends a file, which is kept in its full quality. It shows up once it was added to an album. */
+export async function uploadToGoogle(token: string, file: Buffer, mimeType: string): Promise<string> {
+  const response = await callLibrary(token, 'uploads', file, {
+    'Content-Type': 'application/octet-stream', 'X-Goog-Upload-Content-Type': mimeType, 'X-Goog-Upload-Protocol': 'raw',
+  })
+  return response.text()
+}
+
+/** Adds uploaded files to the end of an album. The IDs are in the same order, and null for those that Google refused. */
+export async function addToGoogleAlbum(token: string, albumId: string, files: { uploadToken: string; fileName: string }[]): Promise<{ ids: (string | null)[]; isStorageFull: boolean }> {
+  const response = await callLibrary(token, 'mediaItems:batchCreate', JSON.stringify({
+    albumId, newMediaItems: files.map((simpleMediaItem) => ({ simpleMediaItem })),
+  }), JSON_HEADERS)
+  const { newMediaItemResults: results = [] } = await response.json() as {
+    newMediaItemResults?: { uploadToken: string; status?: GoogleStatus; mediaItem?: { id: string } }[]
+  }
+  const ids = files.map(({ uploadToken, fileName }) => {
+    const result = results.find((item) => item.uploadToken === uploadToken)
+    if (result?.mediaItem) return result.mediaItem.id
+    console.error(`Google Photos did not take ${fileName}:`, result?.status)
+    return null
+  })
+  return { ids, isStorageFull: results.some(({ status }) => status && isStorageFull(status)) }
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import exifr from 'exifr';
 import JSZip from 'jszip';
 import { devices, type Page } from 'playwright/test';
 import sharp from 'sharp';
@@ -10,6 +11,7 @@ import type { PageElement } from '../../src/types';
 import type { ExportCreateRequest, ServerExport } from '../../src/types/server';
 import { readPdf } from '../pdf';
 import { addFrame, admin, createUser, expect, expectStatus, openAlbum, test, type TestUser } from './fixtures';
+import { GOOGLE_URL, mockSignIn } from './google';
 import { createPhoto, createPng, idOf } from './photos';
 
 const PPI = 300;
@@ -339,3 +341,95 @@ test('large ZIP files are stored in parts', async ({ user }) => {
   await exports.writeLarge(user.id, 'large.zip', 'application/zip', chunks());
   expect((await exports.read(user.id, 'large.zip')).equals(Buffer.concat(Array(6).fill(chunk)))).toBe(true);
 });
+
+interface GoogleAlbum { title: string; items: { fileName: string; mimeType: string; data: string }[] }
+const findGoogleAlbums = async (title: string) => (
+  (await (await fetch(`${GOOGLE_URL}/test/albums`)).json() as GoogleAlbum[]).filter((album) => album.title === title)
+);
+const chooseGoogle = (page: Page) => page.getByTestId('export-target').getByText('Google Photos', { exact: true }).click();
+
+test('saves pages to a new album in Google Photos, in print quality and in order', async ({ user, openDevice }) => {
+  const photo = await createPhoto(800, 1000).then((image) => image.jpeg({ quality: 95 }).toBuffer());
+  const title = `Trip ${randomUUID()}`;
+  await saveAlbum(user, [[photoElement(photo)], [textElement('Second')]], [photo], title);
+  const { page } = await openDevice(user, devices['Pixel 7']);
+  await mockSignIn(page, randomUUID());
+  await page.goto('/m');
+  await openAlbum(page, title);
+  await openExport(page);
+  await page.getByRole('button', { name: 'PDF' }).click();
+  await chooseGoogle(page);
+  await expect(page.getByRole('button', { name: 'PDF' })).toHaveCount(0);
+  await expect(page.getByTestId('export-place')).toHaveCount(0);
+  await expect(page.getByLabel('Album Name')).toHaveValue(title);
+  await page.waitForTimeout(process.env.SHOT ? 500 : 0); // The cards fade.
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/google-settings.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Save to Google Photos (4)' }).click();
+  await expect(row(page)).toHaveAttribute('data-status', 'done', { timeout: 40_000 });
+  await expect(row(page)).toBeInViewport();
+  await expect(row(page)).toContainText('4 pictures in a new album in Google Photos');
+  await expect(page.getByTestId('server-export-open')).toHaveAttribute('href', /\/picker\/album-/);
+  await expect(page.getByTestId('server-export-download')).toHaveCount(0);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/google-done.png` });
+
+  const [{ items }] = await findGoogleAlbums(title);
+  expect(items.map(({ fileName }) => fileName)).toEqual(['001.jpeg', '002.jpeg', '003.jpeg', '004.jpeg']);
+  const files = items.map(({ data }) => Buffer.from(data, 'base64'));
+  for (const file of files) {
+    const { format, width, height, density, chromaSubsampling } = await sharp(file).metadata();
+    expect({ format, width, height, density, chromaSubsampling })
+      .toEqual({ format: 'jpeg', width: 4 * PPI, height: 5 * PPI, density: PPI, chromaSubsampling: '4:4:4' });
+  }
+  const corners = await Promise.all([[100, 100], [1100, 100], [100, 1400], [1100, 1400]].map(([x, y]) => readColor(files[0], x, y)));
+  expect(corners).toEqual(await Promise.all([[50, 50], [750, 50], [50, 950], [750, 950]].map(([x, y]) => readColor(photo, x, y))));
+  const times = await Promise.all(files.map(async (file) => (await exifr.parse(file)).DateTimeOriginal.getTime()));
+  expect(times.map((time) => time - times[0])).toEqual([0, 1000, 2000, 3000]);
+
+  // Nothing is left in the storage, and the access is kept for the next time.
+  const [{ id }] = await listExports(user, (await admin.from('albums').select('id').eq('owner_id', user.id).single().throwOnError()).data.id);
+  await expect(getStorage().exports.read(user.id, `${id}/0`)).rejects.toThrow('is not in the storage');
+  await page.reload();
+  await chooseGoogle(page);
+  await page.getByText('Each Spread', { exact: true }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Save to Google Photos (2)' }).click();
+  await expect(row(page)).toHaveCount(2, { timeout: 20_000 });
+  await expect.poll(async () => (await findGoogleAlbums(title))[1]?.items.length, { timeout: 40_000 }).toBe(2);
+  const { width } = await sharp(Buffer.from((await findGoogleAlbums(title))[1].items[0].data, 'base64')).metadata();
+  expect(width).toBe(8 * PPI);
+});
+
+/** Gives the server access to add albums, or only to pick photos. */
+const connectFor = (user: TestUser, purpose: 'import' | 'export') => (
+  call<object>(user, 'google-connect', { code: `${purpose === 'export' ? 'add:' : ''}${randomUUID()}`, purpose })
+);
+
+test('needs access to add to Google Photos, and keeps importing possible', async ({ user }) => {
+  const album = await saveAlbum(user, [[textElement('One')]]);
+  const create = () => call<{ code: string }>(user, 'export-create', createRequest(album, { isForGoogle: true }));
+  expect((await create()).body.code).toBe('google-not-connected');
+  expect((await connectFor(user, 'import')).body).toEqual({ googlePhotos: 'connected', googleAlbums: 'disconnected' });
+  expect((await create()).body.code).toBe('google-not-connected');
+  expect((await connectFor(user, 'export')).body).toEqual({ googlePhotos: 'connected', googleAlbums: 'connected' });
+  expect((await call(user, 'export-create', createRequest(album, { isForGoogle: true, format: 'pdf' }))).status).toBe(400);
+  // Access from before scopes were noted is for importing.
+  await admin.from('google_connections').update({ scopes: null }).eq('owner_id', user.id).throwOnError();
+  expect((await create()).body.code).toBe('google-not-connected');
+});
+
+for (const { name, problem, addedCount, status } of [
+  { name: 'Full', problem: 'storage-full', addedCount: 2, status: 'failed' },
+  { name: 'Revoked', problem: 'not-connected', addedCount: 3, status: 'failed' },
+  { name: 'Picky', problem: null, addedCount: 3, status: 'done' },
+]) {
+  test(`tells what went wrong at Google: ${name}`, async ({ user }) => {
+    const album = await saveAlbum(user, Array.from({ length: 4 }, (_, index) => [textElement(`Page ${index}`)]));
+    await connectFor(user, 'export');
+    const files = album.spreads.map(({ id }, index) => ({ spreadId: id, side: null, filename: `00${index + 1}.jpeg` }));
+    await call(user, 'export-create', createRequest(album, { isForGoogle: true, name: `${name} ${randomUUID()}`, files }));
+    const result = await waitForExport(user, album.id);
+    expect(result).toMatchObject({ status, google: { problem, addedCount }, failedFilenames: { Full: ['003.jpeg'], Revoked: [], Picky: ['002.jpeg'] }[name] });
+    expect(result.download).toBeUndefined();
+  });
+}

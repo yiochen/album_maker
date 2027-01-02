@@ -11,7 +11,7 @@ export default withAllowedUser('GET', async ({ id, email }) => {
   return json(200, {
     email,
     isStorageConfigured,
-    googlePhotos: admin ? await getGoogleAccess(admin, id) : 'unavailable',
+    ...(admin ? await getGoogleAccess(admin, id) : { googlePhotos: 'unavailable', googleAlbums: 'unavailable' }),
     canExport: admin !== null && await canExport(admin),
   } satisfies AccountInfo)
 })

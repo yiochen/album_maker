@@ -15,7 +15,7 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 - **`googleImport.ts`**: Imports from Google Photos on the server, and decides whether the server or this device does it.
 - **`pendingImports.ts`**: The list of imports that this device still follows.
 - **`pendingPhotos.ts`**: Small versions of picked photos, which stand in until the server has the originals.
-- **`serverExport.ts`**: Starts and lists exports on the server. It first waits until the server has the album and its photos as they are here.
+- **`serverExport.ts`**: Starts and lists exports on the server. It first waits until the server has the album and its photos as they are here. An export can also go to a new album in Google Photos (see below).
 - **`trash.ts`**: The trash of the server and of this device as one list: restore, delete forever, expiry.
 - **`assetCleanup.ts`**: Deletes photos on this device that nothing uses any more, and notices when the server has deleted one that is still needed.
 - **`editHold.ts`**: Postpones syncing while something on screen depends on the open album.
@@ -53,6 +53,11 @@ Signs in with Google and keeps albums and their photos the same on all devices o
 
 5. Meanwhile, `google-picked` gives the device the addresses of the picked photos and a short-lived token. With these it gets 1024 px versions straight from Google, which takes a second or two instead of minutes, and adds them under `pending-` Asset IDs. Photos that the album has already are left to the import. If any of this fails, the photos come with the import.
 6. When the server has an original, `noteOriginals` records its ID and `settlePendingPhotos` puts it in the place of the pending one: in the open album (not an undo step), in the other stored albums, and in the trash. If an original can't be imported, the small version becomes a photo of its own, and the user is told.
+
+## How an export gets into Google Photos
+1. It needs more access than importing: `ADD_SCOPE`, which only allows adding. `connectGoogleAlbums` asks for it when it is needed first, and `google_connections.scopes` notes what was allowed. `googleAlbums` in the sync store tells whether it is there.
+2. The pages are drawn like for a ZIP, but always at full JPEG quality or as PNG. Each has a time in its EXIF data that is one second after the page before, so that they stay in order where photos are sorted by time.
+3. `netlify/lib/googleExport.ts` then makes a new album and adds the pages in order. Every export makes a new album: the app never changes or deletes anything at Google, and can't share the album either.
 
 ## How a video from Google Photos travels
 1. The import treats it like a photo, with Google's still as the original. `video` in the answers has its ID and frame rate.

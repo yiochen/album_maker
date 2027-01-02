@@ -58,14 +58,15 @@ export async function canStoreAssets(): Promise<boolean> {
     if (lastCheck && (lastCheck.isConfigured || Date.now() - lastCheck.time < RECHECK_MS)) return lastCheck.isConfigured;
     let isConfigured = false;
     let googlePhotos: GooglePhotosAccess = 'unavailable';
+    let googleAlbums: GooglePhotosAccess = 'unavailable';
     let canExport = false;
     try {
-        ({ isStorageConfigured: isConfigured, googlePhotos, canExport } = await callFunction<AccountInfo>('account', 'GET'));
+        ({ isStorageConfigured: isConfigured, googlePhotos, googleAlbums, canExport } = await callFunction<AccountInfo>('account', 'GET'));
     } catch (error) {
         if (!(error instanceof ServerRefusedError)) throw error;
     }
     lastCheck = { isConfigured, time: Date.now() };
-    useSyncStore.setState({ googlePhotos, canExport });
+    useSyncStore.setState({ googlePhotos, googleAlbums, canExport });
     return isConfigured;
 }
 
