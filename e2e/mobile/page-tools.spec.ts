@@ -266,6 +266,7 @@ test('a photo gets another width and height, inside its page', async ({ mobilePa
   await page.getByTestId('mobile-action-style').tap();
   await setSlider(page, 'mobile-photo-width', 50);
   await setSlider(page, 'mobile-photo-height', 30);
+  await expect(page.getByTestId('mobile-style-sheet')).toContainText('50%');
   await waitUntilStill(elementLocator(page, id));
   await page.screenshot({ path: test.info().outputPath('phone-photo-size.png') });
   const paper = (await page.getByTestId('mobile-page-left').boundingBox())!;
