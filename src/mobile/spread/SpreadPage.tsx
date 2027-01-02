@@ -5,11 +5,12 @@ import { ArrowLeftIcon } from '../../components/icons/ArrowLeftIcon';
 import { useElementActions } from '../../hooks/useElementActions';
 import { useHoldAlbum } from '../../hooks/useHoldAlbum';
 import { isElementOnSide } from '../../services/templateLayout';
-import { isImageElement, isTextElement, type PageElement } from '../../types';
+import { isImageElement, isTextElement, type PageElement, type PoolImage } from '../../types';
 import { useAddElement, useAlbumId, useAlbumStore, useAlbumSettings, useAlbumSpreads, useUpdateSpread } from '../../states/albumStore';
 import { useCurrentSpreadIndex, useSelectedPageSide, useSetCurrentSpreadIndex, useSetSelectedPageSide } from '../../states/uiStore';
 import { useLocatedPhotoStore } from '../../states/locatedPhotoStore';
 import { useCommentStore, usePlacedComments } from '../../states/commentStore';
+import { extractPages } from '../../utils/albumPages';
 import { photoKey } from '../../utils/importedPhotos';
 import { findPhotoDay } from '../../utils/poolOrder';
 import { SyncStatus } from '../../components/SyncStatus';
@@ -17,6 +18,7 @@ import { getNewTextFont } from '../../services/albumFont';
 import { BackGuard } from '../BackGuard';
 import { CommentsSheet } from '../components/CommentsSheet';
 import { HistoryButtons } from '../components/HistoryButtons';
+import { SwapSheet } from '../components/SwapSheet';
 import { WholeSpreadIcon } from '../components/icons';
 import { showToast } from '../toastStore';
 import { ContextPill, type ElementAction } from './ContextPill';
@@ -29,6 +31,7 @@ import { PagesSheet } from './PagesSheet';
 import { PageStyleSheet } from './PageStyleSheet';
 import { PhotoSheet } from './PhotoSheet';
 import { ShapeStyleSheet } from './ShapeStyleSheet';
+import { SplitSheet } from './SplitSheet';
 import { SpreadStrip } from './SpreadStrip';
 import { SpreadToolbar } from './SpreadToolbar';
 import { StyleSheet } from './StyleSheet';
@@ -39,7 +42,7 @@ import { usePageEditing } from './usePageEditing';
 import { useTextDraft } from './useTextDraft';
 import type { PagePosition } from './viewLayout';
 
-type OpenSheet = { kind: 'photos'; targetFrameId?: string; nearDay?: string | null; locatedId?: string } | { kind: 'layout' } | { kind: 'frame' } | { kind: 'style' } | { kind: 'pages' } | { kind: 'comments'; threadKey: string | null };
+type OpenSheet = { kind: 'photos'; targetFrameId?: string; nearDay?: string | null; locatedId?: string } | { kind: 'layout' } | { kind: 'frame' } | { kind: 'style' } | { kind: 'pages' } | { kind: 'split' } | { kind: 'swap' } | { kind: 'comments'; threadKey: string | null };
 
 /** Router state for opening a spread with its photo sheet already up. */
 export interface SpreadPageState {
@@ -237,6 +240,14 @@ export const SpreadPage: React.FC = () => {
         }
     };
 
+    /** Selects the photo there, so that it stands out. */
+    const openPageOfPhoto = (pageIndex: number, image: PoolImage) => {
+        closeSheet();
+        goTo({ spreadIndex: Math.floor(pageIndex / 2), side: pageIndex % 2 === 0 ? 'left' : 'right' });
+        const photo = extractPages(spreads)[pageIndex]?.elements.find((element) => isPhoto(element) && photoKey(element.content) === photoKey(image));
+        setSelectedId(photo?.id ?? null);
+    };
+
     const openComments = (thread: CommentThread | null) => {
         if (thread) {
             goTo({ spreadIndex: Math.floor(thread.pageIndex / 2), side: thread.pageIndex % 2 === 0 ? 'left' : 'right' });
@@ -392,14 +403,20 @@ export const SpreadPage: React.FC = () => {
                         }
                         closeSheet();
                     }}
+                    onOpenPage={openPageOfPhoto}
+                    onPlaceNear={(image, place, pageIndex) => {
+                        closeSheet();
+                        void pageActions.placePhoto(image, place, pageIndex);
+                    }}
                     onClose={closeSheet}
                 />
             )}
             {text.isOpen && text.draft && (
                 <TextSheet
                     key={text.draft.element.id}
-                    content={text.draft.element.content}
+                    element={text.draft.element}
                     onChange={text.changeContent}
+                    onWidthChange={text.changeWidth}
                     onClose={text.finish}
                 />
             )}
@@ -416,7 +433,7 @@ export const SpreadPage: React.FC = () => {
                 />
             )}
             {isStyling && !crop && isPhoto(selected) && (
-                <StyleSheet spreadId={spread.id} element={selected} onApplyToPage={applyStyleToPage} onClose={closeSheet} />
+                <StyleSheet key={selected.id} spreadId={spread.id} element={selected} onApplyToPage={applyStyleToPage} onClose={closeSheet} />
             )}
             {isStyling && !crop && selected?.type === 'shape' && (
                 <ShapeStyleSheet spreadId={spread.id} element={selected} onClose={closeSheet} />
@@ -435,8 +452,27 @@ export const SpreadPage: React.FC = () => {
                     spreads={spreads}
                     position={{ spreadIndex, side }}
                     onInsert={pageActions.insert}
+                    onSplit={() => setSheet({ kind: 'split' })}
+                    onSwap={() => setSheet({ kind: 'swap' })}
                     onDeletePage={pageActions.deletePage}
                     onDeleteSpread={pageActions.deleteOpenSpread}
+                    onClose={closeSheet}
+                />
+            )}
+            {sheet?.kind === 'split' && (
+                <SplitSheet
+                    pageIndex={pageNumber - 1}
+                    settings={settings}
+                    onSplit={(split) => void pageActions.splitPage(pageNumber - 1, split)}
+                    onClose={closeSheet}
+                />
+            )}
+            {sheet?.kind === 'swap' && (
+                <SwapSheet
+                    spreadIndex={spreadIndex}
+                    pageIndex={pageNumber - 1}
+                    onSwapPages={pageActions.swapPage}
+                    onSwapSpreads={pageActions.swapSpread}
                     onClose={closeSheet}
                 />
             )}

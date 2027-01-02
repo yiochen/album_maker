@@ -14,10 +14,12 @@ import { showToast } from '../toastStore';
 interface SpreadActionSheetProps {
     spreadId: string;
     onOpen: () => void;
+    /** Opens the sheet to choose the other spread. */
+    onSwap: () => void;
     onClose: () => void;
 }
 
-export const SpreadActionSheet: React.FC<SpreadActionSheetProps> = ({ spreadId, onOpen, onClose }) => {
+export const SpreadActionSheet: React.FC<SpreadActionSheetProps> = ({ spreadId, onOpen, onSwap, onClose }) => {
     const spreads = useAlbumSpreads();
     const hasRoom = useHasRoomForSpread();
     const addSpreads = useAddSpreads();
@@ -33,6 +35,7 @@ export const SpreadActionSheet: React.FC<SpreadActionSheetProps> = ({ spreadId, 
         { id: 'duplicate', label: 'Duplicate', disabled: !hasRoom, run: () => duplicateSpread(spreadId) },
         { id: 'move-earlier', label: 'Move earlier', disabled: index <= 0, run: () => reorderSpreads(index, index - 1) },
         { id: 'move-later', label: 'Move later', disabled: index >= spreads.length - 1, run: () => reorderSpreads(index, index + 1) },
+        { id: 'swap', label: 'Swap with another spread…', disabled: spreads.length <= 1, run: onSwap },
         {
             id: 'delete',
             label: 'Delete spread',

@@ -4,7 +4,7 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { isAllTextSelected, rememberFont } from '../../services/albumFont';
 import { createTextEditorExtensions } from '../../services/textEditorExtensions';
 import { useAlbumId } from '../../states/albumStore';
-import type { TextContent } from '../../types';
+import type { TextContent, TextPageElement } from '../../types';
 import { useLargeFontLoading } from '../../hooks/useLargeFontLoading';
 import { getLabelFontFamily, resolveFontFamily } from '../../utils/fonts';
 import type { FontFamily } from '../../utils/fonts';
@@ -14,6 +14,7 @@ import { AlignIcon, ChevronDownIcon } from '../components/icons';
 import { Swatches } from '../components/Swatches';
 import { FontSheet } from './FontSheet';
 import { KeptSelection } from './keptSelection';
+import { SizeSlider } from './SizeSlider';
 
 const TEXT_COLORS = ['#000000', '#ffffff', '#8a6d3b', '#b4442f', '#2f5d8a', '#4d6b4a'];
 const MIN_FONT_SIZE_PT = 8;
@@ -21,8 +22,10 @@ const MAX_FONT_SIZE_PT = 96;
 const ALIGNMENTS = ['left', 'center', 'right'] as const;
 
 interface TextSheetProps {
-    content: TextContent;
+    element: TextPageElement;
     onChange: (updates: Partial<TextContent>) => void;
+    /** As a share of the page. */
+    onWidthChange: (pageShare: number) => void;
     onClose: () => void;
 }
 
@@ -33,7 +36,8 @@ const hasSelection = (editor: Editor) => !editor.state.selection.empty;
  * is selected, because selecting is fiddly on a phone. The buttons take the focus, which closes the
  * keyboard and leaves more room for the page. The editor remembers the selection without it.
  */
-export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose }) => {
+export const TextSheet: React.FC<TextSheetProps> = ({ element, onChange, onWidthChange, onClose }) => {
+    const { content } = element;
     const [extensions] = useState(() => [...createTextEditorExtensions(), KeptSelection]);
     const [initialDoc] = useState(() => textContentToTiptapDoc(content));
     const [isPickingFont, setIsPickingFont] = useState(false);
@@ -173,21 +177,24 @@ export const TextSheet: React.FC<TextSheetProps> = ({ content, onChange, onClose
                         </button>
                     ))}
                 </div>
-                <label className="m-slider">
-                    <span>Size</span>
-                    <input
-                        type="range"
-                        min={MIN_FONT_SIZE_PT}
-                        max={MAX_FONT_SIZE_PT}
-                        value={fontSize}
-                        onChange={(e) => {
-                            const size = Number(e.target.value);
-                            setStyle({ fontSize: size }, (chain) => chain.setFontSize(`${size}pt`), (chain) => chain.unsetFontSize());
-                        }}
-                        data-testid="mobile-text-size"
-                    />
-                    <output>{fontSize} pt</output>
-                </label>
+                <div className="m-slider-pair">
+                    <label className="m-slider">
+                        <span>Size</span>
+                        <input
+                            type="range"
+                            min={MIN_FONT_SIZE_PT}
+                            max={MAX_FONT_SIZE_PT}
+                            value={fontSize}
+                            onChange={(e) => {
+                                const size = Number(e.target.value);
+                                setStyle({ fontSize: size }, (chain) => chain.setFontSize(`${size}pt`), (chain) => chain.unsetFontSize());
+                            }}
+                            data-testid="mobile-text-size"
+                        />
+                        <output>{fontSize} pt</output>
+                    </label>
+                    <SizeSlider element={element} dimension="width" onChange={onWidthChange} testId="mobile-text-width" />
+                </div>
                 <div>
                     <Swatches
                         label="Text color"

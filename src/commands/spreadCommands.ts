@@ -328,6 +328,19 @@ export class InsertBlankPageCommand extends RepairSpreadsCommand {
     }
 }
 
+/** Any other change to which pages there are and in which order, such as swapping or splitting. */
+export class ChangePagesCommand extends RepairSpreadsCommand {
+    readonly type = 'CHANGE_PAGES';
+
+    constructor(private readonly changedSpreads: Spread[]) {
+        super();
+    }
+
+    protected change(): Spread[] {
+        return this.changedSpreads;
+    }
+}
+
 /** Deep-copy logical pages so pasted pages get independent element references. */
 function deepCopyPages(pages: LogicalPage[]): LogicalPage[] {
     return pages.map(p => ({

@@ -13,6 +13,7 @@ import {
 import {
     AddSpreadCommand,
     AddSpreadsCommand,
+    ChangePagesCommand,
     DeleteSpreadCommand,
     DeleteSpreadsCommand,
     DeletePagesCommand,
@@ -49,6 +50,11 @@ export const hasRoomForPage = (album: Album, atPageIndex: number): boolean => (
     hasRoomForSpread(album) || insertBlankPage(album.spreads, atPageIndex).length <= getSpreadLimit(album.settings)
 );
 
+/** Whether an album may get these spreads. One that is over its limit already may still change. */
+export const hasRoomForSpreads = (album: Album, spreads: Spread[]): boolean => (
+    spreads.length <= Math.max(album.spreads.length, getSpreadLimit(album.settings))
+);
+
 interface AlbumState {
     album: Album | null;
     canUndo: boolean;
@@ -72,6 +78,8 @@ interface AlbumState {
     /** Adds a blank page that gets this 0-based index. All later pages change sides. */
     insertBlankPage: (atPageIndex: number) => void;
     reorderSpreads: (fromIndex: number, toIndex: number) => void;
+    /** Saves spreads made with the functions of `utils/albumPages` in one undo step. Does nothing if they are too many. */
+    changePages: (spreads: Spread[]) => void;
     updateSpread: (spreadId: string, updates: Partial<Spread>) => void;
     addElement: (spreadId: string, element: PageElement) => void;
     addElements: (spreadId: string, elements: PageElement[]) => void;
@@ -232,6 +240,13 @@ export const useAlbumStore = create<AlbumState>((set, get) => {
 
         reorderSpreads: (fromIndex: number, toIndex: number) => {
             commandManager.execute(new ReorderSpreadsCommand(fromIndex, toIndex));
+            syncState();
+        },
+
+        changePages: (spreads: Spread[]) => {
+            const album = get().album;
+            if (!album || spreads === album.spreads || !hasRoomForSpreads(album, spreads)) return;
+            commandManager.execute(new ChangePagesCommand(spreads));
             syncState();
         },
 
@@ -534,6 +549,9 @@ export const useInsertBlankPage = () => useAlbumStore(state => state.insertBlank
 
 /** Select reorderSpreads action */
 export const useReorderSpreads = () => useAlbumStore(state => state.reorderSpreads);
+
+/** Select changePages action */
+export const useChangePages = () => useAlbumStore(state => state.changePages);
 
 /** Select deleteSpread action */
 export const useDeleteSpread = () => useAlbumStore(state => state.deleteSpread);

@@ -275,6 +275,17 @@ export const SpreadStrip: React.FC<SpreadStripProps> = ({
                                 />
                             )}
                             {isCurrent && <GutterGrips gutters={gutters} drag={drag?.kind === 'gutter' && drag.move ? drag : null} />}
+                            {isCurrent && drag?.kind === 'move' && (['x', 'y'] as const).map((axis) => {
+                                const line = drag.guides[axis];
+                                return line !== undefined && (
+                                    <div
+                                        key={axis}
+                                        className={`m-snap-guide ${axis}`}
+                                        style={{ [axis === 'x' ? 'left' : 'top']: `${line * 100}%` }}
+                                        data-testid={`mobile-snap-${axis}`}
+                                    />
+                                );
+                            })}
                             {isCurrent && !drag && !crop && (
                                 <CommentMarkers
                                     threads={commentThreads.filter(({ pageIndex }) => Math.floor(pageIndex / 2) === index)}

@@ -4,6 +4,7 @@ import type { PoolImage } from '../types';
 import { getAllSources } from '../sources';
 import { usePhotoTags } from '../hooks/usePhotoTags';
 import { useCommentStore } from '../states/commentStore';
+import { showPage } from '../states/uiStore';
 import { sortSameOccasionFirst } from '../utils/poolOrder';
 import { useImageImport } from '../hooks/useImageImport';
 import { useImageUpload } from '../hooks/useImageUpload';
@@ -190,7 +191,13 @@ export const ImagePool: React.FC<ImagePoolProps> = ({
 
             {detailsImage && createPortal(
                 <Modal title="Photo details" onClose={() => setDetailsImage(null)}>
-                    <PhotoDetails image={detailsImage} />
+                    <PhotoDetails
+                        image={detailsImage}
+                        onOpenPage={(pageIndex) => {
+                            setDetailsImage(null);
+                            showPage(pageIndex);
+                        }}
+                    />
                 </Modal>,
                 document.body,
             )}

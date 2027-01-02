@@ -6,6 +6,8 @@ import { getImageBorder } from '../../utils/propertyUtils';
 import { ELEMENT_SHADOW_PRESETS, getShadowPreset, getShadowPresetCss } from '../../utils/shadowPresets';
 import { BottomSheet } from '../components/BottomSheet';
 import { Swatches } from '../components/Swatches';
+import { resizeBox, type Dimension } from './boxSize';
+import { SizeSlider } from './SizeSlider';
 
 const BORDER_COLORS = ['#ffffff', '#111111', '#f3ead8', '#9fb39a', '#c8735a'];
 const MAX_BORDER_PT = 18;
@@ -20,7 +22,7 @@ interface StyleSheetProps {
     onClose: () => void;
 }
 
-/** Shape, shadow and border of one photo. Changes show on the page at once. */
+/** Size, shape, shadow and border of one photo. Changes show on the page at once. */
 export const StyleSheet: React.FC<StyleSheetProps> = ({ spreadId, element, onApplyToPage, onClose }) => {
     const updateElement = useUpdateElement();
     const border = getImageBorder(element.content);
@@ -28,12 +30,41 @@ export const StyleSheet: React.FC<StyleSheetProps> = ({ spreadId, element, onApp
     // Updates with the same group merge into one undo step.
     const slideGroupRef = useRef<string | undefined>(undefined);
 
+    /** What a slide started from, so that sliding back changes nothing. */
+    const slideFromRef = useRef<ImagePageElement | null>(null);
+
+    const renderSize = (dimension: Dimension) => (
+        <SizeSlider
+            element={element}
+            dimension={dimension}
+            onChange={(pageShare) => {
+                const box = resizeBox(slideFromRef.current ?? element, dimension, pageShare);
+                updateElement(spreadId, element.id, { box }, slideGroupRef.current);
+            }}
+            onSlideStart={() => {
+                slideGroupRef.current = crypto.randomUUID();
+                slideFromRef.current = element;
+            }}
+            onSlideEnd={() => {
+                slideGroupRef.current = undefined;
+                slideFromRef.current = null;
+            }}
+            testId={`mobile-photo-${dimension}`}
+        />
+    );
+
     const setBorder = (next: { widthPt: number; color: string }, groupId?: string) => {
         updateElement(spreadId, element.id, { content: { ...element.content, border: next } }, groupId);
     };
 
     return (
         <BottomSheet title="Photo style" onClose={onClose} isDocked testId="mobile-style-sheet">
+            <h3 className="m-section">Size</h3>
+            <div className="m-slider-pair">
+                {renderSize('width')}
+                {renderSize('height')}
+            </div>
+            <p className="m-hint">Drag the photo on the page to move it.</p>
             <h3 className="m-section">Shape</h3>
             <div className="m-chips">
                 {FRAME_SHAPES.map(({ id, label }) => (
