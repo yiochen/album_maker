@@ -3457,6 +3457,7 @@ body {
 }
 
 .server-export-actions {
+  flex-wrap: wrap;
   display: flex;
   gap: var(--space-2);
 }

@@ -90,7 +90,7 @@ export const ServerExportList: React.FC<ServerExportListProps> = ({ exports, onD
                                 onClick={() => handleDelete(item.id)}
                                 data-testid="server-export-delete"
                             >
-                                {item.status === 'running' ? 'Cancel' : item.google ? 'Remove from list' : 'Delete'}
+                                {item.status === 'running' ? 'Cancel' : item.google ? 'Remove' : 'Delete'}
                             </button>
                         </div>
                     </li>
