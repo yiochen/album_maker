@@ -2,10 +2,10 @@ import type { Album } from '../../src/types'
 import { MAX_EXPORT_FILES, type ExportCreateRequest, type ExportFormat } from '../../src/types/server'
 import { collectAssetIds } from '../../src/utils/albumAssets'
 import { parseDummyAssetId } from '../../src/utils/assets'
+import { findUnsupportedCharacters } from '../../src/utils/fonts'
 import { startBackground, withAssets } from '../lib/assets'
 import { json, refuse } from '../lib/auth'
 import { deleteExport, describeExport, listExports } from '../lib/exports'
-import { findUnsupportedCharacters } from '../lib/fontCoverage'
 import { getGoogleAccess } from '../lib/google'
 import { isUuid } from '../lib/uuid'
 
@@ -50,7 +50,9 @@ export default withAssets(async (context, body) => {
   const spreads = album.spreads.filter(({ id }) => wanted.has(id))
   if (spreads.length < wanted.size) return refuse(400, 'bad-request', 'The album does not have all of these spreads')
 
-  const characters = await findUnsupportedCharacters(spreads)
+  const characters = [...new Set(spreads.flatMap(({ elements }) => elements).flatMap(
+    (element) => (element.type === 'text' ? findUnsupportedCharacters(element.content) : []),
+  ))]
   if (characters.length > 0) {
     return refuse(409, 'unsupported-text', characters.slice(0, 10).join(' '))
   }

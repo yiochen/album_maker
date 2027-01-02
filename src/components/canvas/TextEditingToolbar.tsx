@@ -13,6 +13,7 @@ import { isAllTextSelected, rememberFont } from '../../services/albumFont';
 import { useAlbumId } from '../../states/albumStore';
 import { useTiptapEditor } from '../../states/editorInfraStore';
 import { useLargeFontLoading } from '../../hooks/useLargeFontLoading';
+import { useUnsupportedCharacters } from '../../hooks/useUnsupportedCharacters';
 import { FONT_FAMILIES, getLabelFontFamily, isSimplifiedOnly, resolveFontFamily } from '../../utils/fonts';
 import type { FontFamily } from '../../utils/fonts';
 
@@ -106,10 +107,8 @@ export interface TextToolbarPosition {
 interface TextEditingToolbarProps {
     /** Absolute position of the text element (container-relative). */
     position: TextToolbarPosition;
-    /** Default font size in pt (for display). */
-    defaultFontSizePt: number;
-    /** Font of text without its own font. */
-    defaultFontFamily: string;
+    /** Style of text without its own. */
+    defaultStyle: TextContent['defaultStyle'];
     /** Callback to update textAlign (stored on TextContent, not in Tiptap). */
     onTextAlignChange: (align: TextAlign) => void;
     /** Current text alignment. */
@@ -133,8 +132,7 @@ function getEditorFontSizePt(editor: Editor | null, defaultSizePt: number): numb
 
 export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
     position,
-    defaultFontSizePt,
-    defaultFontFamily,
+    defaultStyle,
     onTextAlignChange,
     textAlign,
     onVerticalAlignChange,
@@ -150,20 +148,20 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
     const [resolvedLeft, setResolvedLeft] = useState(position.left);
 
     // Reactive state from editor
-    const [fontSizePt, setFontSizePt] = useState(Math.round(defaultFontSizePt));
+    const [fontSizePt, setFontSizePt] = useState(Math.round(defaultStyle.fontSize));
     const [activeFontFamily, setActiveFontFamily] = useState('');
 
     // Sync state from editor on selection/content change
     const refreshState = useCallback(() => {
         if (!editor) {
-            setFontSizePt(Math.round(defaultFontSizePt));
+            setFontSizePt(Math.round(defaultStyle.fontSize));
             setActiveFontFamily('');
             return;
         }
-        setFontSizePt(getEditorFontSizePt(editor, defaultFontSizePt));
+        setFontSizePt(getEditorFontSizePt(editor, defaultStyle.fontSize));
         const attrs = editor.getAttributes('textStyle');
         setActiveFontFamily(attrs.fontFamily || '');
-    }, [editor, defaultFontSizePt]);
+    }, [editor, defaultStyle.fontSize]);
 
     useEffect(() => {
         if (!editor) return;
@@ -254,8 +252,9 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
     const isBold = editor?.isActive('bold') ?? false;
     const isItalic = editor?.isActive('italic') ?? false;
     const isUnderline = editor?.isActive('underline') ?? false;
-    const activeFont = resolveFontFamily(activeFontFamily || defaultFontFamily);
+    const activeFont = resolveFontFamily(activeFontFamily || defaultStyle.fontFamily);
     const fontLoading = useLargeFontLoading(activeFont);
+    const unsupported = useUnsupportedCharacters(editor, defaultStyle);
     const fillColor = editor?.getAttributes('textStyle').color || '#000000';
 
     if (!editor) return null;
@@ -425,6 +424,11 @@ export const TextEditingToolbar: React.FC<TextEditingToolbarProps> = ({
                 title="Text color"
                 data-testid="text-color-input"
             />
+            {unsupported && (
+                <span className="text-toolbar-warning" role="status" title="It can only be exported on this device" data-testid="text-unsupported">
+                    {unsupported}
+                </span>
+            )}
         </div>
     );
 };

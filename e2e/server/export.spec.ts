@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import exifr from 'exifr';
 import JSZip from 'jszip';
 import { devices, type Page } from 'playwright/test';
@@ -262,13 +262,30 @@ test('one failing spread is named, and the others are exported', async ({ user }
   expect(Object.keys((await openZip(await (await fetch(result.download!.url)).arrayBuffer())).files)).toEqual(['1.jpeg']);
 });
 
-test('text that the fonts can not show is exported on the device instead', async ({ user, openDevice }) => {
-  await saveAlbum(user, [[textElement('Beach 🏖 day')]]);
+test('emoji, and Chinese characters in a Latin font, are exported on the server', async ({ user, openDevice }) => {
+  await saveAlbum(user, [[textElement('🎂🍓玩水的和果一起去 ❤️')]]);
   const { page } = await openDevice(user);
   await openAlbum(page, 'Trip');
   await openExport(page);
   await generate(page);
-  await expect(page.getByTestId('export-error-banner')).toContainText('no font for these characters: 🏖', { timeout: 20_000 });
+  const { zip } = await downloadZip(page, () => page.getByTestId('server-export-download').click());
+  // The text is on the right page.
+  const image = await zip.files['002.jpeg'].async('nodebuffer');
+  const { data, info } = await sharp(image).raw().toBuffer({ resolveWithObject: true });
+  if (process.env.SHOT) await writeFile(`${process.env.SHOT}/emoji-page.jpg`, image);
+  // Only emoji have colors here.
+  let colored = 0;
+  for (let index = 0; index < data.length; index += info.channels) if (data[index] - data[index + 2] > 100) colored += 1;
+  expect(colored).toBeGreaterThan(1000);
+});
+
+test('text that the fonts can not show is exported on the device instead', async ({ user, openDevice }) => {
+  await saveAlbum(user, [[textElement('생일 day')]]);
+  const { page } = await openDevice(user);
+  await openAlbum(page, 'Trip');
+  await openExport(page);
+  await generate(page);
+  await expect(page.getByTestId('export-error-banner')).toContainText('no font for these characters: 생 일', { timeout: 20_000 });
   const { zip } = await downloadZip(page, () => page.getByTestId('export-on-device-instead').click());
   expect(Object.keys(zip.files)).toHaveLength(2);
 });
@@ -449,7 +466,7 @@ for (const { name, problem, addedCount, status } of [
 
 test('on a phone, an error stays in view below a long list of pages', async ({ user, openDevice }) => {
   const title = `Long ${randomUUID()}`;
-  await saveAlbum(user, Array.from({ length: 12 }, () => [textElement('🎂🍓玩水的和果一起去')]), [], title);
+  await saveAlbum(user, Array.from({ length: 12 }, () => [textElement('한국어로 쓴 글과 생일 축하')]), [], title);
   const { page } = await openDevice(user, devices['Pixel 7']);
   await page.goto('/m');
   await openAlbum(page, title);

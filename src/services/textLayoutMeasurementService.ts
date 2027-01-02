@@ -3,7 +3,7 @@ import type { TextContent, TextRun } from '../types';
 import { textContentToTiptapDoc } from '../utils/tiptapSerializer';
 import { buildTextRunsFromEditorDOM } from './textSnapshot';
 import { createTextEditorExtensions } from './textEditorExtensions';
-import { getTextFaces } from '../utils/fonts';
+import { getFontStack, getTextFaces } from '../utils/fonts';
 import { loadFonts } from '../utils/fontLoader';
 
 interface MeasureTextRunsOptions {
@@ -105,7 +105,7 @@ class TextLayoutMeasurementService {
         this.hostEl.style.width = `${Math.max(1, Math.ceil(options.boxWidthPx))}px`;
         this.hostEl.style.height = `${Math.max(1, Math.ceil(options.boxHeightPx))}px`;
         this.hostEl.style.textAlign = options.content.textAlign;
-        this.hostEl.style.fontFamily = options.content.defaultStyle.fontFamily;
+        this.hostEl.style.fontFamily = getFontStack(options.content.defaultStyle.fontFamily);
         this.hostEl.style.fontSize = `${options.content.defaultStyle.fontSize}pt`;
         this.hostEl.style.fontWeight = options.content.defaultStyle.fontWeight;
         this.hostEl.style.fontStyle = options.content.defaultStyle.fontStyle;

@@ -60,7 +60,7 @@ function explain(error: unknown): unknown {
     if (!(error instanceof ServerRefusedError)) return error;
     if (error.code === 'unsupported-text') {
         const hint = /\p{Script=Han}/u.test(error.detail ?? '')
-            ? '. Pick one of the Chinese fonts for them. Some of those only have Simplified characters.' : '';
+            ? '. Try 文楷 for them, the font with the most characters.' : '';
         return new SourceUserError(`The server has no font for these characters: ${error.detail}${hint}`);
     }
     if (error.code === 'album-changed') return new SourceUserError('The album has just changed on another device. Check it, then retry.');

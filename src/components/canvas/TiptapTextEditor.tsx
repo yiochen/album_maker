@@ -22,7 +22,7 @@ import {
     getTextEditorLayoutMetrics,
 } from '../../services/textEditorLayout';
 import { getRectCenter } from '../../utils/rotatedBounds';
-import { getFamilyFaces, getTextFaces, resolveFontFamily } from '../../utils/fonts';
+import { getFamilyFaces, getFontStack, getTextFaces, resolveFontFamily } from '../../utils/fonts';
 import { areFontsLoaded, loadFonts } from '../../utils/fontLoader';
 import { tiptapDocToTextRuns } from '../../utils/tiptapSerializer';
 import { isTextElement } from '../../types';
@@ -302,7 +302,7 @@ export const TiptapTextEditor: React.FC<TiptapTextEditorProps> = ({
                 : 'flex-start';
         return {
             textAlign,
-            fontFamily: content.defaultStyle.fontFamily,
+            fontFamily: getFontStack(content.defaultStyle.fontFamily),
             fontSize: `${content.defaultStyle.fontSize}pt`,
             fontWeight: content.defaultStyle.fontWeight,
             fontStyle: content.defaultStyle.fontStyle,

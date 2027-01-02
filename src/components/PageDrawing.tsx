@@ -2,6 +2,7 @@ import React from 'react';
 import { isElementOnSide, type PageSide } from '../services/templateLayout';
 import { isImageElement, isTextElement, type AlbumSettings, type PageElement, type ShapeContent, type TextContent, type TextStyle } from '../types';
 import type { AssetSize } from '../utils/assets';
+import { getFontStack } from '../utils/fonts';
 import { getFrameBorderRadius } from '../utils/frameShape';
 import { getImageBorder } from '../utils/propertyUtils';
 import { resolveElementShadow } from '../utils/shadowPresets';
@@ -51,7 +52,7 @@ const Shape: React.FC<{ content: ShapeContent; width: number; height: number; pp
 };
 
 const getTextCss = (style: Partial<TextStyle>, ppi: number): React.CSSProperties => ({
-    fontFamily: style.fontFamily,
+    fontFamily: getFontStack(style.fontFamily),
     fontSize: style.fontSize && (style.fontSize * ppi) / 72,
     fontWeight: style.fontWeight,
     fontStyle: style.fontStyle,

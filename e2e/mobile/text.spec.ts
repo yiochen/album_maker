@@ -31,6 +31,21 @@ test.describe('Mobile text', () => {
     await expect(elementLocator(page, id)).toHaveAttribute('aria-label', 'Summer by the lake');
   });
 
+  test('shows emoji and Chinese characters, and says what no font has', async ({ mobilePage: page }) => {
+    await openSpread(page, 0);
+    await page.getByTestId('mobile-tool-text').tap();
+    await expect(field(page)).toBeFocused();
+    const sheet = page.getByTestId('mobile-text-sheet');
+    await page.keyboard.insertText('🎂🍓玩水的和果一起去');
+    await expect(page.getByTestId('mobile-element').last()).toHaveAttribute('aria-label', '🎂🍓玩水的和果一起去');
+    await expect(sheet).toContainText('Select words to style only those');
+    await expect.poll(() => page.evaluate(() => [...document.fonts]
+      .filter((face) => face.family.replace(/"/g, '').startsWith('Album ') && face.status === 'loaded' && face.style === 'normal').length)).toBe(2);
+    await page.keyboard.insertText('한');
+    await expect(sheet).toContainText('No font for 한');
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/phone-warning.png` });
+  });
+
   test('shows the text on the page while typing, and the box grows with it', async ({ mobilePage: page }) => {
     await openSpread(page, 0);
     await page.getByTestId('mobile-tool-text').tap();
