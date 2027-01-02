@@ -1,4 +1,5 @@
-import type { PageElement, Spread, TextPageElement } from '../types';
+import { isImageElement, type PageElement, type Spread, type TextPageElement } from '../types';
+import { photoKey } from './importedPhotos';
 import { DEFAULT_PAGE_BACKGROUND, getPageBackgrounds } from './pageBackground';
 
 /*
@@ -143,6 +144,38 @@ export function insertBlankPage(spreads: Spread[], atIndex: number): Spread[] {
     const next = [...pages.slice(0, atIndex), blank, ...pages.slice(atIndex)];
     // The new page itself, and a blank page right after it, have to stay: otherwise nothing would change.
     return pairPagesIntoSpreads(atIndex < pages.length - 1 ? dropSpareLastPage(next) : next);
+}
+
+/** Puts `pages` in the place of `count` pages from the 0-based `index` on. With no pages to replace, they are added there. */
+export function replacePages(spreads: Spread[], index: number, count: number, pages: LogicalPage[]): Spread[] {
+    const next = extractPages(spreads);
+    next.splice(index, count, ...pages);
+    return pairPagesIntoSpreads(dropSpareLastPage(next));
+}
+
+/** Two pages trade places, with everything on them. All others stay where they are. */
+export function swapPages(spreads: Spread[], first: number, second: number): Spread[] {
+    const pages = extractPages(spreads);
+    if (!pages[first] || !pages[second]) return spreads;
+    [pages[first], pages[second]] = [pages[second], pages[first]];
+    return pairPagesIntoSpreads(pages);
+}
+
+export function swapSpreads(spreads: Spread[], first: number, second: number): Spread[] {
+    if (!spreads[first] || !spreads[second]) return spreads;
+    const next = [...spreads];
+    [next[first], next[second]] = [next[second], next[first]];
+    return next;
+}
+
+/** The 0-based indexes of the pages that each photo is on, by `photoKey`. */
+export function getPhotoPages(spreads: Spread[]): Map<string, number[]> {
+    const pages = new Map<string, number[]>();
+    extractPages(spreads).forEach(({ elements }, index) => {
+        const keys = elements.flatMap((element) => (isImageElement(element) && !element.content.isPlaceholder ? [photoKey(element.content)] : []));
+        for (const key of new Set(keys)) pages.set(key, [...(pages.get(key) ?? []), index]);
+    });
+    return pages;
 }
 
 /** Removes the pages with these 0-based indexes. Later pages move up and may change sides. */

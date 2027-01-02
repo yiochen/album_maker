@@ -183,6 +183,15 @@ export const useUIStore = create<UIState>((set) => ({
   }),
 }));
 
+/** Goes to a page in the desktop editor. */
+export function showPage(pageIndex: number): void {
+  const ui = useUIStore.getState();
+  ui.setSelectedElementId(null);
+  ui.setCurrentSpreadIndex(Math.floor(pageIndex / 2));
+  ui.setSelectedPageSide(pageIndex % 2 === 0 ? 'left' : 'right');
+  ui.setSelectedPages(new Set([pageIndex + 1]));
+}
+
 // ============ Selector Helper Hooks ============
 // These hooks provide optimized selectors for specific state slices
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { getPhotosOnSide } from '../../services/templateLayout';
 import { canRemovePage } from '../../utils/albumPages';
 import type { Spread } from '../../types';
 import { BottomSheet } from '../components/BottomSheet';
@@ -9,13 +10,17 @@ interface PagesSheetProps {
     spreads: Spread[];
     position: PagePosition;
     onInsert: (insertion: Insertion) => void;
+    /** Opens the sheet for it. */
+    onSplit: () => void;
+    /** Opens the sheet for it. */
+    onSwap: () => void;
     onDeletePage: (pageIndex: number) => void;
     onDeleteSpread: () => void;
     onClose: () => void;
 }
 
-/** The same as holding while swiping, for those who don't know about it, and deleting the page or spread. */
-export const PagesSheet: React.FC<PagesSheetProps> = ({ spreads, position, onInsert, onDeletePage, onDeleteSpread, onClose }) => {
+/** Everything that can be done with the open page or spread as a whole. Adding is the same as holding while swiping, for those who don't know about it. */
+export const PagesSheet: React.FC<PagesSheetProps> = ({ spreads, position, onInsert, onSplit, onSwap, onDeletePage, onDeleteSpread, onClose }) => {
     const { spreadIndex, side } = position;
     const pageIndex = spreadIndex * 2 + (side === 'left' ? 0 : 1);
     const insertions: { id: string; label: string; insertion: Insertion }[] = [
@@ -24,6 +29,7 @@ export const PagesSheet: React.FC<PagesSheetProps> = ({ spreads, position, onIns
         { id: 'spread-before', label: 'Add a spread before this one', insertion: { kind: 'spread', index: spreadIndex } },
         { id: 'spread-after', label: 'Add a spread after this one', insertion: { kind: 'spread', index: spreadIndex + 1 } },
     ];
+    const canSplit = getPhotosOnSide(spreads[spreadIndex]?.elements ?? [], side).length > 1;
     const isFull = insertions.some(({ insertion }) => !hasRoomFor(insertion));
 
     return (
@@ -43,6 +49,12 @@ export const PagesSheet: React.FC<PagesSheetProps> = ({ spreads, position, onIns
                         {label}
                     </button>
                 ))}
+                <button type="button" disabled={!canSplit} onClick={onSplit} data-testid="mobile-pages-split">
+                    Split this page into several…
+                </button>
+                <button type="button" onClick={onSwap} data-testid="mobile-pages-swap">
+                    Swap with another page or spread…
+                </button>
                 <button
                     type="button"
                     className="destructive"

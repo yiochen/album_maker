@@ -13,7 +13,9 @@ import { BottomSheet } from '../components/BottomSheet';
 import { CommentsSheet } from '../components/CommentsSheet';
 import { HistoryButtons } from '../components/HistoryButtons';
 import { MoreIcon } from '../components/icons';
+import { SwapSheet } from '../components/SwapSheet';
 import type { SpreadPageState } from '../spread/SpreadPage';
+import { usePageActions } from '../spread/usePageActions';
 import { AlbumMenuSheet } from './AlbumMenuSheet';
 import { PageLimitSheet } from './PageLimitSheet';
 import { PageSizeSheet } from './PageSizeSheet';
@@ -22,6 +24,8 @@ import { ThemeSheet } from './ThemeSheet';
 import { SpreadCard } from './SpreadCard';
 import { showToast } from '../toastStore';
 import { getPageLimit } from '../../utils/pageLimit';
+
+const stayHere = () => undefined;
 
 /** Home screen on phones: every spread at a glance. */
 export const StoryboardPage: React.FC = () => {
@@ -33,6 +37,10 @@ export const StoryboardPage: React.FC = () => {
     const setSelectedPageSide = useSetSelectedPageSide();
     const lifecycle = useAlbumLifecycle();
     const [actionSpreadId, setActionSpreadId] = useState<string | null>(null);
+
+    const [swapSpreadId, setSwapSpreadId] = useState<string | null>(null);
+    const closeSwap = useCallback(() => setSwapSpreadId(null), []);
+    const pageActions = usePageActions({ spreadIndex: 0, side: 'left' }, stayHere);
 
     const openSpread = useCallback((spreadId: string) => {
         setSelectedPageSide('left');
@@ -77,6 +85,7 @@ export const StoryboardPage: React.FC = () => {
 
     if (!album) return null;
     const { pageWidth, pageHeight } = album.settings;
+    const swapIndex = album.spreads.findIndex(({ id }) => id === swapSpreadId);
 
     return (
         <div className="m-screen" data-testid="mobile-storyboard">
@@ -182,7 +191,16 @@ export const StoryboardPage: React.FC = () => {
                 <SpreadActionSheet
                     spreadId={actionSpreadId}
                     onOpen={() => openSpread(actionSpreadId)}
+                    onSwap={() => setSwapSpreadId(actionSpreadId)}
                     onClose={closeActions}
+                />
+            )}
+            {swapIndex !== -1 && (
+                <SwapSheet
+                    spreadIndex={swapIndex}
+                    onSwapPages={pageActions.swapPage}
+                    onSwapSpreads={pageActions.swapSpread}
+                    onClose={closeSwap}
                 />
             )}
         </div>

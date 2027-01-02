@@ -1243,6 +1243,210 @@ html.mobile-layout body {
   color: #a9c6ff;
 }
 
+/* Swapping, splitting and placing */
+.m-swap-grid {
+  list-style: none;
+  margin: 0;
+  padding: 3px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.m-swap-spread {
+  position: relative;
+  display: flex;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(30 41 59 / 0.28);
+}
+
+.m-swap-spread img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.m-app .m-swap-spread button {
+  position: relative;
+  flex: 1;
+  padding: 0;
+}
+
+.m-swap-spread button + button {
+  border-left: 1px solid rgb(30 41 59 / 0.2);
+}
+
+.m-app .m-swap-spread button:active {
+  background: rgb(47 111 237 / 0.25);
+}
+
+.m-app .m-swap-spread button.current {
+  opacity: 1;
+  outline: 3px solid #f59e0b;
+}
+
+.m-swap-grid p {
+  display: flex;
+  justify-content: space-around;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--m-muted);
+}
+
+.m-split-groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.m-split-groups section {
+  min-width: 0;
+  min-height: 172px;
+  padding: 8px;
+  border: 2px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-paper);
+}
+
+.m-split-groups .empty {
+  border-style: dashed;
+}
+
+.m-split-groups .target {
+  border-color: var(--m-accent);
+  background: var(--m-accent-soft);
+}
+
+.m-split-groups h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.m-split-groups .empty h3,
+.m-split-groups section p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--m-muted);
+}
+
+.m-split-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.m-split-photos > div {
+  flex: none;
+  width: calc(50% - 3px);
+  aspect-ratio: 1;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--m-table);
+  /* Otherwise the browser would scroll the sheet instead. */
+  touch-action: none;
+}
+
+.m-split-photos .dragged {
+  opacity: 0.3;
+}
+
+.m-split-ghost {
+  position: fixed;
+  z-index: 34;
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
+  object-fit: cover;
+  box-shadow: 0 6px 20px rgb(30 41 59 / 0.45);
+  /* Above the finger, so that it can be seen. */
+  transform: translate(-50%, -70%);
+  pointer-events: none;
+}
+
+.m-app .m-neighbors button {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--m-table);
+}
+
+.m-split-photos img,
+.m-neighbors img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.m-neighbors {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin: 0 -14px 12px;
+  padding: 4px 14px;
+  scrollbar-width: none;
+}
+
+.m-app .m-neighbors button {
+  width: 68px;
+  height: 68px;
+}
+
+.m-app .m-neighbors button:disabled {
+  opacity: 0.55;
+}
+
+.m-app .m-neighbors button.this {
+  opacity: 1;
+  outline: 3px solid #f59e0b;
+}
+
+.m-app .m-neighbors button.on-page {
+  outline: 3px solid var(--m-accent);
+}
+
+.m-neighbors span {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: rgb(30 41 59 / 0.8);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.m-place-pages strong,
+.m-place-pages small {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.m-place-pages small {
+  margin-top: 0;
+  color: var(--m-muted);
+}
+
+.m-place-pages .chosen .m-page-preview {
+  outline: 3px solid var(--m-accent);
+}
+
+.m-app .photo-details-pages button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #b9d0fb;
+  border-radius: 22px;
+  background: var(--m-accent-soft);
+}
+
 /* Text and style sheets */
 .m-section {
   margin: 4px 0 8px;
@@ -1396,10 +1600,36 @@ html.mobile-layout body {
   accent-color: var(--m-accent);
 }
 
-.m-slider output {
+.m-slider > span {
   min-width: 42px;
+}
+
+.m-slider output {
+  min-width: 48px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* Next to each other, because the keyboard leaves no room for two rows. */
+.m-slider-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.m-slider-pair .m-slider {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0;
+}
+
+.m-slider-pair input {
+  order: 1;
+  flex: 0 0 100%;
+  width: 100%;
+  height: 40px;
+  margin: 0;
 }
 
 .m-swatches {

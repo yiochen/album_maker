@@ -3,8 +3,8 @@ import { readCameraInfo, type CameraInfoResult } from '../services/cameraInfo';
 import { getAllSources } from '../sources';
 import { useAlbumSettings, useAlbumSpreads, useAlbumTags } from '../states/albumStore';
 import { useImageVersion } from '../states/syncStore';
-import { isImageElement, type PoolImage } from '../types';
-import { extractPages } from '../utils/albumPages';
+import type { PoolImage } from '../types';
+import { getPhotoPages } from '../utils/albumPages';
 import { assetUrl } from '../utils/assets';
 import { photoKey } from '../utils/importedPhotos';
 import { getTakenAt } from '../utils/photoDate';
@@ -21,8 +21,14 @@ const formatTime = (time: number | Date) => new Intl.DateTimeFormat(undefined, {
 /** Clocks may be that far apart before both are shown. */
 const CLOCK_TOLERANCE_MS = 60_000;
 
+interface PhotoDetailsProps {
+    image: PoolImage;
+    /** Goes to a page that the photo is on. */
+    onOpenPage: (pageIndex: number) => void;
+}
+
 /** A large view of a photo in the image pool, and all that is known about it. For a dialog or sheet. */
-export const PhotoDetails: React.FC<{ image: PoolImage }> = ({ image }) => {
+export const PhotoDetails: React.FC<PhotoDetailsProps> = ({ image, onOpenPage }) => {
     const unit = useAlbumSettings()?.unit ?? 'inch';
     const spreads = useAlbumSpreads();
     const ownTags = useAlbumTags();
@@ -39,12 +45,7 @@ export const PhotoDetails: React.FC<{ image: PoolImage }> = ({ image }) => {
         };
     }, [image]);
 
-    const pageNumbers = useMemo(() => {
-        const key = photoKey(image);
-        return extractPages(spreads).flatMap(({ elements }, index) => (
-            elements.some((element) => isImageElement(element) && !element.content.isPlaceholder && photoKey(element.content) === key) ? [index + 1] : []
-        ));
-    }, [image, spreads]);
+    const pageIndexes = useMemo(() => getPhotoPages(spreads).get(photoKey(image)) ?? [], [image, spreads]);
 
     const { width, height, filename, mimeType, sourceId, tagIds = [], video } = image;
     const takenAt = getTakenAt(image);
@@ -77,7 +78,15 @@ export const PhotoDetails: React.FC<{ image: PoolImage }> = ({ image }) => {
             {renderRows([
                 ['Taken', takenAt === undefined ? 'Not known' : formatTime(takenAt)],
                 ['Camera clock', hasOtherClock && formatTime(info.takenAt!)],
-                ['Used on', pageNumbers.length === 0 ? 'No page yet' : `Page ${pageNumbers.join(', ')}`],
+                ['Used on', pageIndexes.length === 0 ? 'No page yet' : (
+                    <span className="photo-details-pages">
+                        {pageIndexes.map((pageIndex) => (
+                            <button key={pageIndex} type="button" onClick={() => onOpenPage(pageIndex)} data-testid="photo-details-page">
+                                Page {pageIndex + 1}
+                            </button>
+                        ))}
+                    </span>
+                )],
                 ['Tags', tags.join(', ')],
             ])}
             <h3>Print size</h3>

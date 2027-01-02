@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAddElement, useUpdateElement } from '../../states/albumStore';
 import type { AlbumSettings, NormalizedRect, TextContent, TextPageElement } from '../../types';
 import { fitText, isBlank, shrinkToFit } from '../../services/textFit';
+import { resizeBox } from './boxSize';
 
 interface Draft {
     spreadId: string;
     element: TextPageElement;
     /** The element as it is in the album. Null for text that is not in it yet. */
     saved: TextPageElement | null;
+    /** As it was opened. Other widths start from here, so that going back to the first one changes nothing. */
+    opened: TextPageElement;
     /** Box height to go back to when the text gets shorter again. */
     initialBox: NormalizedRect;
     /** Letter size that long text of a designed layout shrinks from. Null once the user picked a size. */
@@ -98,6 +101,7 @@ export const useTextDraft = (
             spreadId,
             element,
             saved: isNew ? null : element,
+            opened: element,
             initialBox: element.box,
             maxFontSize: element.layoutSlot ? element.content.defaultStyle.fontSize : null,
         });
@@ -112,6 +116,24 @@ export const useTextDraft = (
             ...current,
             maxFontSize: isNewSize ? null : current.maxFontSize,
             element: { ...current.element, content: { ...current.element.content, ...updates } },
+        });
+        needsMeasureRef.current = true;
+        void measure();
+    }, [change, measure]);
+
+    /** The letters keep their size, and the box gets as high as its lines need. */
+    const changeWidth = useCallback((pageShare: number) => {
+        const current = draftRef.current;
+        if (!current) return;
+        const { opened, element } = current;
+        const box = resizeBox({ ...opened, content: element.content }, 'width', pageShare);
+        // Text in the middle or at the bottom of its box would move if the box got lower.
+        const isAtTop = (element.content.placeholderVerticalAlign ?? 'top') === 'top';
+        change({
+            ...current,
+            maxFontSize: null,
+            initialBox: isAtTop && !isBlank(element) ? { ...box, y2: box.y1 } : box,
+            element: { ...element, box: { ...element.box, x1: box.x1, x2: box.x2 } },
         });
         needsMeasureRef.current = true;
         void measure();
@@ -141,7 +163,7 @@ export const useTextDraft = (
     }, [close]);
     useEffect(() => () => closeRef.current(), []);
 
-    return { draft, isOpen, open, changeContent, finish };
+    return { draft, isOpen, open, changeContent, changeWidth, finish };
 };
 
 export type TextDraft = ReturnType<typeof useTextDraft>;

@@ -4,7 +4,7 @@ import { CommentsView } from '../comments/CommentsView';
 import { removePhoto } from '../mobile/spread/elementEdits';
 import { useAlbumStore } from '../states/albumStore';
 import { useCommentStore, usePlacedComments } from '../states/commentStore';
-import { useUIStore } from '../states/uiStore';
+import { showPage, useUIStore } from '../states/uiStore';
 import { findPhotoDay } from '../utils/poolOrder';
 import { CloseIcon } from './icons/CloseIcon';
 
@@ -32,11 +32,7 @@ export const CommentsDock: React.FC<CommentsDockProps> = ({ threadKey, onThreadK
     const thread = threads.find(({ key }) => key === threadKey);
 
     const goTo = ({ pageIndex }: CommentThread) => {
-        const ui = useUIStore.getState();
-        ui.setSelectedElementId(null);
-        ui.setCurrentSpreadIndex(Math.floor(pageIndex / 2));
-        ui.setSelectedPageSide(pageIndex % 2 === 0 ? 'left' : 'right');
-        ui.setSelectedPages(new Set([pageIndex + 1]));
+        showPage(pageIndex);
     };
 
     const handleRequest = (request: CommentRequest, where: CommentThread) => {

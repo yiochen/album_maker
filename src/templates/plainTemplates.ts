@@ -80,7 +80,9 @@ const pair = (id: string, name: string, pages: AspectRatioRange, part: Part, mar
 export const plainTemplates: BoxTemplate[] = [
   bleed('one-image-full-bleed', 'Full Bleed', ALL_PAGES, photo()),
   ...pair('one-image-gallery-border', 'White Border', ALL_PAGES, photo(), 0.75),
-  ...pair('one-image-wide', 'Wide Photo', PORTRAIT, centered(2, photo), 0.75),
+  // The shape of most photos, so that these show all of them.
+  ...pair('one-image-landscape', 'Landscape Photo', ALL_PAGES, photo(1, 4 / 3), 0.75),
+  ...pair('one-image-portrait', 'Portrait Photo', SQUARE_OR_WIDE, photo(1, 3 / 4), 0.75),
   template('one-image-square', 'Square Photo', PORTRAIT, onPaper(1, [photo(1, 1)(GAP)])),
 
   bleed('two-image-full-bleed-vertical', 'Two Halves', ALL_PAGES, row(1, ...photos(2))),

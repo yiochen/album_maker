@@ -24,6 +24,8 @@ import { PhotoUploadStatus } from '../../components/PhotoUploadStatus';
 import { BottomSheet } from '../components/BottomSheet';
 import { getCovers, getLayouts, MAX_PHOTOS_PER_PAGE } from '../../services/layoutChoices';
 import { LayoutSuggestions } from './LayoutSuggestions';
+import { PlacePhotoSheet } from './PlacePhotoSheet';
+import type { PhotoPlace } from './usePageActions';
 import type { PageEditing } from './usePageEditing';
 
 interface PhotoSheetProps {
@@ -38,6 +40,9 @@ interface PhotoSheetProps {
     /** Whether `onPlace` can put a photo in the place of the one that the sheet was opened to find. */
     canReplaceLocated?: boolean;
     onPlace: (image: PoolImage) => void;
+    /** Goes to a page that the photo is on, or next to. */
+    onOpenPage: (pageIndex: number, image: PoolImage) => void;
+    onPlaceNear: (image: PoolImage, place: PhotoPlace, pageIndex: number) => void;
     onClose: () => void;
 }
 
@@ -82,6 +87,8 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     nearDay = null,
     canReplaceLocated = false,
     onPlace,
+    onOpenPage,
+    onPlaceNear,
     onClose,
 }) => {
     const pool = useAlbumImagePool();
@@ -104,6 +111,8 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
     const [taggedIds, setTaggedIds] = useState<string[] | null>(null);
     const [hasTagged, setHasTagged] = useState(false);
     const [detailsImage, setDetailsImage] = useState<PoolImage | null>(null);
+    /** The photo to find a place for among the pages. */
+    const [placingImage, setPlacingImage] = useState<PoolImage | null>(null);
     const [isChoosingLayout, setIsChoosingLayout] = useState(false);
     const [isChoosingSource, setIsChoosingSource] = useState(false);
 
@@ -359,9 +368,36 @@ export const PhotoSheet: React.FC<PhotoSheetProps> = ({
             </BottomSheet>
             {/* On top, so that the photos keep their place. */}
             {detailsImage && (
-                <BottomSheet title="Photo details" onClose={() => setDetailsImage(null)} testId="mobile-photo-details">
-                    <PhotoDetails image={detailsImage} />
+                <BottomSheet
+                    title="Photo details"
+                    onClose={() => setDetailsImage(null)}
+                    footer={(
+                        <button
+                            type="button"
+                            className="m-button"
+                            onClick={() => {
+                                setPlacingImage(detailsImage);
+                                setDetailsImage(null);
+                            }}
+                            data-testid="mobile-find-place"
+                        >
+                            Find a place in the album
+                        </button>
+                    )}
+                    testId="mobile-photo-details"
+                >
+                    <PhotoDetails image={detailsImage} onOpenPage={(pageIndex) => onOpenPage(pageIndex, detailsImage)} />
                 </BottomSheet>
+            )}
+            {placingImage && (
+                <PlacePhotoSheet
+                    image={placingImage}
+                    settings={settings}
+                    openPageIndex={pageNumber - 1}
+                    onPlace={(place, pageIndex) => onPlaceNear(placingImage, place, pageIndex)}
+                    onOpenPage={(pageIndex) => onOpenPage(pageIndex, placingImage)}
+                    onClose={() => setPlacingImage(null)}
+                />
             )}
         </>
     );

@@ -52,4 +52,11 @@ test('a right click shows the details of a photo', async ({ appPage: page }) => 
   await expect.poll(() => getCanvasObjectCount(page)).toBe(1);
   await first.click({ button: 'right' });
   await expect(details).toContainText('Page 1');
+  await page.getByTestId('photo-details-page').click();
+  await expect(details).toHaveCount(0);
+  expect(await page.evaluate(async () => {
+    const storePath = '/src/states/uiStore.ts';
+    const { currentSpreadIndex, selectedPageSide } = (await import(/* @vite-ignore */ storePath)).useUIStore.getState();
+    return [currentSpreadIndex, selectedPageSide];
+  })).toEqual([0, 'left']);
 });

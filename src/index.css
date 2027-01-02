@@ -1847,6 +1847,23 @@ body {
   padding: 3px 0;
 }
 
+.photo-details-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.photo-details-pages button {
+  padding: 2px 10px;
+  border: 1px solid #b9d0fb;
+  border-radius: 12px;
+  background: #e3ecfd;
+  color: #1d4fbf;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .photo-details dt {
   flex: 0 0 110px;
   color: var(--color-text-secondary);

@@ -2,10 +2,11 @@ import {
     createLayoutElements,
     getPhotosOnSide,
     isElementOnSide,
+    type LayoutPhoto,
     type PageSide,
 } from './templateLayout';
-import { getCovers, getLayouts } from './layoutChoices';
-import { isImageElement, type AlbumSettings, type ImagePageElement, type PageElement, type TemplateDefinition } from '../types';
+import { getCovers, getLayouts, MAX_PHOTOS_PER_PAGE } from './layoutChoices';
+import { isDesignedTemplate, isImageElement, isTextElement, type AlbumSettings, type ImagePageElement, type PageElement, type TemplateDefinition } from '../types';
 import { getOrientedDimensions } from '../utils/orientationMatrix';
 
 /** Layouts that crop about the same come in random order, or the same few would always be first. */
@@ -13,7 +14,9 @@ const RANDOM_CROP = 0.15;
 /** How much more cropping is fine for each place that a photo stays closer to its order. */
 const ORDER_WEIGHT = 0.02;
 
-const getPhotoRatio = ({ content }: ImagePageElement): number => {
+const getPhotoRatio = (photo: LayoutPhoto): number => {
+    if (!('content' in photo)) return (photo.width || 1) / (photo.height || 1);
+    const { content } = photo;
     const ratio = content.originalWidth && content.originalHeight
         ? content.originalWidth / content.originalHeight
         : content.originalAspectRatio || 1;
@@ -48,6 +51,38 @@ export function matchPhotosToFrames(photoRatios: number[], frameRatios: number[]
 const getFrames = (elements: PageElement[], side: PageSide) => (
     elements.filter((element): element is ImagePageElement => isImageElement(element) && isElementOnSide(element, side))
 );
+
+/** Which photo goes in which frame of a layout, and how much that crops them. */
+function matchLayout<T extends LayoutPhoto>(layout: PageElement[], photos: T[], settings: AlbumSettings, side: PageSide): { photos: T[]; crop: number } {
+    const frames = getFrames(layout, side).map(({ box }) => (
+        ((box.x2 - box.x1) * 2 * settings.pageWidth) / ((box.y2 - box.y1) * settings.pageHeight)
+    ));
+    // A cover has one frame, however many photos the page got since.
+    const { order, crop } = matchPhotosToFrames(photos.slice(0, frames.length).map(getPhotoRatio), frames);
+    return { photos: [...order.map((index) => photos[index]), ...photos.slice(frames.length)], crop };
+}
+
+export interface PickedLayout {
+    template: TemplateDefinition;
+    photos: LayoutPhoto[];
+}
+
+/**
+ * A plain layout to start with, the one that crops the photos least. With `hasText`, it is one with a
+ * place for text. Null for more photos than any layout has frames.
+ */
+export function pickPlainLayout(photos: LayoutPhoto[], settings: AlbumSettings, side: PageSide, hasText: boolean): PickedLayout | null {
+    for (let frameCount = Math.max(1, photos.length); frameCount <= MAX_PHOTOS_PER_PAGE; frameCount++) {
+        const choices = getLayouts(frameCount, settings).filter((template) => !isDesignedTemplate(template)).map((template) => {
+            const layout = createLayoutElements(template, settings, side);
+            return { template, ...matchLayout(layout, photos, settings, side), isSuited: layout.some(isTextElement) === hasText };
+        });
+        const suited = choices.filter(({ isSuited }) => isSuited);
+        const [best] = (suited.length > 0 ? suited : choices).sort((a, b) => a.crop - b.crop);
+        if (best) return { template: best.template, photos: best.photos };
+    }
+    return null;
+}
 
 /** Tells layouts apart by where their photos and decoration are. */
 const getSignature = (elements: PageElement[], side: PageSide): string => (
@@ -86,16 +121,10 @@ export function getShuffledLayout(
     if (count === 0) return null;
 
     const signature = getSignature(elements, side);
-    const ratios = photos.map(getPhotoRatio);
     const choices = (isCoverPage(elements) ? getCovers(settings) : getLayouts(count, settings)).flatMap((template) => {
         const layout = createLayoutElements(template, settings, side);
         if (getSignature(layout, side) === signature) return [];
-        const frames = getFrames(layout, side).map(({ box }) => (
-            ((box.x2 - box.x1) * 2 * settings.pageWidth) / ((box.y2 - box.y1) * settings.pageHeight)
-        ));
-        // A cover has one frame, however many photos the page got since.
-        const { order, crop } = matchPhotosToFrames(ratios.slice(0, frames.length), frames);
-        const matched = [...order.map((index) => photos[index]), ...photos.slice(frames.length)];
+        const { photos: matched, crop } = matchLayout(layout, photos, settings, side);
         return [{ template, photos: matched, rank: crop + random() * RANDOM_CROP }];
     });
     const unseen = choices.filter(({ template }) => !seen.has(template.id));
