@@ -45,8 +45,9 @@ export const mockSignIn = (page: Page, code: string) => page.addInitScript((give
     google: {
       accounts: {
         oauth2: {
-          initCodeClient: () => {
-            const client: { callback?: (response: { code: string }) => void; requestCode: () => void } = { requestCode: () => client.callback?.({ code: given }) };
+          initCodeClient: ({ scope }: { scope: string }) => {
+            const code = scope.includes('photoslibrary.appendonly') ? `add:${given}` : given;
+            const client: { callback?: (response: { code: string }) => void; requestCode: () => void } = { requestCode: () => client.callback?.({ code }) };
             return client;
           },
         },

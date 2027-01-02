@@ -3214,6 +3214,12 @@ body {
   overflow-y: auto;
 }
 
+.export-top {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+}
+
 .export-header {
   display: flex;
   align-items: center;
@@ -3222,9 +3228,27 @@ body {
   background: var(--color-bg-glass);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--color-border);
-  position: sticky;
-  top: 0;
-  z-index: var(--z-sticky);
+}
+
+.inline-error-banner.export-error {
+  flex-wrap: wrap;
+  width: auto;
+  max-height: 50vh;
+  margin: var(--space-2) var(--space-4);
+  overflow-y: auto;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
+}
+
+.export-error .inline-error-banner-text {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.export-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .export-header h1 {
@@ -3457,6 +3481,7 @@ body {
 }
 
 .server-export-actions {
+  flex-wrap: wrap;
   display: flex;
   gap: var(--space-2);
 }

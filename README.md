@@ -74,7 +74,7 @@ For local development, put this in `.env.local`:
 VITE_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
 ```
 
-Enable the Google Photos Picker API in the same Google Cloud project as your OAuth client.
+Enable the Google Photos Picker API in the same Google Cloud project as your OAuth client. To save exports to Google Photos, also enable the Photos Library API, and add the scope `https://www.googleapis.com/auth/photoslibrary.appendonly` under Google Auth Platform → Data Access.
 
 The browser and Netlify function use these environment variables:
 

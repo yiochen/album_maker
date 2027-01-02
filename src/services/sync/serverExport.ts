@@ -5,7 +5,9 @@ import { useSyncStore } from '../../states/syncStore';
 import type {
     ExportCreateRequest, ExportDeleteRequest, ExportListAnswer, ExportListRequest, ServerExport,
 } from '../../types/server';
+import { ADD_SCOPE, PICK_SCOPE, requestGoogleCode } from '../googleSignIn';
 import { callFunction, canStoreAssets, ServerRefusedError } from './assetApi';
+import { connectServer } from './googleImport';
 import { ORIGINALS_MISSING } from './pendingPhotos';
 import { ServerUnavailableError } from './serverApi';
 import { syncNow } from './syncService';
@@ -63,7 +65,22 @@ function explain(error: unknown): unknown {
     }
     if (error.code === 'album-changed') return new SourceUserError('The album has just changed on another device. Check it, then retry.');
     if (error.code === 'not-uploaded') return new SourceUserError('Some photos are not on the server yet. Retry in a moment.');
+    if (error.code === 'google-not-connected') {
+        useSyncStore.setState({ googleAlbums: 'disconnected' });
+        return new SourceUserError('Your Google sign-in has expired. Retry to sign in again.');
+    }
     return error;
+}
+
+/**
+ * Lets the server add albums to the user's Google Photos. Call it straight from a tap, because it opens
+ * Google's sign-in window. Asks for picking photos too, so that importing goes on working with the new access.
+ */
+export async function connectGoogleAlbums(): Promise<void> {
+    await connectServer(await requestGoogleCode([PICK_SCOPE, ADD_SCOPE]), 'export');
+    if (useSyncStore.getState().googleAlbums !== 'connected') {
+        throw new SourceUserError('Google Photos can’t take the album, because adding to your library was not allowed. Retry and allow it.');
+    }
 }
 
 /** Starts an export of the album as it is now. Throws a `SourceUserError` if the user can do something about a failure. */

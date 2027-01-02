@@ -13,6 +13,8 @@ export interface ImageFormat {
   format: 'jpeg' | 'png'
   /** 0 to 1. Only for JPEG. */
   quality: number
+  /** Noted in each file as the time it was taken, one for each part. */
+  takenAt?: Date[]
 }
 
 /** 100 megapixels, like in derivatives.ts. */
@@ -68,10 +70,20 @@ const createPlatform = (loadPhoto: (assetId: string) => Promise<Buffer>): Render
   maxLoadedImages: 1,
 })
 
-const encode = async (canvas: Canvas, { format, quality }: ImageFormat): Promise<Buffer> => setDpi(
-  format === 'png' ? await canvas.encode('png') : await canvas.encode('jpeg', Math.round(quality * 100)),
-  APP_CONFIG.PPI,
-)
+/** `2027:01:02 10:00:00` */
+const toExifDate = (date: Date) => date.toISOString().slice(0, 19).replaceAll('-', ':').replace('T', ' ')
+
+async function encode(canvas: Canvas, { format, quality, takenAt }: ImageFormat, index: number): Promise<Buffer> {
+  const percent = Math.round(quality * 100)
+  if (!takenAt) return setDpi(format === 'png' ? await canvas.encode('png') : await canvas.encode('jpeg', percent), APP_CONFIG.PPI)
+  const { width, height } = canvas
+  const image = sharp(canvas.data(), { raw: { width, height, channels: 4 }, limitInputPixels: false }).removeAlpha()
+    // IFD2 is the part for the time.
+    .withExif({ IFD2: { DateTimeOriginal: toExifDate(takenAt[index]), OffsetTimeOriginal: '+00:00' } })
+    .withIccProfile('srgb')
+    .withMetadata({ density: APP_CONFIG.PPI })
+  return (format === 'png' ? image.png() : image.jpeg({ quality: percent, chromaSubsampling: '4:4:4' })).toBuffer()
+}
 
 /**
  * Draws a spread once, and returns the image of each requested part: a page, or null for the whole spread.
@@ -93,14 +105,14 @@ export async function exportSpread(
   if (hasMissingImages) throw new Error(`Photos of spread ${spread.id} could not be drawn`)
 
   const files: Buffer[] = []
-  for (const part of parts) {
+  for (const [index, part] of parts.entries()) {
     if (!part) {
-      files.push(await encode(canvas, format))
+      files.push(await encode(canvas, format, index))
       continue
     }
     const page = createCanvas(pageWidth, pageHeight)
     page.getContext('2d').drawImage(canvas, part === 'right' ? -pageWidth : 0, 0)
-    files.push(await encode(page, format))
+    files.push(await encode(page, format, index))
     page.width = 1
     page.height = 1
   }

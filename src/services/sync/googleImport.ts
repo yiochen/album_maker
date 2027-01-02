@@ -11,7 +11,7 @@ import { useAlbumStore } from '../../states/albumStore';
 import { addNotice, useSyncStore } from '../../states/syncStore';
 import type { PoolImage } from '../../types';
 import type {
-    GoogleConnectRequest, GoogleDisconnectAnswer, GoogleImportAnswer, GoogleImportRequest, GooglePickedAnswer, GooglePickedRequest,
+    GoogleConnectAnswer, GoogleConnectRequest, GoogleDisconnectAnswer, GoogleImportAnswer, GoogleImportRequest, GooglePickedAnswer, GooglePickedRequest,
     PickerSession,
 } from '../../types/server';
 import { isEmptyAlbum } from '../../utils/albumAssets';
@@ -64,15 +64,14 @@ export async function loadImportPlace(): Promise<'server' | 'device'> {
 
 export const isServerConnected = (): boolean => getState().googlePhotos === 'connected';
 
-export async function connectServer(code: string): Promise<void> {
-    await callFunction<object>('google-connect', 'POST', { code } satisfies GoogleConnectRequest);
-    setState({ googlePhotos: 'connected' });
+export async function connectServer(code: string, purpose: GoogleConnectRequest['purpose']): Promise<void> {
+    setState(await callFunction<GoogleConnectAnswer>('google-connect', 'POST', { code, purpose } satisfies GoogleConnectRequest));
 }
 
 /** @returns Whether Google was told, too. */
 export async function disconnectServer(): Promise<boolean> {
     const { isRevoked } = await callFunction<GoogleDisconnectAnswer>('google-disconnect', 'POST', {});
-    setState({ googlePhotos: 'disconnected' });
+    setState({ googlePhotos: 'disconnected', googleAlbums: 'disconnected' });
     return isRevoked;
 }
 
@@ -82,7 +81,7 @@ async function callGoogle<T>(name: string, body: object): Promise<T> {
         return await callFunction<T>(name, 'POST', body);
     } catch (error) {
         if (!(error instanceof ServerRefusedError) || error.code !== 'google-not-connected') throw error;
-        setState({ googlePhotos: 'disconnected' });
+        setState({ googlePhotos: 'disconnected', googleAlbums: 'disconnected' });
         throw new SourceUserError('Your Google sign-in has expired. Retry to sign in again.');
     }
 }

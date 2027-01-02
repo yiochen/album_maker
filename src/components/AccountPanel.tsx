@@ -12,7 +12,7 @@ const CLEAR_QUESTION = 'Sign out and remove your synced albums and their photos 
 export const AccountPanel: React.FC = () => {
     const account = useAccount();
     const arePhotosSynced = useSyncStore((state) => state.arePhotosSynced);
-    const googlePhotos = useSyncStore((state) => state.googlePhotos);
+    const isGoogleConnected = useSyncStore((state) => state.googlePhotos === 'connected' || state.googleAlbums === 'connected');
     const [isBusy, setIsBusy] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
 
@@ -67,7 +67,7 @@ export const AccountPanel: React.FC = () => {
                     )}
                     {account.isEnabled && arePhotosSynced !== false && <LocalUploadStatus />}
                     {account.isEnabled && arePhotosSynced !== false && <StorageUsage />}
-                    {googlePhotos === 'connected' && (
+                    {isGoogleConnected && (
                         <button type="button" className="btn btn-secondary" disabled={isBusy} onClick={handleDisconnect} data-testid="disconnect-google-photos">
                             Disconnect Google Photos
                         </button>

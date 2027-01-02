@@ -9,18 +9,22 @@ const port = Number(process.argv[2]);
 const origin = `http://127.0.0.1:${port}`;
 /** Small, so that every import has several pages. */
 const PAGE_SIZE = 2;
-const SCOPE = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly';
+const PICK_SCOPE = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly';
+const ADD_SCOPE = 'https://www.googleapis.com/auth/photoslibrary.appendonly';
 
 /** Access tokens by the refresh token they belong to. */
 const grants = new Map();
 const sessions = new Map();
 const photos = new Map();
+/** Albums that the app has made, and files that are in none yet. */
+const albums = new Map();
+const uploads = new Map();
 
 const grantOf = (accessToken) => [...grants.values()].find((grant) => grant.accessTokens.has(accessToken));
 const issueToken = (grant, expiresIn) => {
   const accessToken = `access-${randomUUID()}`;
   grant.accessTokens.add(accessToken);
-  return { access_token: accessToken, expires_in: expiresIn, scope: SCOPE };
+  return { access_token: accessToken, expires_in: expiresIn, scope: grant.scope };
 };
 
 async function answer(request, url, body) {
@@ -37,7 +41,9 @@ async function answer(request, url, body) {
     const code = form.get('code');
     if (code === 'bad') return [400, { error: 'invalid_grant' }];
     const refreshToken = `refresh-${code}`;
-    const grant = { code, redirectUri: form.get('redirect_uri'), accessTokens: new Set(), refreshCount: 0 };
+    // `add:<name>` also allows adding albums.
+    const scope = code.startsWith('add:') ? `${PICK_SCOPE} ${ADD_SCOPE}` : PICK_SCOPE;
+    const grant = { code, scope, redirectUri: form.get('redirect_uri'), accessTokens: new Set(), refreshCount: 0 };
     grants.set(refreshToken, grant);
     return [200, { ...issueToken(grant, code.startsWith('short:') ? 1 : 3600), refresh_token: refreshToken }];
   }
@@ -59,10 +65,44 @@ async function answer(request, url, body) {
       smallDownloads: Object.fromEntries([...photos].map(([id, { smallDownloads }]) => [id, smallDownloads])),
     }];
   }
+  if (path === '/test/albums') {
+    return [200, [...albums.values()].map(({ title, items }) => ({
+      title, items: items.map(({ fileName, mimeType, data }) => ({ fileName, mimeType, data: data.toString('base64') })),
+    }))];
+  }
   if (path.startsWith('/picker/')) return [200, 'Picker'];
   if (path === '/') return [200, {}];
 
-  if (!grantOf(request.headers.authorization?.replace('Bearer ', ''))) return [401, {}];
+  const grant = grantOf(request.headers.authorization?.replace('Bearer ', ''));
+  if (!grant) return [401, {}];
+  if (path === '/v1/albums' || path === '/v1/uploads' || path === '/v1/mediaItems:batchCreate') {
+    if (!grant.scope.includes(ADD_SCOPE)) return [403, { error: { message: 'Request had insufficient authentication scopes.' } }];
+    if (path === '/v1/albums') {
+      const id = randomUUID();
+      const { title } = JSON.parse(body).album;
+      albums.set(id, { title, items: [] });
+      return [200, { id, title, productUrl: `${origin}/picker/album-${id}` }];
+    }
+    if (path === '/v1/uploads') {
+      const token = `upload-${randomUUID()}`;
+      uploads.set(token, { mimeType: request.headers['x-goog-upload-content-type'], data: body });
+      return [200, token];
+    }
+    const { albumId, newMediaItems } = JSON.parse(body);
+    const { title, items } = albums.get(albumId);
+    // The title tells what should go wrong: room for two pages only, or the access ends after some.
+    if (title.startsWith('Revoked') && items.length > 0) return [401, {}];
+    return [200, {
+      newMediaItemResults: newMediaItems.map(({ simpleMediaItem: { uploadToken, fileName } }) => {
+        if (title.startsWith('Full') && items.length >= 2) {
+          return { uploadToken, status: { code: 8, message: "The remaining storage in the user's account is not enough to perform this operation." } };
+        }
+        if (title.startsWith('Picky') && fileName.startsWith('002')) return { uploadToken, status: { code: 3, message: 'Failed' } };
+        items.push({ ...uploads.get(uploadToken), fileName });
+        return { uploadToken, status: { message: 'Success' }, mediaItem: { id: randomUUID() } };
+      }),
+    }];
+  }
   if (path === '/v1/sessions') {
     const id = randomUUID();
     sessions.set(id, { mediaItemsSet: false, itemIds: [] });

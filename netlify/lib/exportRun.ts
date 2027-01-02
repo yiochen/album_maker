@@ -1,11 +1,14 @@
-/** The work of `export-run-background`: draws the pages of an export, and puts them into a ZIP or PDF file. */
+/** The work of `export-run-background`: draws the pages of an export, and puts them into a ZIP or PDF file or an album in Google Photos. */
 import { APP_CONFIG } from '../../src/config'
+import { parseDummyAssetId } from '../../src/utils/assets'
 import { createPdf } from '../../src/utils/pdf'
 import type { AssetContext } from './assets'
 import { outputName, pageName, removePages, type ExportItem, type ExportJob } from './exports'
 import { hasFullVersion } from './imageTypes'
 import { claimJob, type JobRun } from './jobRuns'
 import { exportSpread } from './spreadExport'
+import { drawDummyPhoto } from './dummyPhoto'
+import { addToGooglePhotos } from './googleExport'
 import { createZip } from './zip'
 
 /** Netlify stops background functions after 15 minutes. No new spread is started after this time. */
@@ -15,6 +18,8 @@ const MAX_ATTEMPTS = 3
 const MAX_RUNS = 30
 
 const createPhotoLoader = ({ admin, user, storage }: AssetContext) => async (assetId: string): Promise<Buffer> => {
+  const dummy = parseDummyAssetId(assetId)
+  if (dummy) return drawDummyPhoto(dummy)
   const { data } = await admin.from('assets').select('mime_type')
     .eq('owner_id', user.id).eq('id', assetId).eq('status', 'ready').maybeSingle().throwOnError()
   if (!data) throw new Error(`The photo ${assetId} is not on the server`)
@@ -40,6 +45,8 @@ async function processSpread(context: AssetContext, { job, checkIsLost }: JobRun
     if (!spread) throw new Error(`The spread ${items[0].spread_id} is missing`)
     const files = await exportSpread(spread, job.settings, items.map(({ side }) => side), {
       format: job.format === 'png' ? 'png' : 'jpeg', quality: job.quality,
+      // One second apart, so that the pages stay in order wherever photos are sorted by time.
+      ...(job.is_for_google && { takenAt: positions.map((position) => new Date(Date.parse(job.created_at) + position * 1000)) }),
     }, createPhotoLoader(context))
     for (const [index, file] of files.entries()) {
       if (await checkIsLost()) return
@@ -53,7 +60,7 @@ async function processSpread(context: AssetContext, { job, checkIsLost }: JobRun
 }
 
 async function readItems({ admin }: AssetContext, jobId: string): Promise<ExportItem[]> {
-  const { data } = await admin.from('export_items').select('position, spread_id, side, filename, status, attempts')
+  const { data } = await admin.from('export_items').select('position, spread_id, side, filename, status, attempts, google_item_id')
     .eq('job_id', jobId).order('position').throwOnError()
   return data as ExportItem[]
 }
@@ -109,6 +116,18 @@ export async function runExport(context: AssetContext, jobId: string): Promise<'
       const pending = items.filter(({ status }) => status === 'pending')
       if (pending.length === 0) {
         const done = items.filter(({ status }) => status === 'done')
+        if (job.is_for_google) {
+          const result = await addToGooglePhotos(context, run, done, deadline)
+          if (result === 'lost') return 'over'
+          if (result === 'unfinished') {
+            await end('running')
+            return 'unfinished'
+          }
+          await end(result.addedCount > 0 && !result.problem ? 'done' : 'failed', { problem: result.problem })
+          await removePages(context.storage, context.user.id, job.id, positions)
+            .catch((error) => console.warn('Files of an export were not deleted:', error))
+          return 'over'
+        }
         const bytes = done.length > 0 ? await storeOutput(context, run, done) : null
         await end(bytes === null ? 'failed' : 'done', { bytes })
         // They are deleted with the export at the latest.
