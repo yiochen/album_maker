@@ -1,7 +1,7 @@
 import type { Page } from 'playwright/test';
 import sharp from 'sharp';
 import { getDefaultSplit } from '../../src/services/pageArrangement';
-import { addText, centerOf, elementLocator, expect, getAssetIds, getElements, longPress, makePage, openSpread, tapElement, test, touchDrag, waitUntilStill, withTouch } from './fixtures';
+import { addText, centerOf, elementLocator, expect, getAssetIds, getElements, longPress, makePage, openSpread, swipeStage, tapElement, test, touchDrag, waitUntilStill, withTouch } from './fixtures';
 
 const pageTitle = (page: Page) => page.getByTestId('mobile-page-title');
 const toast = (page: Page) => page.getByTestId('mobile-toast');
@@ -288,4 +288,51 @@ test('a whole landscape photo is among the first layouts', async ({ mobilePage: 
   await page.getByTestId('mobile-tool-layout').tap();
   await waitUntilStill(page.getByTestId('mobile-layout-sheet'));
   await page.screenshot({ path: test.info().outputPath('phone-landscape.png') });
+});
+
+test('a selected photo is dragged to another place and lines up with the page', async ({ mobilePage: page }) => {
+  await makePage(page, [0], 'one-image-landscape');
+  const [{ id }] = await getElements(page, 'image');
+  const box = async () => (await elementLocator(page, id).boundingBox())!;
+  await tapElement(page, id);
+  const before = await box();
+  const paper = (await page.getByTestId('mobile-page-left').boundingBox())!;
+  const from = await centerOf(elementLocator(page, id));
+  const guideX = page.getByTestId('mobile-snap-x');
+  const guideY = page.getByTestId('mobile-snap-y');
+  await withTouch(page, async (touch) => {
+    await touch.start([from]);
+    await touch.move([{ x: from.x + 5, y: from.y - 40 }]);
+    // Almost in the middle still counts as the middle.
+    await touch.move([{ x: from.x + 4, y: from.y - 60 }]);
+    await expect(guideX).toHaveCount(1);
+    await expect(guideY).toHaveCount(0);
+    // Almost at the top edge.
+    await touch.move([{ x: from.x + 4, y: from.y - (before.y - paper.y) + 4 }]);
+    await expect(guideY).toHaveCount(1);
+    await page.screenshot({ path: test.info().outputPath('phone-move.png') });
+    await touch.end();
+  });
+  await expect(guideX).toHaveCount(0);
+  await expect.poll(async () => Math.round((await box()).y - paper.y)).toBe(0);
+  expect((await box()).x).toBeCloseTo(before.x, 0);
+  expect((await box()).width).toBeCloseTo(before.width, 0);
+  await expect(page.getByTestId('mobile-pill')).toBeVisible();
+  await page.getByTestId('mobile-undo').tap();
+  await expect.poll(async () => Math.round((await box()).y)).toBe(Math.round(before.y));
+});
+
+test('swiping on a photo that fills the page, or is not selected, turns the page', async ({ mobilePage: page }) => {
+  await makePage(page, [0], 'one-image-full-bleed');
+  const [{ id }] = await getElements(page, 'image');
+  await tapElement(page, id);
+  await swipeStage(page, 'left');
+  await expect(pageTitle(page)).toHaveText('Right page · p2');
+  await swipeStage(page, 'right');
+  await page.getByTestId('mobile-tool-layout').tap();
+  await page.getByTestId('mobile-layout-one-image-landscape').tap();
+  await page.getByTestId('mobile-layout-sheet-close').tap();
+  await waitUntilStill(page.getByTestId('mobile-current-spread'));
+  await swipeStage(page, 'left');
+  await expect(pageTitle(page)).toHaveText('Right page · p2');
 });

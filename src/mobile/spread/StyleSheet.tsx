@@ -60,8 +60,11 @@ export const StyleSheet: React.FC<StyleSheetProps> = ({ spreadId, element, onApp
     return (
         <BottomSheet title="Photo style" onClose={onClose} isDocked testId="mobile-style-sheet">
             <h3 className="m-section">Size</h3>
-            {renderSize('width')}
-            {renderSize('height')}
+            <div className="m-slider-pair">
+                {renderSize('width')}
+                {renderSize('height')}
+            </div>
+            <p className="m-hint">Drag the photo on the page to move it.</p>
             <h3 className="m-section">Shape</h3>
             <div className="m-chips">
                 {FRAME_SHAPES.map(({ id, label }) => (

@@ -451,6 +451,27 @@ html.mobile-layout body {
   background: rgb(255 255 255 / 0.6);
 }
 
+/* What a dragged photo is lined up with */
+.m-snap-guide {
+  position: absolute;
+  background: #f59e0b;
+  pointer-events: none;
+}
+
+.m-snap-guide.x {
+  top: 0;
+  bottom: 0;
+  width: calc(1.5px * var(--m-unscale));
+  transform: translateX(-50%);
+}
+
+.m-snap-guide.y {
+  left: 0;
+  right: 0;
+  height: calc(1.5px * var(--m-unscale));
+  transform: translateY(-50%);
+}
+
 .m-element.drop-target {
   outline: calc(4px * var(--m-unscale)) solid var(--m-accent);
   outline-offset: calc(-4px * var(--m-unscale));
