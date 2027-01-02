@@ -239,6 +239,19 @@ test('a failed export is shown, and exporting on the device still works', async 
   expect(await listExports(user, album.id)).toHaveLength(1);
 });
 
+test('photos of the test source are exported, though they are never uploaded', async ({ user }) => {
+  const dummy = photoElement(Buffer.from(''));
+  Object.assign(dummy.content, { assetId: 'dummy-3B82F6-6000x4000', sourceId: 'dummy-colors', sourceImageId: 'dummy-10-1' });
+  const album = await saveAlbum(user, [[dummy]]);
+  expect((await call(user, 'export-create', createRequest(album))).status).toBe(200);
+  const { status, download } = await waitForExport(user, album.id);
+  expect(status).toBe('done');
+  const zip = await openZip(await (await fetch(download!.url)).arrayBuffer());
+  const image = await zip.files['1.jpeg'].async('nodebuffer');
+  expect(await readColor(image, 600, 750)).toEqual([0, 1, 1]);
+  expect(await readColor(image, 1800, 750)).toEqual([1, 1, 1]);
+});
+
 test('one failing spread is named, and the others are exported', async ({ user }) => {
   const [good, bad] = [await createPng(400, 500, 1), await createPng(400, 500, 2)];
   const album = await saveAlbum(user, [[photoElement(good)], [photoElement(bad)]], [good, bad]);

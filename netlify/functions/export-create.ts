@@ -1,6 +1,7 @@
 import type { Album } from '../../src/types'
 import { MAX_EXPORT_FILES, type ExportCreateRequest, type ExportFormat } from '../../src/types/server'
 import { collectAssetIds } from '../../src/utils/albumAssets'
+import { parseDummyAssetId } from '../../src/utils/assets'
 import { startBackground, withAssets } from '../lib/assets'
 import { json, refuse } from '../lib/auth'
 import { deleteExport, describeExport, listExports } from '../lib/exports'
@@ -53,7 +54,8 @@ export default withAssets(async (context, body) => {
   if (characters.length > 0) {
     return refuse(409, 'unsupported-text', characters.slice(0, 10).join(' '))
   }
-  const assetIds = [...collectAssetIds({ ...album, spreads, imagePool: [] })]
+  // Nobody uploads the photos of the test source. They are drawn.
+  const assetIds = [...collectAssetIds({ ...album, spreads, imagePool: [] })].filter((id) => !parseDummyAssetId(id))
   for (let start = 0; start < assetIds.length; start += IDS_PER_QUERY) {
     const ids = assetIds.slice(start, start + IDS_PER_QUERY)
     const { data: ready } = await admin.from('assets').select('id')

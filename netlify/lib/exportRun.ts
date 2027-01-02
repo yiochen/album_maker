@@ -1,11 +1,13 @@
 /** The work of `export-run-background`: draws the pages of an export, and puts them into a ZIP or PDF file or an album in Google Photos. */
 import { APP_CONFIG } from '../../src/config'
+import { parseDummyAssetId } from '../../src/utils/assets'
 import { createPdf } from '../../src/utils/pdf'
 import type { AssetContext } from './assets'
 import { outputName, pageName, removePages, type ExportItem, type ExportJob } from './exports'
 import { hasFullVersion } from './imageTypes'
 import { claimJob, type JobRun } from './jobRuns'
 import { exportSpread } from './spreadExport'
+import { drawDummyPhoto } from './dummyPhoto'
 import { addToGooglePhotos } from './googleExport'
 import { createZip } from './zip'
 
@@ -16,6 +18,8 @@ const MAX_ATTEMPTS = 3
 const MAX_RUNS = 30
 
 const createPhotoLoader = ({ admin, user, storage }: AssetContext) => async (assetId: string): Promise<Buffer> => {
+  const dummy = parseDummyAssetId(assetId)
+  if (dummy) return drawDummyPhoto(dummy)
   const { data } = await admin.from('assets').select('mime_type')
     .eq('owner_id', user.id).eq('id', assetId).eq('status', 'ready').maybeSingle().throwOnError()
   if (!data) throw new Error(`The photo ${assetId} is not on the server`)
