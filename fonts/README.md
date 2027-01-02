@@ -37,6 +37,15 @@ All have every common Simplified character (GB 2312), but not all have the Tradi
 | `ma-shan-zheng` | 2.003 | 马善政楷书, brush | no |
 | `zhi-mang-xing` | 2.001 | 志莽行书, flowing brush | no |
 
+## Characters a font lacks
+
+Every text falls back on two fonts, in this order, so that it looks the same on all devices and in exports from the server:
+
+1. `public/fonts/v1/emoji/`: Noto Color Emoji 2.055, from [google/fonts@beac00e](https://github.com/google/fonts/tree/beac00e60be3fc036dcac3f79923dc9445c14547/ofl/notocoloremoji), without its `SVG` table. That holds the same drawings again, for browsers that can't show the others. Safari is one, and uses the emoji of the device.
+2. 漫黑 (`lxgw-marker-gothic`), for Chinese in a Latin font and Traditional characters in a font without them.
+
+`src/utils/fontCoverage.json` lists the characters of every font, so the app only loads the files a text needs, and can say when no font has a character. `build.py` writes it.
+
 ## Licences
 
 Do not subset or change the files of the Latin fonts: Playfair Display, Lora and Dancing Script are reserved font names, which a modified version may not use.

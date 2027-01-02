@@ -6,6 +6,7 @@
  * with the TTF files in `fonts/`, or the WOFF2 files of Chinese fonts. Loading in browsers is in `fontLoader.ts`.
  */
 import type { TextRun, TextStyle } from '../types';
+import { hasCharacter, toUnicodeRange } from './fontCoverage';
 
 /** Folder of the web fonts. Browsers cache them forever, so use a new one when a file changes. */
 export const FONT_VERSION = 'v1';
@@ -17,11 +18,20 @@ export type FontStyle = NonNullable<TextStyle['fontStyle']>;
 /** One font file. */
 export interface FontFaceFile {
     family: string;
-    cssWeight: number;
+    /** A range for a file that stands for every weight. */
+    cssWeight: number | string;
     fontStyle: FontStyle;
+    /** CSS `unicode-range`: browsers only download the file for these characters. */
+    unicodeRange?: string;
     /** Path without extension, relative to `fonts/` for TTF and `public/fonts/<version>/` for WOFF2. */
     file: string;
 }
+
+/** Files can have several uses: a fallback font is there for two styles, and can also be a font to pick. */
+export const getFaceKey = (face: FontFaceFile): string => [face.family, face.fontStyle, face.file].join();
+
+/** Files with megabytes, which are only stored as WOFF2. */
+export const isLargeFace = (face: FontFaceFile): boolean => /^(zh|emoji)\/.*-Regular$/.test(face.file);
 
 /** The writing a font is made for. Chinese fonts have Latin letters too, but many have no Traditional characters. */
 export type FontScript = 'latin' | 'chinese' | 'chinese-simplified';
@@ -94,6 +104,67 @@ export function resolveFontFamily(cssValue: string | undefined): FontFamily {
     return byName.get(name) ?? DEFAULT_FONT;
 }
 
+/**
+ * Fonts for characters that the font of a text lacks, in this order. Without them every device would
+ * use its own, and the server has none.
+ */
+const EMOJI_FALLBACK = { family: 'Album Emoji', filePrefix: 'emoji/NotoColorEmoji' };
+const CHINESE_FALLBACK = { family: 'Album Chinese', filePrefix: 'zh/lxgw-marker-gothic/LXGWMarkerGothic' };
+const FALLBACKS = [
+    // Joiners, variants, the digits of keys and the letters of flags are parts of emoji.
+    { ...EMOJI_FALLBACK, unicodeRange: `${toUnicodeRange(EMOJI_FALLBACK.filePrefix, 0x2000)}, U+23, U+2A, U+30-39, U+200D, U+20E3, U+FE0F, U+E0020-E007F` },
+    // Without letters and punctuation, which every font has. While a font loads, browsers would download this one for them.
+    { ...CHINESE_FALLBACK, unicodeRange: 'U+370-1FFF, U+2070-10FFFF' },
+];
+type Fallback = typeof FALLBACKS[number];
+
+/** One file stands for all styles, or browsers would slant and thicken it on their own. */
+const getFallbackFace = ({ family, filePrefix, unicodeRange }: Fallback, fontStyle: FontStyle): FontFaceFile => (
+    { family, cssWeight: '1 1000', fontStyle, file: `${filePrefix}-Regular`, unicodeRange }
+);
+
+export const getFallbackFaces = (): FontFaceFile[] => (
+    FALLBACKS.flatMap((fallback) => [getFallbackFace(fallback, 'normal'), getFallbackFace(fallback, 'italic')])
+);
+
+const isFallbackFor = (fallback: Fallback, character: string): boolean => (
+    character.codePointAt(0)! >= 0x370 && hasCharacter(fallback.filePrefix, character)
+);
+
+/** Line breaks are not drawn, and some characters only change the ones next to them. */
+const isInvisible = (character: string): boolean => /[\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(character);
+
+/** The fallback fonts that a text in this font needs. */
+function findFallbacks(text: string, font: FontFamily): Fallback[] {
+    const needed = new Set<Fallback>();
+    for (const character of text) {
+        // Asks for the emoji of a character that is also a plain symbol.
+        if (character === '\uFE0F') needed.add(FALLBACKS[0]);
+        if (isInvisible(character) || hasCharacter(font.filePrefix, character)) continue;
+        const fallback = FALLBACKS.find((candidate) => isFallbackFor(candidate, character));
+        if (fallback) needed.add(fallback);
+    }
+    return [...needed];
+}
+
+/** Characters that no font of the app can show. */
+export function findUnsupportedCharacters(content: { runs: TextRun[]; defaultStyle: TextStyle }): string[] {
+    const missing = content.runs.flatMap((run) => {
+        const { filePrefix } = resolveFontFamily(run.style?.fontFamily ?? content.defaultStyle.fontFamily);
+        return [...run.text].filter((character) => (
+            !isInvisible(character) && !hasCharacter(filePrefix, character)
+            && !FALLBACKS.some((fallback) => isFallbackFor(fallback, character))
+        ));
+    });
+    return [...new Set(missing)];
+}
+
+/** CSS `font-family` for showing text. Albums store only `cssValue`. */
+export function getFontStack(cssValue: string | undefined): string {
+    const [family, ...generic] = resolveFontFamily(cssValue).cssValue.split(', ');
+    return [family, ...FALLBACKS.map((fallback) => fallback.family), ...generic].join(', ');
+}
+
 /** The file that shows a style. A style the font does not have falls back to the closest one. */
 export function resolveFontFace(style: Pick<TextStyle, 'fontFamily' | 'fontWeight' | 'fontStyle'>): FontFaceFile {
     const font = resolveFontFamily(style.fontFamily);
@@ -137,12 +208,16 @@ export const getWebFontUrl = (face: FontFaceFile): string => `${FONT_PATH_PREFIX
 /** Value for the canvas `font` property. Both renderers use it, so neither slants or thickens a font on its own. */
 export function getCanvasFont(style: Pick<TextStyle, 'fontFamily' | 'fontWeight' | 'fontStyle'>, fontSizePx: number): string {
     const face = resolveFontFace(style);
-    return `${face.fontStyle} ${face.cssWeight} ${fontSizePx}px ${resolveFontFamily(style.fontFamily).cssValue}`;
+    return `${face.fontStyle} ${face.cssWeight} ${fontSizePx}px ${getFontStack(style.fontFamily)}`;
 }
 
 /** The files needed to lay out or draw these runs. */
 export function getTextFaces(content: { runs: TextRun[]; defaultStyle: TextStyle; placeholderText?: string }): FontFaceFile[] {
-    const faces = content.runs.map((run) => resolveFontFace({ ...content.defaultStyle, ...run.style }));
-    faces.push(resolveFontFace(content.defaultStyle));
-    return [...new Map(faces.map((face) => [face.file, face])).values()];
+    const faces = [...content.runs, { text: content.placeholderText ?? '', style: undefined }].flatMap((run) => {
+        const style = { ...content.defaultStyle, ...run.style };
+        const face = resolveFontFace(style);
+        const fallbacks = findFallbacks(run.text, resolveFontFamily(style.fontFamily));
+        return [face, ...fallbacks.map((fallback) => getFallbackFace(fallback, face.fontStyle))];
+    });
+    return [...new Map(faces.map((face) => [getFaceKey(face), face])).values()];
 }

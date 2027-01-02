@@ -3,7 +3,7 @@ import { createCanvas, GlobalFonts, ImageData, type Canvas } from '@napi-rs/canv
 import sharp from 'sharp'
 import { APP_CONFIG } from '../../src/config'
 import type { AlbumSettings, Spread } from '../../src/types'
-import { resolveFontFace, type FontFaceFile } from '../../src/utils/fonts'
+import { getFallbackFaces, resolveFontFace, type FontFaceFile } from '../../src/utils/fonts'
 import { drawSpread, getSpreadSize, type RenderImage, type RenderPlatform } from '../../src/utils/spreadRenderer'
 import type { PageSide } from './exports'
 import { getFontPath } from './fontFiles'
@@ -64,7 +64,7 @@ async function decodeImage(file: Buffer): Promise<RenderImage> {
 
 const createPlatform = (loadPhoto: (assetId: string) => Promise<Buffer>): RenderPlatform => ({
   loadFonts: async (faces) => faces.forEach(registerFont),
-  getFont: (style, sizePx) => `${sizePx}px "${getFamilyName(resolveFontFace(style))}"`,
+  getFont: (style, sizePx) => `${sizePx}px ${[resolveFontFace(style), ...getFallbackFaces()].map((face) => `"${getFamilyName(face)}"`).join(', ')}`,
   loadImage: async ({ assetId }) => decodeImage(await loadPhoto(assetId)),
   // They are large, and functions have little memory.
   maxLoadedImages: 1,

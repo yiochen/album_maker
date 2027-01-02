@@ -6,6 +6,7 @@ import { createTextEditorExtensions } from '../../services/textEditorExtensions'
 import { useAlbumId } from '../../states/albumStore';
 import type { TextContent, TextPageElement } from '../../types';
 import { useLargeFontLoading } from '../../hooks/useLargeFontLoading';
+import { useUnsupportedCharacters } from '../../hooks/useUnsupportedCharacters';
 import { getLabelFontFamily, resolveFontFamily } from '../../utils/fonts';
 import type { FontFamily } from '../../utils/fonts';
 import { textContentToTiptapDoc, tiptapDocToTextRuns } from '../../utils/tiptapSerializer';
@@ -119,6 +120,7 @@ export const TextSheet: React.FC<TextSheetProps> = ({ element, onChange, onWidth
 
     const activeFont = resolveFontFamily(format.fontFamily ?? defaultStyle.fontFamily);
     const fontLoading = useLargeFontLoading(activeFont);
+    const unsupported = useUnsupportedCharacters(editor, defaultStyle);
     const subtitle = {
         loading: `Loading ${activeFont.label}…`,
         failed: `${activeFont.label} could not be loaded. Check your connection.`,
@@ -127,7 +129,7 @@ export const TextSheet: React.FC<TextSheetProps> = ({ element, onChange, onWidth
 
     return (
         <>
-            <BottomSheet title="Text" subtitle={fontLoading ? subtitle[fontLoading] : 'Select words to style only those'} onClose={onClose} isDocked testId="mobile-text-sheet">
+            <BottomSheet title="Text" subtitle={fontLoading ? subtitle[fontLoading] : unsupported ? `${unsupported}. Only this device can export it.` : 'Select words to style only those'} onClose={onClose} isDocked testId="mobile-text-sheet">
                 <EditorContent editor={editor} className="m-text-field" />
                 <div className="m-text-tools">
                     <button

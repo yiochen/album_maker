@@ -5,8 +5,7 @@ import type { Page } from 'playwright/test';
 import sharp from 'sharp';
 import { exportSpread } from '../netlify/lib/spreadExport';
 import type { AlbumSettings, ImageContent, PageElement, Spread, TextStyle } from '../src/types';
-import { findUnsupportedCharacters } from '../netlify/lib/fontCoverage';
-import { FONT_FAMILIES, getFamilyFaces, isLargeFont, type FontFaceFile } from '../src/utils/fonts';
+import { FONT_FAMILIES, findUnsupportedCharacters, getFamilyFaces, isLargeFont, type FontFaceFile } from '../src/utils/fonts';
 import { ELEMENT_SHADOW_PRESETS } from '../src/utils/shadowPresets';
 import { createDesignElements } from '../src/services/templateLayout';
 import { designedTemplates } from '../src/templates/designedTemplates';
@@ -157,6 +156,8 @@ function createPhotoSpread(photos: Photos): Spread {
 
 const FACES = FONT_FAMILIES.filter((font) => !isLargeFont(font)).flatMap(getFamilyFaces);
 const CHINESE_FACES = FONT_FAMILIES.filter(isLargeFont).flatMap(getFamilyFaces);
+/** Emoji of one character and of several, one that Inter also has in black, and Chinese in both writings. */
+const FALLBACK_WORDS = 'Hi 🎂🍓玩水的寶 ❤️❤👍🏽👨‍👩‍👧🇨🇳1️⃣ 26';
 const lineBox = (index: number): Box => [0.02 + (index % 2) * 0.5, 0.02 + Math.floor(index / 2) * 0.058, 0.46, 0.055];
 
 /** One line for each font file. */
@@ -278,11 +279,20 @@ test.describe('Exports drawn on the server look like those of the browser', () =
   for (const { name, faces, words } of [
     { name: 'every Latin font file', faces: FACES, words: undefined },
     { name: 'every Chinese font file', faces: CHINESE_FACES, words: '宝宝的第一个生日，Happy 2026！' },
+    { name: 'emoji and Chinese characters that Latin fonts lack', faces: FACES, words: FALLBACK_WORDS },
+    { name: 'emoji and Chinese characters that Chinese fonts lack', faces: CHINESE_FACES, words: FALLBACK_WORDS },
   ]) test(name, async ({ appPage: page }) => {
     const browser = await drawInBrowser(page, createTextSpread(faces, words), {} as Photos);
     const server = await drawOnServer(createTextSpread(faces, words), {} as Photos);
-    // Regular instead of bold, and the other way round.
-    const swapped = await drawOnServer(createTextSpread(faces.map((_, index) => faces[index ^ 1]), words), {} as Photos);
+    if (process.env.SHOT) {
+      await writeFile(`${process.env.SHOT}/${name.replaceAll(' ', '-')}-browser.png`, browser);
+      await writeFile(`${process.env.SHOT}/${name.replaceAll(' ', '-')}-server.png`, server);
+    }
+    // Regular instead of bold, and the other way round. Fallback fonts have one style, so there an emoji is missing.
+    const wrong = words === FALLBACK_WORDS
+      ? createTextSpread(faces, words.replace('🎂', ''))
+      : createTextSpread(faces.map((_, index) => faces[index ^ 1]), words);
+    const different = await drawOnServer(wrong, {} as Photos);
     for (const [index, face] of faces.entries()) {
       const [left, top, width, height] = lineBox(index);
       const region = {
@@ -291,22 +301,16 @@ test.describe('Exports drawn on the server look like those of the browser', () =
       const same = await compare(browser, server, region);
       expect(same.average, face.file).toBeLessThan(4);
       expect(same.visibleShare, face.file).toBeLessThan(0.05);
-      expect((await compare(browser, swapped, region)).visibleShare, face.file).toBeGreaterThan(0.1);
+      expect((await compare(browser, different, region)).visibleShare, face.file).toBeGreaterThan(0.1);
     }
   });
 
-  test('the server knows which characters a Chinese font has', async () => {
-    const simplified = '宝宝的第一个生日，我们爱你们！Happy 2026';
-    const traditional = '寶寶的生日，我們愛你們';
-    for (const face of CHINESE_FACES) {
-      expect(await findUnsupportedCharacters([createTextSpread([face], simplified)]), face.file).toEqual([]);
-      const { script } = FONT_FAMILIES.find(({ family }) => family === face.family)!;
-      const missing = await findUnsupportedCharacters([createTextSpread([face], traditional)]);
-      if (script === 'chinese') expect(missing, face.file).toEqual([]);
-      else expect(missing, face.file).toContain('寶');
-      expect(await findUnsupportedCharacters([createTextSpread([face], '🏖')]), face.file).toEqual(['🏖']);
+  test('the app knows which characters no font has', () => {
+    const find = (words: string, fontFamily: string) => findUnsupportedCharacters({ runs: [{ text: words }], defaultStyle: { fontFamily } });
+    for (const { cssValue } of FONT_FAMILIES) {
+      expect(find(`${FALLBACK_WORDS}\n寶寶的生日，我們愛你們 ひらがな ©`, cssValue), cssValue).toEqual([]);
+      expect(find('Hi 한글 한', cssValue), cssValue).toEqual(['한', '글']);
     }
-    expect(await findUnsupportedCharacters([createTextSpread([FACES[0]], '生日 Hi')])).toEqual(['生', '日']);
   });
 
   test('JPEG files', async ({ appPage: page }) => {

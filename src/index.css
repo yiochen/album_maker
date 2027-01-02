@@ -2747,6 +2747,13 @@ body {
   margin: 0 var(--space-1);
 }
 
+.text-toolbar-warning {
+  padding: 0 var(--space-2);
+  color: var(--color-error);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
 .text-toolbar-size {
   display: inline-flex;
   align-items: center;

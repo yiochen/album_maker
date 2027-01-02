@@ -33,6 +33,8 @@ The application uses two specialized renderers that share a common visual logic:
 - **Loading rule**: call `loadFonts(getTextFaces(content))` before measuring, drawing or exporting text. Browsers silently use another font until then.
 - Set the canvas `font` with `getCanvasFont`. It never asks for a style the font lacks, which the browser would fake.
 - Chinese fonts (`isLargeFont`) have megabytes. Never load them just to list them: show their labels with `getLabelFontFamily`.
+- Characters that a font lacks come from the fallback fonts (`Album Emoji`, `Album Chinese`), never from the device. Albums store only the font that was picked: use `getFontStack` for CSS, and `getCanvasFont` for a canvas. `getTextFaces` includes the fallbacks a text needs.
+- `findUnsupportedCharacters` finds what no font has. The editors warn about it, and the server refuses to export it.
 - `fonts/README.md` says how to add or update a font.
 
 ### Photo Dates (`photoDate.ts`)

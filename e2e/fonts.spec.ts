@@ -378,6 +378,56 @@ test.describe('Fonts', () => {
     await expect(page.getByTestId('text-italic-btn')).toBeDisabled();
   });
 
+  test('emoji and Chinese characters in a Latin font use the fonts of the app, which load when needed', async ({ appPage: page }) => {
+    const downloads = new Set<string>();
+    page.context().on('request', (request) => {
+      const file = /(emoji|zh)\/.*-Regular/.exec(request.url());
+      if (file) downloads.add(file[1]);
+    });
+    await page.reload();
+    await addText(page, 'Just 26 letters & “quotes” – #1, 100% © 2026… ');
+    await page.keyboard.press('ControlOrMeta+a');
+    for (const id of ['caveat', 'dancing-script', 'inter']) await pickFont(page, id);
+    await page.keyboard.press('End');
+    await page.waitForTimeout(500);
+    expect([...downloads]).toEqual([]);
+
+    await page.keyboard.insertText('🎂🍓');
+    await expect.poll(() => [...downloads]).toEqual(['emoji']);
+    await page.keyboard.insertText('玩水的和果一起去，宝宝的第一个生日，我们一家人去海边看日出');
+    await expect.poll(() => [...downloads]).toEqual(['emoji', 'zh']);
+    await expect(page.getByTestId('text-unsupported')).toHaveCount(0);
+
+    const saved = await finishText(page);
+    const words = saved.content.runs.map(({ text }) => text).join('');
+    expect(words).toContain('🎂🍓玩水的和果一起去');
+    expect(words).toContain('看日出');
+    // Albums keep only the font that was picked.
+    expect(JSON.stringify(saved)).not.toContain('Album ');
+    expect(getLines(await measure(page, saved))).toEqual(getLines(saved.content.runs));
+    // The font of the device would be drawn if one of the app were missing.
+    const widths = await page.evaluate(() => {
+      const ctx = new OffscreenCanvas(10, 10).getContext('2d')!;
+      return ['Inter, Album Emoji, Album Chinese', 'Album Emoji', 'Album Chinese'].map((stack) => {
+        ctx.font = `100px ${stack}`;
+        return [ctx.measureText('🎂').width, ctx.measureText('玩').width];
+      });
+    });
+    expect(widths[0]).toEqual([widths[1][0], widths[2][1]]);
+  });
+
+  test('says which characters no font of the app has', async ({ appPage: page }) => {
+    await addText(page, 'Hi 玩 ❤️ ');
+    const warning = page.getByTestId('text-unsupported');
+    await expect(warning).toHaveCount(0);
+    await page.keyboard.insertText('한글');
+    await expect(warning).toHaveText('No font for 한 글');
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/warning.png` });
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await expect(warning).toHaveCount(0);
+  });
+
   test('a Chinese font that can not be downloaded says so, and works later', async ({ appPage: page }) => {
     await expect.poll(() => page.evaluate(async () => (await (await caches.open('fonts-v1')).keys()).length), { timeout: 20_000 })
       .toBe(34 + CHINESE_FONTS.length);

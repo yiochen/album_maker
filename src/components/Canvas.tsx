@@ -328,8 +328,7 @@ export const Canvas: React.FC<CanvasProps> = ({
             {toolbarPosition && tiptapEditor && editingContent && !isCommitting && (
                 <TextEditingToolbar
                     position={toolbarPosition}
-                    defaultFontSizePt={editingContent.defaultStyle.fontSize}
-                    defaultFontFamily={editingContent.defaultStyle.fontFamily}
+                    defaultStyle={editingContent.defaultStyle}
                     onTextAlignChange={handleTextAlignChange}
                     onVerticalAlignChange={handleVerticalAlignChange}
                     textAlign={currentTextAlign}
